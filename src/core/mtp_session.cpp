@@ -209,18 +209,26 @@ Status MtpSession::get_object_stream(std::uint32_t object_handle,
     s = read_all(raw.data(), raw.size());
     if (!s.ok()) { poisoned_ = true; return s; }
     MtpContainerHeader data{};
-    if (!decode_mtp_container_header(raw.data(), raw.size(), data, max_container_size_) ||
+    if (!decode_mtp_container_header(raw.data(), raw.size(), data,\n                                     std::numeric_limits<std::uint32_t>::max()) ||
         data.transaction_id != transaction) {
         poisoned_ = true;
         return protocol_error("Malformed or mismatched GetObject container");
     }
     if (data.type == MtpContainerType::Response) {
-        if (data.length != kMtpContainerHeaderSize) {
+        if (data.length > kMtpContainerHeaderSize + 20 ||
+            ((data.length - kMtpContainerHeaderSize) % 4) != 0) {
             poisoned_ = true;
-            return protocol_error("Unexpected parameters in direct GetObject response");
+            return protocol_error("Malformed direct GetObject response");
         }
-        return protocol_error(data.code == kMtpResponseOk
-            ? "GetObject returned success without data" : "Android device rejected GetObject");
+        const std::size_t parameter_bytes = data.length - kMtpContainerHeaderSize;
+        std::array<std::uint8_t, 20> error_parameters{};
+        if (parameter_bytes != 0) {
+            s = read_all(error_parameters.data(), parameter_bytes);
+            if (!s.ok()) { poisoned_ = true; return s; }
+        }
+        return data.code == kMtpResponseOk
+            ? protocol_error("GetObject returned success without data")
+            : protocol_error("Android device rejected GetObject");
     }
     if (data.type != MtpContainerType::Data || data.code != kMtpOpGetObject) {
         poisoned_ = true;
