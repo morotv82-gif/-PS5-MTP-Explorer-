@@ -209,7 +209,8 @@ Status MtpSession::get_object_stream(std::uint32_t object_handle,
     s = read_all(raw.data(), raw.size());
     if (!s.ok()) { poisoned_ = true; return s; }
     MtpContainerHeader data{};
-    if (!decode_mtp_container_header(raw.data(), raw.size(), data,\n                                     std::numeric_limits<std::uint32_t>::max()) ||
+    if (!decode_mtp_container_header(raw.data(), raw.size(), data,
+                                     std::numeric_limits<std::uint32_t>::max()) ||
         data.transaction_id != transaction) {
         poisoned_ = true;
         return protocol_error("Malformed or mismatched GetObject container");
