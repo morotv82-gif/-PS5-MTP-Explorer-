@@ -22,7 +22,13 @@ public:
 
     Status open();
     Status close();
+
+    // Executes GetDeviceInfo and returns its complete MTP data-container
+    // payload (the 12-byte container header is not included).
+    Status get_device_info_data(std::vector<std::uint8_t>& payload);
+
     bool is_open() const noexcept { return open_; }
+    bool is_poisoned() const noexcept { return poisoned_; }
     std::uint32_t next_transaction_id() const noexcept { return next_transaction_id_; }
 
 private:
@@ -30,7 +36,8 @@ private:
                     const std::uint32_t* parameters,
                     std::size_t parameter_count,
                     std::uint16_t& response_code,
-                    std::vector<std::uint32_t>& response_parameters);
+                    std::vector<std::uint32_t>& response_parameters,
+                    std::vector<std::uint8_t>* data_in = nullptr);
 
     Status write_all(const std::uint8_t* data, std::size_t size);
     Status read_all(std::uint8_t* data, std::size_t size);
