@@ -326,7 +326,9 @@ Status MtpSession::send_object_info_data(std::uint32_t storage_id,
                                          std::size_t dataset_size,
                                          std::vector<std::uint32_t>& response_parameters) {
     if (!open_) return Status::failure(ErrorCode::InvalidArgument, "Open the MTP session first");
-    if (!dataset || dataset_size == 0 || max_container_size_ < 12 ||\n        dataset_size > max_container_size_ - 12 ||\n        dataset_size > static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max() - 12))
+    if (!dataset || dataset_size == 0 || max_container_size_ < 12 ||
+        dataset_size > max_container_size_ - 12 ||
+        dataset_size > static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max() - 12))
         return Status::failure(ErrorCode::InvalidArgument, "Invalid SendObjectInfo dataset size");
     if (poisoned_ || next_transaction_id_ == std::numeric_limits<std::uint32_t>::max())
         return protocol_error("MTP session unavailable for SendObjectInfo");
