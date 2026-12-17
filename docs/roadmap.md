@@ -1,16 +1,18 @@
 # Roadmap
 
 ## Phase 0 — repository and research
-- [x] Create project repository.
-- [x] Record project scope and current unknowns.
-- [ ] Confirm target PS5 homebrew SDK and build environment.
-- [ ] Identify verifiable USB-host capabilities.
+- [x] Create project repository and record scope.
+- [x] Inspect the PS5 Payload SDK README and kernel header.
+- [x] Record that the inspected SDK header does not expose a documented USB-host / MTP API.
+- [ ] Identify a verifiable USB-host interface in the target homebrew environment.
 
 ## Phase 1 — platform-independent foundation
-- [ ] Define device, file, storage, and transfer data models.
-- [ ] Define provider interfaces for MTP and PS5 storage.
-- [ ] Implement transfer-queue state logic with tests.
-- [ ] Add structured diagnostic logging.
+- [x] Add provider-neutral file-entry data model.
+- [x] Add transfer-job state model.
+- [x] Add initial unit tests for transfer state transitions.
+- [x] Add a portable CMake build definition.
+- [ ] Add provider interfaces for device enumeration, MTP objects, and PS5 storage.
+- [ ] Add structured diagnostic logging and transfer speed accounting.
 
 ## Phase 2 — USB and MTP proof of concept
 - [ ] Enumerate USB devices from the PS5 homebrew process.
