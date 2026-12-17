@@ -254,4 +254,24 @@ Status MtpSession::get_storage_info_data(std::uint32_t storage_id,
     return Status::success();
 }
 
+Status MtpSession::get_object_handles_data(std::uint32_t storage_id,
+                                           std::uint32_t object_format,
+                                           std::uint32_t association,
+                                           std::vector<std::uint8_t>& payload) {
+    if (!open_) {
+        return Status::failure(ErrorCode::InvalidArgument, "Open the MTP session first");
+    }
+    const std::uint32_t parameters[] = {storage_id, object_format, association};
+    std::uint16_t response = 0;
+    std::vector<std::uint32_t> response_parameters;
+    Status s = transact(kMtpOpGetObjectHandles, parameters, 3,
+                        response, response_parameters, &payload);
+    if (!s.ok()) return s;
+    if (response != kMtpResponseOk) {
+        payload.clear();
+        return protocol_error("Android device rejected GetObjectHandles");
+    }
+    return Status::success();
+}
+
 } // namespace mtp_explorer
