@@ -51,6 +51,19 @@ static Status failing_sink(void*, const std::uint8_t*, std::size_t) {
     return Status::failure(ErrorCode::IoError, "sink write failed");
 }
 static bool cancel_now(void*) { return true; }
+
+struct SourceBuffer { const std::vector<std::uint8_t>* bytes; std::size_t offset{0}; };
+static Status read_source(void* opaque, std::uint8_t* buffer,
+                          std::size_t capacity, std::size_t& produced) {
+    auto& source = *static_cast<SourceBuffer*>(opaque);
+    const std::size_t left = source.bytes->size() - source.offset;
+    produced = left < capacity ? left : capacity;
+    for (std::size_t i = 0; i < produced; ++i)
+        buffer[i] = (*source.bytes)[source.offset + i];
+    source.offset += produced;
+    return Status::success();
+}
+
 static void append_data(FakeUsb& f, std::uint16_t code, std::uint32_t tx,
                         const std::vector<std::uint8_t>& payload) {
     const std::uint32_t length = static_cast<std::uint32_t>(12 + payload.size());
@@ -208,6 +221,32 @@ int main() {
     Status sink_error = sink_session.get_object_stream(7, failing_sink, nullptr);
     assert(!sink_error.ok());
     assert(sink_session.is_poisoned());
+
+
+    // SendObjectInfo followed by bounded-memory SendObject data-out.
+    FakeUsb upload_fake;
+    append_response(upload_fake, 0);
+    append_response(upload_fake, 1);
+    append_response(upload_fake, 2);
+    MtpTransport upload_transport{&upload_fake, fake_write, fake_read};
+    MtpSession upload_session(upload_transport);
+    assert(upload_session.open().ok());
+    const std::array<std::uint8_t, 4> object_info_dataset{1, 2, 3, 4};
+    std::vector<std::uint32_t> info_response;
+    assert(upload_session.send_object_info_data(
+        0x10001, 0, object_info_dataset.data(), object_info_dataset.size(),
+        info_response).ok());
+    const std::vector<std::uint8_t> upload_bytes(35000, 0x37);
+    SourceBuffer upload_source{&upload_bytes};
+    assert(upload_session.send_object_stream(
+        upload_bytes.size(), read_source, &upload_source).ok());
+    assert(upload_source.offset == upload_bytes.size());
+    assert(!upload_session.is_poisoned());
+    // OpenSession, SendObjectInfo (with two params), SendObject command.
+    assert(upload_fake.outgoing.size() == 16 + 20 + 12 + 12 + 4 + 35000);
+    assert(upload_fake.outgoing[6] == 2 && upload_fake.outgoing[7] == 0x10);
+    assert(upload_fake.outgoing[22] == 0x0c && upload_fake.outgoing[23] == 0x10);
+    assert(upload_fake.outgoing[42] == 0x0d && upload_fake.outgoing[43] == 0x10);
 
     return 0;
 }
