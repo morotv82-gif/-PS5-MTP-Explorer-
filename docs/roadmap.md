@@ -26,7 +26,8 @@ The eventual deliverable must be built for a PS5 homebrew runtime/loader. A host
 - [x] Add bounded DeviceInfo dataset parser with UTF-16LE surrogate validation.
 - [x] Add GetStorageIDs data request and bounded StorageIDs parser.
 - [x] Add GetStorageInfo data request and bounded StorageInfo parser (fixed-width fields and UTF-16LE strings).
-- [ ] Add object dataset parsers and object listing.
+- [x] Add GetObjectHandles request with all three parameters and bounded handle-list parser.
+- [ ] Add GetObjectInfo parser and directory listing orchestration.
 - [ ] Add MTP data-out phase, streaming object transfers, and transaction recovery rules.
 
 Host validation is separate from the PS5 product build. The new parser and transaction tests are committed but have not yet been run in this environment. PS5 compilation and console execution remain unverified.
