@@ -1,5 +1,6 @@
 #pragma once
 #include "mtp_explorer/result.hpp"
+#include "mtp_explorer/file_entry.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -33,5 +34,7 @@ Status parse_mtp_object_handles(const std::uint8_t* data, std::size_t size,
                                 std::vector<std::uint32_t>& handles);
 Status parse_mtp_object_info(const std::uint8_t* data, std::size_t size,
                              MtpObjectInfo& object_info);
+FileEntry make_mtp_file_entry(const MtpObjectInfo& info,
+                              std::uint32_t object_handle);
 
 } // namespace mtp_explorer
