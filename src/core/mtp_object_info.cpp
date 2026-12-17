@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <utility>
+#include <string>
 
 namespace mtp_explorer {
 namespace {
@@ -117,4 +118,18 @@ Status parse_mtp_object_info(const std::uint8_t* data, std::size_t size,
     object_info = std::move(parsed);
     return Status::success();
 }
+FileEntry make_mtp_file_entry(const MtpObjectInfo& info,
+                              std::uint32_t object_handle) {
+    FileEntry entry;
+    entry.name = info.filename;
+    entry.object_id = std::to_string(object_handle);
+    entry.kind = (info.object_format == 0x3001 || info.association_type != 0)
+        ? EntryKind::Directory : EntryKind::File;
+    entry.size_known = info.compressed_size != 0xffffffffu;
+    entry.size_bytes = entry.size_known ? info.compressed_size : 0;
+    entry.readable = entry.kind == EntryKind::File;
+    entry.writable = false;
+    return entry;
+}
+
 } // namespace mtp_explorer
