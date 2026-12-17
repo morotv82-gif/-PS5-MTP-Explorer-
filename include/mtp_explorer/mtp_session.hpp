@@ -2,6 +2,7 @@
 
 #include "mtp_explorer/mtp_container.hpp"
 #include "mtp_explorer/mtp_transport.hpp"
+#include "mtp_explorer/file_entry.hpp"
 
 #include <cstdint>
 #include <vector>
@@ -38,6 +39,8 @@ public:
                                    std::vector<std::uint8_t>& payload);
     Status get_object_info_data(std::uint32_t object_handle,
                                 std::vector<std::uint8_t>& payload);
+    Status list_directory(std::uint32_t storage_id, std::uint32_t parent_object,
+                          std::vector<FileEntry>& entries);
 
     bool is_open() const noexcept { return open_; }
     bool is_poisoned() const noexcept { return poisoned_; }
