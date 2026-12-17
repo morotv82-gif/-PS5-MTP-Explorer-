@@ -1,0 +1,169 @@
+#include "mtp_explorer/mtp_session.hpp"
+
+#include <array>
+#include <limits>
+
+namespace mtp_explorer {
+namespace {
+
+void put_u32(std::uint8_t* p, std::uint32_t v) noexcept {
+    p[0] = static_cast<std::uint8_t>(v);
+    p[1] = static_cast<std::uint8_t>(v >> 8);
+    p[2] = static_cast<std::uint8_t>(v >> 16);
+    p[3] = static_cast<std::uint8_t>(v >> 24);
+}
+
+std::uint32_t get_u32(const std::uint8_t* p) noexcept {
+    return static_cast<std::uint32_t>(p[0]) |
+           (static_cast<std::uint32_t>(p[1]) << 8) |
+           (static_cast<std::uint32_t>(p[2]) << 16) |
+           (static_cast<std::uint32_t>(p[3]) << 24);
+}
+
+Status protocol_error(const char* message) {
+    return Status::failure(ErrorCode::ProtocolError, message);
+}
+
+} // namespace
+
+MtpSession::MtpSession(MtpTransport transport,
+                       std::uint32_t max_container_size) noexcept
+    : transport_(transport), max_container_size_(max_container_size) {}
+
+Status MtpSession::write_all(const std::uint8_t* data, std::size_t size) {
+    if (!transport_.bulk_write) {
+        return Status::failure(ErrorCode::NotConnected, "MTP bulk OUT callback is missing");
+    }
+    std::size_t offset = 0;
+    while (offset < size) {
+        std::size_t done = 0;
+        Status s = transport_.bulk_write(transport_.context, data + offset,
+                                         size - offset, done);
+        if (!s.ok()) return s;
+        if (done == 0 || done > size - offset) {
+            return Status::failure(ErrorCode::IoError, "MTP bulk OUT made invalid progress");
+        }
+        offset += done;
+    }
+    return Status::success();
+}
+
+Status MtpSession::read_all(std::uint8_t* data, std::size_t size) {
+    if (!transport_.bulk_read) {
+        return Status::failure(ErrorCode::NotConnected, "MTP bulk IN callback is missing");
+    }
+    std::size_t offset = 0;
+    while (offset < size) {
+        std::size_t done = 0;
+        Status s = transport_.bulk_read(transport_.context, data + offset,
+                                        size - offset, done);
+        if (!s.ok()) return s;
+        if (done == 0 || done > size - offset) {
+            return Status::failure(ErrorCode::IoError, "MTP bulk IN made invalid progress");
+        }
+        offset += done;
+    }
+    return Status::success();
+}
+
+Status MtpSession::transact(std::uint16_t operation,
+                            const std::uint32_t* parameters,
+                            std::size_t parameter_count,
+                            std::uint16_t& response_code,
+                            std::vector<std::uint32_t>& response_parameters) {
+    if (poisoned_) return protocol_error("MTP session is desynchronized");
+    if (parameter_count > 5 || (parameter_count != 0 && parameters == nullptr)) {
+        return Status::failure(ErrorCode::InvalidArgument, "Invalid MTP parameter list");
+    }
+    if (next_transaction_id_ == std::numeric_limits<std::uint32_t>::max()) {
+        poisoned_ = true;
+        return protocol_error("MTP transaction ID exhausted");
+    }
+
+    const std::uint32_t transaction = next_transaction_id_++;
+    const std::uint32_t command_length =
+        static_cast<std::uint32_t>(kMtpContainerHeaderSize + parameter_count * 4);
+    std::array<std::uint8_t, kMtpContainerHeaderSize + 20> command{};
+    MtpContainerHeader command_header{
+        command_length, MtpContainerType::Command, operation, transaction
+    };
+    if (!encode_mtp_container_header(command_header, command.data(), command.size(),
+                                     max_container_size_)) {
+        return Status::failure(ErrorCode::InvalidArgument, "Invalid MTP command header");
+    }
+    for (std::size_t i = 0; i < parameter_count; ++i) {
+        put_u32(command.data() + kMtpContainerHeaderSize + i * 4, parameters[i]);
+    }
+
+    Status s = write_all(command.data(), command_length);
+    if (!s.ok()) return s;
+
+    std::array<std::uint8_t, kMtpContainerHeaderSize> raw_header{};
+    s = read_all(raw_header.data(), raw_header.size());
+    if (!s.ok()) {
+        poisoned_ = true;
+        return s;
+    }
+
+    MtpContainerHeader response{};
+    if (!decode_mtp_container_header(raw_header.data(), raw_header.size(),
+                                     response, max_container_size_) ||
+        response.type != MtpContainerType::Response ||
+        response.transaction_id != transaction ||
+        response.length < kMtpContainerHeaderSize ||
+        ((response.length - kMtpContainerHeaderSize) % 4) != 0 ||
+        response.length > kMtpContainerHeaderSize + 20) {
+        poisoned_ = true;
+        return protocol_error("Malformed or mismatched MTP response");
+    }
+
+    const std::size_t count =
+        (response.length - kMtpContainerHeaderSize) / 4;
+    std::array<std::uint8_t, 20> raw_parameters{};
+    if (count != 0) {
+        s = read_all(raw_parameters.data(), count * 4);
+        if (!s.ok()) {
+            poisoned_ = true;
+            return s;
+        }
+    }
+
+    response_parameters.clear();
+    for (std::size_t i = 0; i < count; ++i) {
+        response_parameters.push_back(get_u32(raw_parameters.data() + i * 4));
+    }
+    response_code = response.code;
+    return Status::success();
+}
+
+Status MtpSession::open() {
+    if (open_) return Status::success();
+    if (poisoned_) return protocol_error("MTP session cannot be reused after protocol failure");
+
+    std::uint16_t response = 0;
+    std::vector<std::uint32_t> parameters;
+    const std::uint32_t session_id = 1;
+    Status s = transact(kMtpOpOpenSession, &session_id, 1, response, parameters);
+    if (!s.ok()) return s;
+    if (response != kMtpResponseOk) {
+        return protocol_error("Android device rejected OpenSession");
+    }
+    open_ = true;
+    return Status::success();
+}
+
+Status MtpSession::close() {
+    if (!open_) return Status::success();
+
+    std::uint16_t response = 0;
+    std::vector<std::uint32_t> parameters;
+    Status s = transact(kMtpOpCloseSession, nullptr, 0, response, parameters);
+    if (!s.ok()) return s;
+    if (response != kMtpResponseOk) {
+        return protocol_error("Android device rejected CloseSession");
+    }
+    open_ = false;
+    return Status::success();
+}
+
+} // namespace mtp_explorer
