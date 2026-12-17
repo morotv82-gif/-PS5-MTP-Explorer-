@@ -103,25 +103,30 @@ Status MtpSession::transact(std::uint16_t operation,
         return s;
     }
 
-    // Data-in operations send a Data container before their Response container.
-    if (data_in) {
-        std::array<std::uint8_t, kMtpContainerHeaderSize> raw_data_header{};
-        s = read_all(raw_data_header.data(), raw_data_header.size());
-        if (!s.ok()) {
+    // A successful data-in operation returns Data then Response. An error
+    // may return Response directly, without a Data container.
+    std::array<std::uint8_t, kMtpContainerHeaderSize> raw_header{};
+    s = read_all(raw_header.data(), raw_header.size());
+    if (!s.ok()) {
+        poisoned_ = true;
+        return s;
+    }
+
+    MtpContainerHeader first_header{};
+    if (!decode_mtp_container_header(raw_header.data(), raw_header.size(),
+                                     first_header, max_container_size_) ||
+        first_header.transaction_id != transaction) {
+        poisoned_ = true;
+        return protocol_error("Malformed or mismatched first MTP container");
+    }
+
+    if (data_in && first_header.type == MtpContainerType::Data) {
+        if (first_header.code != operation) {
             poisoned_ = true;
-            return s;
-        }
-        MtpContainerHeader data_header{};
-        if (!decode_mtp_container_header(raw_data_header.data(), raw_data_header.size(),
-                                         data_header, max_container_size_) ||
-            data_header.type != MtpContainerType::Data ||
-            data_header.code != operation ||
-            data_header.transaction_id != transaction) {
-            poisoned_ = true;
-            return protocol_error("Malformed or mismatched MTP data container");
+            return protocol_error("MTP data container operation does not match command");
         }
         const std::size_t payload_size =
-            static_cast<std::size_t>(data_header.length - kMtpContainerHeaderSize);
+            static_cast<std::size_t>(first_header.length - kMtpContainerHeaderSize);
         data_in->resize(payload_size);
         if (payload_size != 0) {
             s = read_all(data_in->data(), payload_size);
@@ -131,13 +136,14 @@ Status MtpSession::transact(std::uint16_t operation,
                 return s;
             }
         }
-    }
-
-    std::array<std::uint8_t, kMtpContainerHeaderSize> raw_header{};
-    s = read_all(raw_header.data(), raw_header.size());
-    if (!s.ok()) {
+        s = read_all(raw_header.data(), raw_header.size());
+        if (!s.ok()) {
+            poisoned_ = true;
+            return s;
+        }
+    } else if (first_header.type != MtpContainerType::Response) {
         poisoned_ = true;
-        return s;
+        return protocol_error("Expected MTP Data or Response container");
     }
 
     MtpContainerHeader response{};
