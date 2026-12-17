@@ -9,7 +9,7 @@
 using namespace mtp_explorer;
 
 int main() {
-    MtpObjectInfoUpload upload{"hello.txt", 1234, 0x11223344, 0x55667788, kMtpFormatUndefined};
+    MtpObjectInfoUpload upload{"hello.txt", 1234, 0x55667788, 0x11223344, kMtpFormatUndefined};
     std::vector<std::uint8_t> data;
     assert(build_mtp_object_info_dataset(upload, data).ok());
     assert(data.size() >= 56);
