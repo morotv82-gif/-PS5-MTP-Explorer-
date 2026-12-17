@@ -24,7 +24,8 @@ The eventual deliverable must be built for a PS5 homebrew runtime/loader. A host
 - [x] Add fake-transport tests for partial reads/writes and session transaction framing.
 - [x] Add MTP data-in phase for GetDeviceInfo with Data/Response validation.
 - [x] Add bounded DeviceInfo dataset parser with UTF-16LE surrogate validation.
-- [ ] Add GetStorageIDs / GetStorageInfo and object dataset parsers.
+- [x] Add GetStorageIDs data request and bounded StorageIDs parser.
+- [ ] Add GetStorageInfo and object dataset parsers.
 - [ ] Add MTP data-out phase, streaming object transfers, and transaction recovery rules.
 
 Host validation is separate from the PS5 product build. The new parser and transaction tests are committed but have not yet been run in this environment. PS5 compilation and console execution remain unverified.
