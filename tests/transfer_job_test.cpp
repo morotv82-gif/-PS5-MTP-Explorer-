@@ -1,6 +1,7 @@
 #include "mtp_explorer/transfer_job.hpp"
 
 #include <cassert>
+#include <cstdint>
 
 using mtp_explorer::TransferJob;
 using mtp_explorer::TransferState;
@@ -39,5 +40,11 @@ int main() {
     assert(empty.start());
     assert(empty.complete());
     assert(empty.progress_percent() == 100);
+
+    TransferJob large("a", "b", UINT64_MAX);
+    assert(large.start());
+    assert(large.update_progress(UINT64_MAX / 2));
+    assert(large.progress_percent() >= 49);
+    assert(large.progress_percent() <= 50);
     return 0;
 }
