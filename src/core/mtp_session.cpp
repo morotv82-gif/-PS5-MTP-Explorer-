@@ -282,6 +282,8 @@ namespace {
 Status read_mtp_response(MtpTransport& transport, std::uint32_t max_size,
                          std::uint32_t transaction, std::uint16_t& response_code,
                          std::vector<std::uint32_t>& parameters) {
+    if (!transport.bulk_read)
+        return Status::failure(ErrorCode::NotConnected, "MTP bulk IN callback is missing");
     std::array<std::uint8_t, 12> raw{};
     std::size_t offset = 0;
     while (offset < raw.size()) {
@@ -324,7 +326,7 @@ Status MtpSession::send_object_info_data(std::uint32_t storage_id,
                                          std::size_t dataset_size,
                                          std::vector<std::uint32_t>& response_parameters) {
     if (!open_) return Status::failure(ErrorCode::InvalidArgument, "Open the MTP session first");
-    if (!dataset || dataset_size == 0 || dataset_size > max_container_size_ - 12)
+    if (!dataset || dataset_size == 0 || max_container_size_ < 12 ||\n        dataset_size > max_container_size_ - 12 ||\n        dataset_size > static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max() - 12))
         return Status::failure(ErrorCode::InvalidArgument, "Invalid SendObjectInfo dataset size");
     if (poisoned_ || next_transaction_id_ == std::numeric_limits<std::uint32_t>::max())
         return protocol_error("MTP session unavailable for SendObjectInfo");
@@ -340,7 +342,7 @@ Status MtpSession::send_object_info_data(std::uint32_t storage_id,
     if (!s.ok()) { poisoned_ = true; return s; }
 
     std::vector<std::uint8_t> data_header(12);
-    MtpContainerHeader dh{static_cast<std::uint32_t>(12 + dataset_size),
+    MtpContainerHeader dh{static_cast<std::uint32_t>(12) + static_cast<std::uint32_t>(dataset_size),
                           MtpContainerType::Data, kMtpOpSendObjectInfo, tx};
     if (!encode_mtp_container_header(dh, data_header.data(), data_header.size(),
                                      std::numeric_limits<std::uint32_t>::max())) {
