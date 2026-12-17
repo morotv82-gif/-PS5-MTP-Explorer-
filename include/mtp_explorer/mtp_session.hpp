@@ -33,7 +33,11 @@ public:
 
     // Executes GetDeviceInfo and returns its complete MTP data-container
     // payload (the 12-byte container header is not included).
-    // Streams GetObject in bounded chunks. Sink failure/cancellation abandons the stream and poisons the session.\n    Status get_object_stream(std::uint32_t object_handle, MtpDataSink sink, void* sink_context,\n                             MtpCancelCheck is_cancelled = nullptr, void* cancel_context = nullptr);\n\n    Status get_device_info_data(std::vector<std::uint8_t>& payload);
+    // Streams GetObject in bounded chunks. Sink failure/cancellation abandons the stream and poisons the session.
+    Status get_object_stream(std::uint32_t object_handle, MtpDataSink sink, void* sink_context,
+                             MtpCancelCheck is_cancelled = nullptr, void* cancel_context = nullptr);
+
+    Status get_device_info_data(std::vector<std::uint8_t>& payload);
     Status get_storage_ids_data(std::vector<std::uint8_t>& payload);
     Status get_storage_info_data(std::uint32_t storage_id,
                                  std::vector<std::uint8_t>& payload);
