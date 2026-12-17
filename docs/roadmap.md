@@ -27,8 +27,8 @@ The eventual deliverable must be built for a PS5 homebrew runtime/loader. A host
 - [x] Add GetStorageIDs data request and bounded StorageIDs parser.
 - [x] Add GetStorageInfo data request and bounded StorageInfo parser (fixed-width fields and UTF-16LE strings).
 - [x] Add GetObjectHandles request with all three parameters and bounded handle-list parser.
-- [x] Add GetObjectInfo request and bounded metadata parser (fixed fields plus four UTF-16LE strings).\n- [x] Map MTP object metadata to provider-neutral file entries.\n- [x] Add transactional directory listing orchestration using handles and per-object metadata.\n- [ ] Add paging/large-directory strategy and robust per-entry error policy.
-- [ ] Add MTP data-out phase, streaming object transfers, and transaction recovery rules.
+- [x] Add GetObjectInfo request and bounded metadata parser (fixed fields plus four UTF-16LE strings).\n- [x] Map MTP object metadata to provider-neutral file entries.\n- [x] Add transactional directory listing orchestration using handles and per-object metadata.\n- [ ] Add safe large-directory limits and robust per-entry error policy; GetObjectHandles returns one dataset, so no unsupported pagination is assumed.
+- [x] Add GetObject data-in streaming API with a fixed 16 KiB buffer, partial-read handling, response validation, and cancellation/sink-error fail-safe.\n- [ ] Add streaming fake-transport tests.\n- [ ] Add MTP data-out phase (SendObjectInfo / SendObject) for PS5-to-phone uploads.
 
 Host validation is separate from the PS5 product build. The new parser and transaction tests are committed but have not yet been run in this environment. PS5 compilation and console execution remain unverified.
 
