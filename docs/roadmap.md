@@ -6,6 +6,7 @@
 - [x] Record that the inspected SDK kernel header does not expose a documented Sony USB-host / MTP API.
 - [x] Find FreeBSD libusb/libusb20 and USB-stack headers in the PS5 Payload SDK tree.
 - [ ] Verify whether the matching libusb/libusb20 implementation is linked and usable from a PS5 payload.
+- [x] Review upstream PS4 MTP Explorer: reuse protocol/descriptor-selection logic as reference; PS4 USB adapter is not portable to PS5.
 - [ ] Verify USB device-node/ioctl access in the target homebrew environment.
 
 ## Phase 1 — platform-independent foundation
@@ -19,7 +20,8 @@
 Portable transfer-core smoke test: compiled with C++17 and passed on a host environment. PS5 SDK build and console test remain unverified.
 
 ## Phase 2 — USB and MTP proof of concept
-- [ ] Confirm a usable libusb/libusb20 implementation and ABI for the target.
+- [ ] Confirm a usable PS5 USB transport/API and ABI for the target (do not assume PS4 libSceUsbd ABI applies).
+- [ ] Adapt or independently implement the MTP protocol layer using the upstream PS4 project's protocol implementation as a reference, subject to file-level license compliance.
 - [ ] Enumerate USB devices from the PS5 homebrew process.
 - [ ] Read descriptors and identify the Android MTP interface and endpoints.
 - [ ] Establish and close an MTP session reliably.
