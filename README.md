@@ -34,7 +34,7 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 
 Still pending:
 - Paging/large-directory strategy and robust per-entry error policy.
-- Full MTP data-out phase and streaming object transfers.
+- MTP GetObject data-in streaming API (16 KiB bounded buffer; fake-transport tests added, not yet executed).\n- MTP data-out phase (SendObjectInfo / SendObject) for uploads.
 - PS5 USB adapter binding to the selected PS5 runtime.
 - PS5 filesystem adapter and safe destination-path handling.
 - PS5 controller UI and packaging.
