@@ -28,11 +28,12 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - Bounded DeviceInfo dataset parser with UTF-16LE validation and UTF-8 conversion.
 - GetStorageIDs data request and bounded storage-ID dataset parser.
 - GetStorageInfo data request and bounded StorageInfo parser, including UTF-16LE description and volume strings.
+- GetObjectHandles request (storage ID, format, association) and bounded object-handle list parser.
 - Fake-transport tests covering partial reads/writes, data phase, and malformed operation codes.
 - Architecture and roadmap explicitly target PS5 homebrew.
 
 Still pending:
-- Object dataset parsers and object listing.
+- GetObjectInfo parser and directory listing orchestration.
 - Full MTP data-out phase and streaming object transfers.
 - PS5 USB adapter binding to the selected PS5 runtime.
 - PS5 filesystem adapter and safe destination-path handling.
