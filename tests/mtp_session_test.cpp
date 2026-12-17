@@ -112,5 +112,24 @@ int main() {
     assert(!malformed_session.get_device_info_data(ignored).ok());
     assert(malformed_session.is_poisoned());
 
+
+    // GetStorageIDs data phase returns a uint32 count and storage IDs.
+    FakeUsb storage_fake;
+    append_response(storage_fake, 0);
+    const std::array<std::uint8_t, 20> storage_data{
+        20, 0, 0, 0, 2, 0, 4, 0x10, 1, 0, 0, 0,
+        2, 0, 0, 0, 0x00, 0x10, 0, 0
+    };
+    storage_fake.incoming.insert(storage_fake.incoming.end(),
+                                 storage_data.begin(), storage_data.end());
+    append_response(storage_fake, 1);
+    MtpTransport storage_transport{&storage_fake, fake_write, fake_read};
+    MtpSession storage_session(storage_transport);
+    assert(storage_session.open().ok());
+    std::vector<std::uint8_t> storage_payload;
+    assert(storage_session.get_storage_ids_data(storage_payload).ok());
+    assert(storage_payload.size() == 8);
+    assert(storage_payload[0] == 2 && storage_payload[4] == 1);
+
     return 0;
 }
