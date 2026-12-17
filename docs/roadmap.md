@@ -1,49 +1,53 @@
 # Roadmap
 
+## Project target
+
+This is a **PS5 homebrew project**, not a generic desktop MTP utility and not a PS4 port. Development proceeds on the working assumption that the PS5 USB Host connection to the Android phone is available. The USB transport is represented by a narrow callback contract so the MTP protocol and file operations can be developed without repeatedly revisiting connection feasibility.
+
+The eventual deliverable must be built for a PS5 homebrew runtime/loader. A host build is for unit tests only and is not the product.
+
 ## Phase 0 — repository and research
 - [x] Create project repository and record scope.
 - [x] Inspect the PS5 Payload SDK README and kernel header.
-- [x] Record that the inspected SDK kernel header does not expose a documented Sony USB-host / MTP API.
-- [x] Find FreeBSD libusb/libusb20 and USB-stack headers in the PS5 Payload SDK tree.
-- [ ] Verify whether the matching libusb/libusb20 implementation is linked and usable from a PS5 payload.
 - [x] Review upstream PS4 MTP Explorer: reuse protocol/descriptor-selection logic as reference; PS4 USB adapter is not portable to PS5.
 - [x] Inspect upstream MTP framing, session, descriptor selection, copy safety, and transfer-rate logic in detail.
-- [ ] Verify USB device-node/ioctl access in the target homebrew environment.
+- [x] Record the PS5 homebrew target and assume the USB transport is available for implementation.
+- [ ] Bind the transport callbacks to the actual PS5 USB Host API/runtime selected for the user's setup.
 
-## Phase 1 — platform-independent foundation
+## Phase 1 — platform-independent protocol foundation
 - [x] Add provider-neutral file-entry data model.
 - [x] Add transfer-job state model.
-- [x] Add initial unit tests for transfer state transitions.
-- [x] Add a portable CMake build definition.
 - [x] Add provider interfaces for device enumeration, MTP objects, and PS5 storage.
-- [x] Add an initial bounded MTP container-header codec and unit tests.
-- [ ] Add full MTP container payload parsing, transaction/session state, and structured diagnostics.
-- [ ] Add structured diagnostic logging and transfer speed accounting.
+- [x] Add bounded MTP container-header codec and tests.
+- [x] Add callback-based bulk transport contract.
+- [x] Add MTP OpenSession / CloseSession transaction flow.
+- [x] Add fake-transport tests for partial reads/writes and session transaction framing.
+- [ ] Add full MTP data-phase support, payload parsers, and transaction recovery rules.
+- [ ] Add GetDeviceInfo, GetStorageIDs, GetStorageInfo, GetObjectHandles, and GetObjectInfo.
 
-Host validation: the earlier transfer-job core compiled with C++17 and passed. The newly added MTP container codec also compiled with `-std=c++17 -Wall -Wextra -Werror -pedantic` and passed focused round-trip, little-endian, invalid-type, short-header, and size-limit checks. The full CMake/CTest suite and PS5 SDK build have not been run; console behavior remains unverified.
+Host validation is separate from the PS5 product build. PS5 compilation and console execution remain unverified.
 
-## Phase 2 — USB and MTP proof of concept
-- [ ] Confirm a usable PS5 USB transport/API and ABI for the target (do not assume PS4 libSceUsbd ABI applies).
-- [ ] Implement the MTP protocol layer independently, using upstream research as a reference.
-- [ ] Enumerate USB devices from the PS5 homebrew process.
-- [ ] Read descriptors and identify the Android MTP interface and endpoints.
-- [ ] Establish and close an MTP session reliably.
-- [ ] List a small directory and read one test file.
-- [ ] Validate disconnect, timeout, and error handling.
+## Phase 2 — PS5 USB transport integration
+- [ ] Implement the PS5 USB Host adapter behind `MtpTransport` callbacks.
+- [ ] Enumerate attached Android devices and identify the MTP interface/endpoints.
+- [ ] Handle detach, timeout, short transfer, and cancellation safely.
+- [ ] Verify session open/close against the Android phone on the PS5.
 
-## Phase 3 — storage and transfers
-- [ ] Determine supported PS5 destination paths and permissions.
-- [ ] Copy a test file from Android to PS5 storage.
-- [ ] Copy a test file from PS5 storage to Android.
-- [ ] Add progress, speed, cancellation, and integrity checks.
+## Phase 3 — MTP browsing and transfers
+- [ ] List phone storage volumes.
+- [ ] Browse directories and parse object metadata.
+- [ ] Stream Android-to-PS5 file downloads.
+- [ ] Stream PS5-to-Android file uploads.
+- [ ] Add progress, speed, cancellation, conflict handling, and integrity checks.
+- [ ] Support large files without buffering entire objects in memory.
 
-## Phase 4 — user interface and hardening
-- [ ] Select a verified PS5 homebrew UI/runtime approach.
-- [ ] Build the file-manager interface.
-- [ ] Add safe conflict handling and clear error messages.
-- [ ] Test large files and interrupted transfers.
-- [ ] Document verified firmware / environment combinations.
+## Phase 4 — PS5 integration and UI
+- [ ] Select and pin the PS5 SDK/runtime and loader target.
+- [ ] Implement PS5-side filesystem access with verified allowed paths.
+- [ ] Build a controller-friendly PS5 file-manager interface.
+- [ ] Package as a PS5 homebrew ELF/payload or another verified PS5 homebrew format.
+- [ ] Test on the user's PS5 environment and document exact compatibility.
 
 ## Release criteria
 
-A feature is marked complete only after it has been built and tested on the target environment. Planned items are not compatibility claims.
+A feature is marked complete only after it has been built and tested on the target PS5 environment. Host tests do not prove PS5 compatibility. No PS4 binary, PS4 ABI, or PS4 system module is assumed to work on PS5.
