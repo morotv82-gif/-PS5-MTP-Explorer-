@@ -36,8 +36,9 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 
 Still pending:
 - Safe large-directory limits and robust per-entry error policy; GetObjectHandles returns one dataset and no unsupported pagination is assumed.
-- MTP GetObject data-in streaming API (16 KiB bounded buffer; fake-transport tests added, not yet executed).
-- MTP data-out phase (SendObjectInfo / SendObject) for uploads.
+- MTP GetObject data-in streaming API (16 KiB bounded buffer; fake-transport tests added, execution not yet confirmed).
+- MTP upload ObjectInfo dataset serializer: validates UTF-8 filenames, rejects path separators/control characters, converts UTF-8 to UTF-16LE including surrogate pairs, and checks the standard 32-bit object-size limit.
+- SendObjectInfo / SendObject data-out streaming APIs with fixed 16 KiB buffers and cancellation checks.
 - PS5 USB adapter binding to the selected PS5 runtime.
 - PS5 filesystem adapter and safe destination-path handling.
 - PS5 controller UI and packaging.
