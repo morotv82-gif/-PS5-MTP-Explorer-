@@ -31,6 +31,10 @@ public:
     virtual Status read_object(const std::string& storage_id,
                                const std::string& object_id,
                                const std::string& destination_path) = 0;
+    virtual Status write_object(const std::string& storage_id,
+                                const std::string& parent_object_id,
+                                const std::string& source_path,
+                                const std::string& object_name) = 0;
 };
 
 } // namespace mtp_explorer
