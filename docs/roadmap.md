@@ -32,10 +32,10 @@ The eventual deliverable must be built for a PS5 homebrew runtime/loader. A host
 - [x] Add transactional directory listing orchestration using handles and per-object metadata.
 - [ ] Add safe large-directory limits and robust per-entry error policy; GetObjectHandles returns one dataset, so no unsupported pagination is assumed.
 - [x] Add GetObject data-in streaming API with a fixed 16 KiB buffer, partial-read handling, response validation, and cancellation/sink-error fail-safe.
-- [ ] Add streaming fake-transport tests.
-- [ ] Add MTP data-out phase (SendObjectInfo / SendObject) for PS5-to-phone uploads.
+- [x] Add fake-transport streaming tests for GetObject success, cancellation, and sink failure (execution pending).
+- [x] Add SendObjectInfo command/data phase with storage and parent parameters.\n- [x] Add SendObject data-out streaming API with a fixed 16 KiB buffer, known-size source callback, cancellation, and response validation.\n- [x] Add fake-transport upload framing test for SendObjectInfo and a 35,000-byte SendObject stream.
 
-Host validation is separate from the PS5 product build. The new parser and transaction tests are committed but have not yet been run in this environment. PS5 compilation and console execution remain unverified.
+Host validation is separate from the PS5 product build. The fake-transport tests for the data-in and data-out paths are committed. A GitHub Actions host build/test workflow has been added; its first run is not yet confirmed. PS5 compilation and console execution remain unverified.
 
 ## Phase 2 — PS5 USB transport integration
 - [ ] Implement the PS5 USB Host adapter behind `MtpTransport` callbacks.
