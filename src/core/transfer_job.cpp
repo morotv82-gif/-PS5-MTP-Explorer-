@@ -62,10 +62,10 @@ unsigned int TransferJob::progress_percent() const noexcept {
     if (total_bytes_ == 0) {
         return state_ == TransferState::Completed ? 100U : 0U;
     }
-    // Avoid multiplication overflow for very large files.
+    // Use a wider floating-point intermediate to avoid integer multiplication overflow.
     return static_cast<unsigned int>(
-        (transferred_bytes_ / total_bytes_) * 100U +
-        ((transferred_bytes_ % total_bytes_) * 100U) / total_bytes_);
+        (static_cast<long double>(transferred_bytes_) * 100.0L) /
+        static_cast<long double>(total_bytes_));
 }
 
 } // namespace mtp_explorer
