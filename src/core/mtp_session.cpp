@@ -178,6 +178,96 @@ Status MtpSession::transact(std::uint16_t operation,
     return Status::success();
 }
 
+
+Status MtpSession::get_object_stream(std::uint32_t object_handle,
+                                     MtpDataSink sink, void* sink_context,
+                                     MtpCancelCheck is_cancelled,
+                                     void* cancel_context) {
+    if (!open_) return Status::failure(ErrorCode::InvalidArgument, "Open the MTP session first");
+    if (!sink) return Status::failure(ErrorCode::InvalidArgument, "MTP object sink is missing");
+    if (poisoned_) return protocol_error("MTP session is desynchronized");
+    if (next_transaction_id_ == std::numeric_limits<std::uint32_t>::max()) {
+        poisoned_ = true;
+        return protocol_error("MTP transaction ID exhausted");
+    }
+
+    const std::uint32_t transaction = next_transaction_id_++;
+    std::array<std::uint8_t, kMtpContainerHeaderSize + 4> command{};
+    const MtpContainerHeader command_header{
+        static_cast<std::uint32_t>(command.size()), MtpContainerType::Command,
+        kMtpOpGetObject, transaction
+    };
+    if (!encode_mtp_container_header(command_header, command.data(), command.size(),
+                                     max_container_size_)) {
+        return Status::failure(ErrorCode::InvalidArgument, "Invalid MTP command header");
+    }
+    put_u32(command.data() + kMtpContainerHeaderSize, object_handle);
+    Status s = write_all(command.data(), command.size());
+    if (!s.ok()) { poisoned_ = true; return s; }
+
+    std::array<std::uint8_t, kMtpContainerHeaderSize> raw{};
+    s = read_all(raw.data(), raw.size());
+    if (!s.ok()) { poisoned_ = true; return s; }
+    MtpContainerHeader data{};
+    if (!decode_mtp_container_header(raw.data(), raw.size(), data, max_container_size_) ||
+        data.transaction_id != transaction) {
+        poisoned_ = true;
+        return protocol_error("Malformed or mismatched GetObject container");
+    }
+    if (data.type == MtpContainerType::Response) {
+        if (data.length != kMtpContainerHeaderSize) {
+            poisoned_ = true;
+            return protocol_error("Unexpected parameters in direct GetObject response");
+        }
+        return protocol_error(data.code == kMtpResponseOk
+            ? "GetObject returned success without data" : "Android device rejected GetObject");
+    }
+    if (data.type != MtpContainerType::Data || data.code != kMtpOpGetObject) {
+        poisoned_ = true;
+        return protocol_error("Invalid GetObject data container");
+    }
+
+    // Standard MTP container length is uint32; no non-standard 64-bit extension.
+    std::uint32_t remaining = data.length - static_cast<std::uint32_t>(kMtpContainerHeaderSize);
+    std::array<std::uint8_t, 16 * 1024> chunk{};
+    while (remaining != 0) {
+        if (is_cancelled && is_cancelled(cancel_context)) {
+            poisoned_ = true;
+            return Status::failure(ErrorCode::Cancelled, "GetObject cancelled; stream abandoned");
+        }
+        const std::size_t count = remaining < chunk.size()
+            ? static_cast<std::size_t>(remaining) : chunk.size();
+        s = read_all(chunk.data(), count);
+        if (!s.ok()) { poisoned_ = true; return s; }
+        s = sink(sink_context, chunk.data(), count);
+        if (!s.ok()) { poisoned_ = true; return s; }
+        remaining -= static_cast<std::uint32_t>(count);
+    }
+
+    s = read_all(raw.data(), raw.size());
+    if (!s.ok()) { poisoned_ = true; return s; }
+    MtpContainerHeader response{};
+    if (!decode_mtp_container_header(raw.data(), raw.size(), response, max_container_size_) ||
+        response.type != MtpContainerType::Response ||
+        response.transaction_id != transaction ||
+        response.length < kMtpContainerHeaderSize ||
+        response.length > kMtpContainerHeaderSize + 20 ||
+        ((response.length - kMtpContainerHeaderSize) % 4) != 0) {
+        poisoned_ = true;
+        return protocol_error("Malformed GetObject response");
+    }
+    const std::size_t parameter_bytes = response.length - kMtpContainerHeaderSize;
+    std::array<std::uint8_t, 20> params{};
+    if (parameter_bytes != 0) {
+        s = read_all(params.data(), parameter_bytes);
+        if (!s.ok()) { poisoned_ = true; return s; }
+    }
+    if (response.code != kMtpResponseOk) {
+        return protocol_error("Android device rejected GetObject after data phase");
+    }
+    return Status::success();
+}
+
 Status MtpSession::open() {
     if (open_) return Status::success();
     if (poisoned_) return protocol_error("MTP session cannot be reused after protocol failure");
