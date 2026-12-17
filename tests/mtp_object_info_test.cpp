@@ -35,6 +35,10 @@ int main() {
     assert(info.storage_id==0x10001 && info.object_format==0x3000);
     assert(info.compressed_size==123456 && info.image_width==1920 && info.image_height==1080);
     assert(info.filename=="photo.jpg" && info.date_created=="20261218T120000");
+    const FileEntry file_entry = make_mtp_file_entry(info, 77);
+    assert(file_entry.name == "photo.jpg" && file_entry.object_id == "77");
+    assert(file_entry.kind == EntryKind::File && file_entry.size_known);
+    assert(file_entry.size_bytes == 123456 && file_entry.readable && !file_entry.writable);
     auto truncated=bytes; truncated.pop_back();
     assert(!parse_mtp_object_info(truncated.data(),truncated.size(),info).ok());
     auto trailing=bytes; trailing.push_back(0);
