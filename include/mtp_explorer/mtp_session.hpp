@@ -12,6 +12,7 @@ constexpr std::uint16_t kMtpOpGetDeviceInfo = 0x1001;
 constexpr std::uint16_t kMtpOpOpenSession = 0x1002;
 constexpr std::uint16_t kMtpOpCloseSession = 0x1003;
 constexpr std::uint16_t kMtpOpGetStorageIds = 0x1004;
+constexpr std::uint16_t kMtpOpGetStorageInfo = 0x1005;
 constexpr std::uint16_t kMtpResponseOk = 0x2001;
 
 class MtpSession {
@@ -27,6 +28,8 @@ public:
     // payload (the 12-byte container header is not included).
     Status get_device_info_data(std::vector<std::uint8_t>& payload);
     Status get_storage_ids_data(std::vector<std::uint8_t>& payload);
+    Status get_storage_info_data(std::uint32_t storage_id,
+                                 std::vector<std::uint8_t>& payload);
 
     bool is_open() const noexcept { return open_; }
     bool is_poisoned() const noexcept { return poisoned_; }
