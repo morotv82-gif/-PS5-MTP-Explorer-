@@ -19,8 +19,8 @@ struct MtpObjectInfoUpload {
 };
 
 // Builds the ObjectInfo dataset payload (without the 12-byte MTP container header).
-// StorageID and ParentObject command parameters are supplied separately to SendObjectInfo;
-// ParentObject is also included in the standard ObjectInfo dataset.
+// StorageID and ParentObject are encoded in the ObjectInfo dataset; both are also
+// supplied as SendObjectInfo command parameters by the session layer.
 Status build_mtp_object_info_dataset(const MtpObjectInfoUpload& upload,
                                      std::vector<std::uint8_t>& dataset);
 
