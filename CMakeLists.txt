@@ -1,0 +1,19 @@
+cmake_minimum_required(VERSION 3.16)
+project(ps5_mtp_explorer_core VERSION 0.1.0 LANGUAGES CXX)
+
+option(MTP_EXPLORER_BUILD_TESTS "Build platform-independent tests" ON)
+
+add_library(mtp_explorer_core
+    src/core/transfer_job.cpp
+)
+target_include_directories(mtp_explorer_core PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+target_compile_features(mtp_explorer_core PUBLIC cxx_std_17)
+
+if(MTP_EXPLORER_BUILD_TESTS)
+    enable_testing()
+    add_executable(transfer_job_test tests/transfer_job_test.cpp)
+    target_link_libraries(transfer_job_test PRIVATE mtp_explorer_core)
+    add_test(NAME transfer_job_test COMMAND transfer_job_test)
+endif()
