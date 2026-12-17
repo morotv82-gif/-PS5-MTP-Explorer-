@@ -22,10 +22,12 @@ The eventual deliverable must be built for a PS5 homebrew runtime/loader. A host
 - [x] Add callback-based bulk transport contract.
 - [x] Add MTP OpenSession / CloseSession transaction flow.
 - [x] Add fake-transport tests for partial reads/writes and session transaction framing.
-- [ ] Add full MTP data-phase support, payload parsers, and transaction recovery rules.
-- [ ] Add GetDeviceInfo, GetStorageIDs, GetStorageInfo, GetObjectHandles, and GetObjectInfo.
+- [x] Add MTP data-in phase for GetDeviceInfo with Data/Response validation.
+- [x] Add bounded DeviceInfo dataset parser with UTF-16LE surrogate validation.
+- [ ] Add GetStorageIDs / GetStorageInfo and object dataset parsers.
+- [ ] Add MTP data-out phase, streaming object transfers, and transaction recovery rules.
 
-Host validation is separate from the PS5 product build. PS5 compilation and console execution remain unverified.
+Host validation is separate from the PS5 product build. The new parser and transaction tests are committed but have not yet been run in this environment. PS5 compilation and console execution remain unverified.
 
 ## Phase 2 — PS5 USB transport integration
 - [ ] Implement the PS5 USB Host adapter behind `MtpTransport` callbacks.
