@@ -75,5 +75,42 @@ int main() {
     assert(fake.outgoing[12] == 1); // session ID = 1
     assert(fake.outgoing[20] == 1 && fake.outgoing[21] == 0);
     assert(fake.outgoing[22] == 3 && fake.outgoing[23] == 0x10);
+
+    // GetDeviceInfo is a data-in transaction: Data container, then Response.
+    FakeUsb device_info_fake;
+    append_response(device_info_fake, 0);
+    const std::array<std::uint8_t, 15> data_container{
+        15, 0, 0, 0, 2, 0, 1, 0x10, 1, 0, 0, 0, 0xaa, 0xbb, 0xcc
+    };
+    device_info_fake.incoming.insert(device_info_fake.incoming.end(),
+                                     data_container.begin(), data_container.end());
+    append_response(device_info_fake, 1);
+    MtpTransport device_info_transport{
+        &device_info_fake, fake_write, fake_read
+    };
+    MtpSession device_info_session(device_info_transport);
+    assert(device_info_session.open().ok());
+    std::vector<std::uint8_t> device_info;
+    assert(device_info_session.get_device_info_data(device_info).ok());
+    assert(device_info.size() == 3);
+    assert(device_info[0] == 0xaa && device_info[1] == 0xbb &&
+           device_info[2] == 0xcc);
+    assert(device_info_session.next_transaction_id() == 2);
+
+    // A data container with the wrong operation code desynchronizes the session.
+    FakeUsb malformed_fake;
+    append_response(malformed_fake, 0);
+    auto malformed_data = data_container;
+    malformed_data[6] = 0x02; // GetStorageIDs instead of GetDeviceInfo
+    malformed_data[7] = 0x10;
+    malformed_fake.incoming.insert(malformed_fake.incoming.end(),
+                                   malformed_data.begin(), malformed_data.end());
+    MtpTransport malformed_transport{&malformed_fake, fake_write, fake_read};
+    MtpSession malformed_session(malformed_transport);
+    assert(malformed_session.open().ok());
+    std::vector<std::uint8_t> ignored;
+    assert(!malformed_session.get_device_info_data(ignored).ok());
+    assert(malformed_session.is_poisoned());
+
     return 0;
 }
