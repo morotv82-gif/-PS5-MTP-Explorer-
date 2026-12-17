@@ -40,6 +40,31 @@ static Status fake_read(void* opaque, std::uint8_t* data,
     return Status::success();
 }
 
+
+struct SinkBuffer { std::vector<std::uint8_t> bytes; };
+static Status collect_sink(void* opaque, const std::uint8_t* data, std::size_t size) {
+    auto& sink = *static_cast<SinkBuffer*>(opaque);
+    sink.bytes.insert(sink.bytes.end(), data, data + size);
+    return Status::success();
+}
+static Status failing_sink(void*, const std::uint8_t*, std::size_t) {
+    return Status::failure(ErrorCode::IoError, "sink write failed");
+}
+static bool cancel_now(void*) { return true; }
+static void append_data(FakeUsb& f, std::uint16_t code, std::uint32_t tx,
+                        const std::vector<std::uint8_t>& payload) {
+    const std::uint32_t length = static_cast<std::uint32_t>(12 + payload.size());
+    const std::array<std::uint8_t, 12> header{
+        static_cast<std::uint8_t>(length), static_cast<std::uint8_t>(length >> 8),
+        static_cast<std::uint8_t>(length >> 16), static_cast<std::uint8_t>(length >> 24),
+        2, 0, static_cast<std::uint8_t>(code), static_cast<std::uint8_t>(code >> 8),
+        static_cast<std::uint8_t>(tx), static_cast<std::uint8_t>(tx >> 8),
+        static_cast<std::uint8_t>(tx >> 16), static_cast<std::uint8_t>(tx >> 24)
+    };
+    f.incoming.insert(f.incoming.end(), header.begin(), header.end());
+    f.incoming.insert(f.incoming.end(), payload.begin(), payload.end());
+}
+
 static void append_response(FakeUsb& f, std::uint32_t tx) {
     const std::array<std::uint8_t, 12> response{
         12, 0, 0, 0, 3, 0, 1, 0x20,
@@ -147,6 +172,42 @@ int main() {
     std::vector<std::uint8_t> rejected_payload;
     assert(!rejected_session.get_storage_ids_data(rejected_payload).ok());
     assert(!rejected_session.is_poisoned());
+
+
+    FakeUsb stream_fake;
+    append_response(stream_fake, 0);
+    const std::vector<std::uint8_t> file_bytes(40000, 0x5a);
+    append_data(stream_fake, kMtpOpGetObject, 1, file_bytes);
+    append_response(stream_fake, 1);
+    MtpTransport stream_transport{&stream_fake, fake_write, fake_read};
+    MtpSession stream_session(stream_transport);
+    assert(stream_session.open().ok());
+    SinkBuffer sink;
+    assert(stream_session.get_object_stream(0x1234, collect_sink, &sink).ok());
+    assert(sink.bytes == file_bytes);
+    assert(!stream_session.is_poisoned());
+
+    FakeUsb cancel_fake;
+    append_response(cancel_fake, 0);
+    append_data(cancel_fake, kMtpOpGetObject, 1, file_bytes);
+    MtpTransport cancel_transport{&cancel_fake, fake_write, fake_read};
+    MtpSession cancel_session(cancel_transport);
+    assert(cancel_session.open().ok());
+    SinkBuffer cancelled_sink;
+    Status cancelled = cancel_session.get_object_stream(
+        7, collect_sink, &cancelled_sink, cancel_now, nullptr);
+    assert(cancelled.code == ErrorCode::Cancelled);
+    assert(cancel_session.is_poisoned());
+
+    FakeUsb sink_fake;
+    append_response(sink_fake, 0);
+    append_data(sink_fake, kMtpOpGetObject, 1, file_bytes);
+    MtpTransport sink_transport{&sink_fake, fake_write, fake_read};
+    MtpSession sink_session(sink_transport);
+    assert(sink_session.open().ok());
+    Status sink_error = sink_session.get_object_stream(7, failing_sink, nullptr);
+    assert(!sink_error.ok());
+    assert(sink_session.is_poisoned());
 
     return 0;
 }
