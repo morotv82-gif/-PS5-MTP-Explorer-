@@ -243,10 +243,10 @@ int main() {
     assert(upload_source.offset == upload_bytes.size());
     assert(!upload_session.is_poisoned());
     // OpenSession, SendObjectInfo (with two params), SendObject command.
-    assert(upload_fake.outgoing.size() == 16 + 20 + 12 + 12 + 4 + 35000);
+    assert(upload_fake.outgoing.size() == 16 + 20 + 12 + 4 + 12 + 12 + 35000);
     assert(upload_fake.outgoing[6] == 2 && upload_fake.outgoing[7] == 0x10);
     assert(upload_fake.outgoing[22] == 0x0c && upload_fake.outgoing[23] == 0x10);
-    assert(upload_fake.outgoing[42] == 0x0d && upload_fake.outgoing[43] == 0x10);
+    assert(upload_fake.outgoing[58] == 0x0d && upload_fake.outgoing[59] == 0x10);
 
     return 0;
 }
