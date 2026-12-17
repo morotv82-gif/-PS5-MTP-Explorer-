@@ -13,6 +13,7 @@ constexpr std::uint16_t kMtpFormatAssociation = 0x3001;
 struct MtpObjectInfoUpload {
     std::string filename;
     std::uint64_t size_bytes{0};
+    std::uint32_t storage_id{0};
     std::uint32_t parent_object{0};
     std::uint16_t object_format{kMtpFormatUndefined};
 };
