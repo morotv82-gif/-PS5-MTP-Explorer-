@@ -1,0 +1,45 @@
+#pragma once
+
+#include "mtp_explorer/mtp_container.hpp"
+#include "mtp_explorer/mtp_transport.hpp"
+
+#include <cstdint>
+#include <vector>
+
+namespace mtp_explorer {
+
+constexpr std::uint16_t kMtpOpGetDeviceInfo = 0x1001;
+constexpr std::uint16_t kMtpOpOpenSession = 0x1002;
+constexpr std::uint16_t kMtpOpCloseSession = 0x1003;
+constexpr std::uint16_t kMtpOpGetStorageIds = 0x1004;
+constexpr std::uint16_t kMtpResponseOk = 0x2001;
+
+class MtpSession {
+public:
+    explicit MtpSession(MtpTransport transport,
+                        std::uint32_t max_container_size =
+                            kDefaultMaxMtpContainerSize) noexcept;
+
+    Status open();
+    Status close();
+    bool is_open() const noexcept { return open_; }
+    std::uint32_t next_transaction_id() const noexcept { return next_transaction_id_; }
+
+private:
+    Status transact(std::uint16_t operation,
+                    const std::uint32_t* parameters,
+                    std::size_t parameter_count,
+                    std::uint16_t& response_code,
+                    std::vector<std::uint32_t>& response_parameters);
+
+    Status write_all(const std::uint8_t* data, std::size_t size);
+    Status read_all(std::uint8_t* data, std::size_t size);
+
+    MtpTransport transport_;
+    std::uint32_t max_container_size_;
+    std::uint32_t next_transaction_id_{0};
+    bool open_{false};
+    bool poisoned_{false};
+};
+
+} // namespace mtp_explorer
