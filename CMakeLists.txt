@@ -5,6 +5,7 @@ option(MTP_EXPLORER_BUILD_TESTS "Build platform-independent tests" ON)
 
 add_library(mtp_explorer_core
     src/core/transfer_job.cpp
+    src/core/mtp_container.cpp
 )
 target_include_directories(mtp_explorer_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -13,7 +14,12 @@ target_compile_features(mtp_explorer_core PUBLIC cxx_std_17)
 
 if(MTP_EXPLORER_BUILD_TESTS)
     enable_testing()
+
     add_executable(transfer_job_test tests/transfer_job_test.cpp)
     target_link_libraries(transfer_job_test PRIVATE mtp_explorer_core)
     add_test(NAME transfer_job_test COMMAND transfer_job_test)
+
+    add_executable(mtp_container_test tests/mtp_container_test.cpp)
+    target_link_libraries(mtp_container_test PRIVATE mtp_explorer_core)
+    add_test(NAME mtp_container_test COMMAND mtp_container_test)
 endif()
