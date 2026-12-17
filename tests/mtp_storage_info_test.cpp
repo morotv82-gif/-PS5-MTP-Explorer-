@@ -29,7 +29,7 @@ int main() {
     assert(!parse_mtp_storage_info(truncated, sizeof(truncated), info).ok());
 
     // Lone high surrogate in the first string.
-    std::uint8_t invalid_utf16[30] = {
+    std::uint8_t invalid_utf16[32] = {
         1,0, 2,0, 0,0, 0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0, 0,0,0,0,
         2, 0x00,0xd8, 0,0, 0
     };
