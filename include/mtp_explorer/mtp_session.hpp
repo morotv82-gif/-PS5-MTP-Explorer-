@@ -26,6 +26,7 @@ public:
     // Executes GetDeviceInfo and returns its complete MTP data-container
     // payload (the 12-byte container header is not included).
     Status get_device_info_data(std::vector<std::uint8_t>& payload);
+    Status get_storage_ids_data(std::vector<std::uint8_t>& payload);
 
     bool is_open() const noexcept { return open_; }
     bool is_poisoned() const noexcept { return poisoned_; }
