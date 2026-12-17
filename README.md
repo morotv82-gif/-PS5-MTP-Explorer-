@@ -1,35 +1,54 @@
 # PS5 MTP Explorer
 
-A homebrew file-transfer project exploring USB MTP connectivity between an Android phone and a jailbroken PlayStation 5.
+A PS5 homebrew file manager and bidirectional file-transfer project for browsing an Android phone over USB MTP.
 
-## Project status
+## Product target
 
-**Early prototype foundation.** The platform-independent transfer model, provider contracts, and initial tests are in place. A real PS5 USB-host backend, MTP transport, and PS5 storage backend are **not implemented or validated**.
+**The target is a PS5 homebrew ELF/payload**, not a desktop program, Android app, or PS4 port. The initial runtime target is a compatible PS5 payload loader in the user's jailbroken PS5 environment. A host build exists only for unit tests.
 
-## Goals
+For development, the Android phone-to-PS5 USB Host connection is treated as available. The MTP protocol is being implemented against a bulk-transfer callback interface; the final callback adapter must be connected to the PS5 runtime's actual USB API.
 
-- Browse files exposed by an Android device over USB MTP.
-- Transfer files in both directions when the platform APIs permit it.
-- Support copying to supported PS5 storage locations.
-- Provide transfer progress, speed, cancellation, and clear error reporting.
-- Keep the user interface separate from USB/MTP and storage backends.
+## Planned features
 
-## Important technical note
+- Browse Android MTP storage and directories.
+- Transfer files in both directions: Android → PS5 and PS5 → Android.
+- Copy to supported PS5 internal or external storage paths.
+- Show transfer progress, speed, cancellation, and clear errors.
+- Stream large files rather than loading complete files into memory.
+- Controller-friendly PS5 file-manager interface.
+- Archive support may be considered after reliable file transfers.
 
-Android normally exposes MTP as a USB device (responder). The PS5 side therefore needs a working USB-host path and an MTP initiator/client. Detecting a connected USB device alone does not prove that MTP browsing or file transfer works.
+## Current implementation
 
-The inspected PS5 Payload SDK header does not currently provide a documented USB-host or MTP client API. No compatibility with a particular PS5 firmware, jailbreak environment, or USB controller is claimed until tested on real hardware.
+- Provider-neutral file and transfer models.
+- MTP container-header encode/decode with bounded length validation.
+- Callback-based bulk transport contract.
+- Initial MTP OpenSession / CloseSession transaction handling.
+- Fake-transport tests for transaction framing and partial reads/writes.
+- Architecture and roadmap explicitly target PS5 homebrew.
+
+Still pending:
+- Full MTP data phase and device/storage/object parsers.
+- PS5 USB adapter binding to the selected PS5 runtime.
+- PS5 filesystem adapter and safe destination-path handling.
+- PS5 controller UI and packaging.
+- On-console build and testing.
+
+## PS5 SDK/runtime note
+
+The PS5 Payload SDK documents payload/ELF workflows and notes limitations around full standalone application support. Accordingly, the first deliverable is planned as a PS5 payload/homebrew prototype, not an assumed native PS5 application package. See the [PS5 Payload SDK](https://github.com/ps5-payload-dev/sdk) and [PS5 SDK project](https://github.com/PS5Dev/PS5SDK).
 
 ## Repository layout
 
-- `include/mtp_explorer/` — provider-neutral models and backend interfaces.
-- `src/core/` — platform-independent application logic.
-- `tests/` — lightweight unit tests.
-- `docs/architecture.md` — system design and technical boundaries.
-- `docs/usb-mtp-research.md` — confirmed findings and open USB/MTP questions.
-- `docs/roadmap.md` — staged implementation plan.
+- `include/mtp_explorer/` — provider-neutral models and MTP interfaces.
+- `src/core/` — portable protocol and transfer logic.
+- `tests/` — host-side unit tests.
+- `docs/architecture.md` — PS5 homebrew architecture.
+- `docs/ps4-portability-review.md` — what can and cannot be reused from PS4 MTP Explorer.
+- `docs/ps4-mtp-protocol-analysis.md` — detailed protocol and transfer analysis.
+- `docs/roadmap.md` — staged PS5 implementation plan.
 
-## Build the portable core
+## Host-side tests
 
 Requires CMake 3.16+ and a C++17 compiler:
 
@@ -39,16 +58,17 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-The portable transfer-core test was compiled and run successfully in a host environment. This does **not** constitute a PS5 SDK build or hardware test.
+Host tests do not prove PS5 compatibility. PS5 SDK compilation and on-console execution are separate milestones.
 
 ## Development principles
 
-1. Verify SDK and platform capabilities before depending on them.
-2. Keep experimental hardware code isolated behind interfaces.
-3. Never report a transfer as successful unless the underlying operation confirms it.
-4. Avoid destructive storage operations; copying is the initial scope.
-5. Stream large files; do not buffer entire transfers in memory.
+1. Keep PS5-specific USB and filesystem code behind interfaces.
+2. Do not reuse PS4 executables, module IDs, or USB ABI by assumption.
+3. Validate all MTP lengths and transaction IDs.
+4. Never silently overwrite destination files.
+5. Do not claim a feature is complete until tested on the PS5 target.
+6. No PKG installation or system-security modification is in the initial scope.
 
 ## License
 
-No license has been selected yet. All rights reserved by default until a license is added.
+No project license has been selected yet. All rights reserved by default until a license is added.
