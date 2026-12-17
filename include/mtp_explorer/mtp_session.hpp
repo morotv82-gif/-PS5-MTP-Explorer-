@@ -16,7 +16,11 @@ constexpr std::uint16_t kMtpOpGetStorageIds = 0x1004;
 constexpr std::uint16_t kMtpOpGetStorageInfo = 0x1005;
 constexpr std::uint16_t kMtpOpGetObjectHandles = 0x1007;
 constexpr std::uint16_t kMtpOpGetObjectInfo = 0x1008;
+constexpr std::uint16_t kMtpOpGetObject = 0x1009;
 constexpr std::uint16_t kMtpResponseOk = 0x2001;
+
+using MtpDataSink = Status (*)(void* context, const std::uint8_t* data, std::size_t size);
+using MtpCancelCheck = bool (*)(void* context);
 
 class MtpSession {
 public:
@@ -29,7 +33,7 @@ public:
 
     // Executes GetDeviceInfo and returns its complete MTP data-container
     // payload (the 12-byte container header is not included).
-    Status get_device_info_data(std::vector<std::uint8_t>& payload);
+    // Streams GetObject in bounded chunks. Sink failure/cancellation abandons the stream and poisons the session.\n    Status get_object_stream(std::uint32_t object_handle, MtpDataSink sink, void* sink_context,\n                             MtpCancelCheck is_cancelled = nullptr, void* cancel_context = nullptr);\n\n    Status get_device_info_data(std::vector<std::uint8_t>& payload);
     Status get_storage_ids_data(std::vector<std::uint8_t>& payload);
     Status get_storage_info_data(std::uint32_t storage_id,
                                  std::vector<std::uint8_t>& payload);
