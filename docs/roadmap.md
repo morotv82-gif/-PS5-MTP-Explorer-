@@ -11,10 +11,10 @@
 - [x] Add transfer-job state model.
 - [x] Add initial unit tests for transfer state transitions.
 - [x] Add a portable CMake build definition.
-- [ ] Add provider interfaces for device enumeration, MTP objects, and PS5 storage.
+- [x] Add provider interfaces for device enumeration, MTP objects, and PS5 storage.
 - [ ] Add structured diagnostic logging and transfer speed accounting.
 
-## Phase 2 — USB and MTP proof of concept
+Portable transfer-core smoke test: compiled with C++17 and passed on a host environment. PS5 SDK build and console test remain unverified.\n\n## Phase 2 — USB and MTP proof of concept
 - [ ] Enumerate USB devices from the PS5 homebrew process.
 - [ ] Identify the Android MTP interface and endpoints.
 - [ ] Establish and close an MTP session reliably.
