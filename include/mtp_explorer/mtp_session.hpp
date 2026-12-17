@@ -13,6 +13,7 @@ constexpr std::uint16_t kMtpOpOpenSession = 0x1002;
 constexpr std::uint16_t kMtpOpCloseSession = 0x1003;
 constexpr std::uint16_t kMtpOpGetStorageIds = 0x1004;
 constexpr std::uint16_t kMtpOpGetStorageInfo = 0x1005;
+constexpr std::uint16_t kMtpOpGetObjectHandles = 0x1007;
 constexpr std::uint16_t kMtpResponseOk = 0x2001;
 
 class MtpSession {
@@ -30,6 +31,10 @@ public:
     Status get_storage_ids_data(std::vector<std::uint8_t>& payload);
     Status get_storage_info_data(std::uint32_t storage_id,
                                  std::vector<std::uint8_t>& payload);
+    Status get_object_handles_data(std::uint32_t storage_id,
+                                   std::uint32_t object_format,
+                                   std::uint32_t association,
+                                   std::vector<std::uint8_t>& payload);
 
     bool is_open() const noexcept { return open_; }
     bool is_poisoned() const noexcept { return poisoned_; }
