@@ -216,4 +216,19 @@ Status MtpSession::get_device_info_data(std::vector<std::uint8_t>& payload) {
     return Status::success();
 }
 
+Status MtpSession::get_storage_ids_data(std::vector<std::uint8_t>& payload) {
+    if (!open_) {
+        return Status::failure(ErrorCode::InvalidArgument, "Open the MTP session first");
+    }
+    std::uint16_t response = 0;
+    std::vector<std::uint32_t> parameters;
+    Status s = transact(kMtpOpGetStorageIds, nullptr, 0, response, parameters, &payload);
+    if (!s.ok()) return s;
+    if (response != kMtpResponseOk) {
+        payload.clear();
+        return protocol_error("Android device rejected GetStorageIDs");
+    }
+    return Status::success();
+}
+
 } // namespace mtp_explorer
