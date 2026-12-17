@@ -20,7 +20,7 @@
 - [ ] Add full MTP container payload parsing, transaction/session state, and structured diagnostics.
 - [ ] Add structured diagnostic logging and transfer speed accounting.
 
-Portable transfer-core smoke test: the earlier transfer-job core compiled with C++17 and passed on a host environment. The newly added MTP container codec and its tests have been committed but have not yet been run locally. PS5 SDK build and console test remain unverified.
+Host validation: the earlier transfer-job core compiled with C++17 and passed. The newly added MTP container codec also compiled with `-std=c++17 -Wall -Wextra -Werror -pedantic` and passed focused round-trip, little-endian, invalid-type, short-header, and size-limit checks. The full CMake/CTest suite and PS5 SDK build have not been run; console behavior remains unverified.
 
 ## Phase 2 — USB and MTP proof of concept
 - [ ] Confirm a usable PS5 USB transport/API and ABI for the target (do not assume PS4 libSceUsbd ABI applies).
