@@ -3,8 +3,10 @@
 ## Phase 0 — repository and research
 - [x] Create project repository and record scope.
 - [x] Inspect the PS5 Payload SDK README and kernel header.
-- [x] Record that the inspected SDK header does not expose a documented USB-host / MTP API.
-- [ ] Identify a verifiable USB-host interface in the target homebrew environment.
+- [x] Record that the inspected SDK kernel header does not expose a documented Sony USB-host / MTP API.
+- [x] Find FreeBSD libusb/libusb20 and USB-stack headers in the PS5 Payload SDK tree.
+- [ ] Verify whether the matching libusb/libusb20 implementation is linked and usable from a PS5 payload.
+- [ ] Verify USB device-node/ioctl access in the target homebrew environment.
 
 ## Phase 1 — platform-independent foundation
 - [x] Add provider-neutral file-entry data model.
@@ -14,9 +16,12 @@
 - [x] Add provider interfaces for device enumeration, MTP objects, and PS5 storage.
 - [ ] Add structured diagnostic logging and transfer speed accounting.
 
-Portable transfer-core smoke test: compiled with C++17 and passed on a host environment. PS5 SDK build and console test remain unverified.\n\n## Phase 2 — USB and MTP proof of concept
+Portable transfer-core smoke test: compiled with C++17 and passed on a host environment. PS5 SDK build and console test remain unverified.
+
+## Phase 2 — USB and MTP proof of concept
+- [ ] Confirm a usable libusb/libusb20 implementation and ABI for the target.
 - [ ] Enumerate USB devices from the PS5 homebrew process.
-- [ ] Identify the Android MTP interface and endpoints.
+- [ ] Read descriptors and identify the Android MTP interface and endpoints.
 - [ ] Establish and close an MTP session reliably.
 - [ ] List a small directory and read one test file.
 - [ ] Validate disconnect, timeout, and error handling.
@@ -28,6 +33,7 @@ Portable transfer-core smoke test: compiled with C++17 and passed on a host envi
 - [ ] Add progress, speed, cancellation, and integrity checks.
 
 ## Phase 4 — user interface and hardening
+- [ ] Select a verified PS5 homebrew UI/runtime approach.
 - [ ] Build the file-manager interface.
 - [ ] Add safe conflict handling and clear error messages.
 - [ ] Test large files and interrupted transfers.
