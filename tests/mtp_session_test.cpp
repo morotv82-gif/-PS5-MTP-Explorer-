@@ -73,7 +73,7 @@ int main() {
     assert(fake.outgoing[4] == 1 && fake.outgoing[5] == 0);
     assert(fake.outgoing[6] == 2 && fake.outgoing[7] == 0x10);
     assert(fake.outgoing[12] == 1); // session ID = 1
-    assert(fake.outgoing[16] == 1 && fake.outgoing[17] == 0);
-    assert(fake.outgoing[18] == 3 && fake.outgoing[19] == 0x10);
+    assert(fake.outgoing[20] == 1 && fake.outgoing[21] == 0);
+    assert(fake.outgoing[22] == 3 && fake.outgoing[23] == 0x10);
     return 0;
 }
