@@ -8,6 +8,7 @@ add_library(mtp_explorer_core
     src/core/mtp_container.cpp
     src/core/mtp_session.cpp
     src/core/mtp_device_info.cpp
+    src/core/mtp_storage_info.cpp
 )
 target_include_directories(mtp_explorer_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -32,4 +33,8 @@ if(MTP_EXPLORER_BUILD_TESTS)
     add_executable(mtp_device_info_test tests/mtp_device_info_test.cpp)
     target_link_libraries(mtp_device_info_test PRIVATE mtp_explorer_core)
     add_test(NAME mtp_device_info_test COMMAND mtp_device_info_test)
+
+    add_executable(mtp_storage_info_test tests/mtp_storage_info_test.cpp)
+    target_link_libraries(mtp_storage_info_test PRIVATE mtp_explorer_core)
+    add_test(NAME mtp_storage_info_test COMMAND mtp_storage_info_test)
 endif()
