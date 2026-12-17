@@ -9,14 +9,15 @@
 using namespace mtp_explorer;
 
 int main() {
-    MtpObjectInfoUpload upload{"hello.txt", 1234, 0x11223344, kMtpFormatUndefined};
+    MtpObjectInfoUpload upload{"hello.txt", 1234, 0x11223344, 0x55667788, kMtpFormatUndefined};
     std::vector<std::uint8_t> data;
     assert(build_mtp_object_info_dataset(upload, data).ok());
-    assert(data.size() >= 52);
-    assert(data[0] == 0x00 && data[1] == 0x30);
-    assert(data[4] == 0xd2 && data[5] == 0x04);
-    assert(data[40] == 0x44 && data[41] == 0x33 &&
-           data[42] == 0x22 && data[43] == 0x11);
+    assert(data.size() >= 56);
+    assert(data[0] == 0x88 && data[1] == 0x77 && data[2] == 0x66 && data[3] == 0x55);
+    assert(data[4] == 0x00 && data[5] == 0x30);
+    assert(data[8] == 0xd2 && data[9] == 0x04);
+    assert(data[38] == 0x44 && data[39] == 0x33 &&
+           data[40] == 0x22 && data[41] == 0x11);
     MtpObjectInfo parsed;
     assert(parse_mtp_object_info(data.data(), data.size(), parsed).ok());
     assert(parsed.filename == "hello.txt");
@@ -25,8 +26,8 @@ int main() {
 
     upload.filename = "café.txt"; // BMP code point
     assert(build_mtp_object_info_dataset(upload, data).ok());
-    assert(data[52] == 9); // 8 UTF-16 units plus terminator
-    assert(data[58] == 0xe9 && data[59] == 0x00);
+    assert(data[56] == 9); // 8 UTF-16 units plus terminator
+    assert(data[63] == 0xe9 && data[64] == 0x00);
     assert(parse_mtp_object_info(data.data(), data.size(), parsed).ok());
     assert(parsed.filename == upload.filename);
 
