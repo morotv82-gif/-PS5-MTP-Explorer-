@@ -131,5 +131,22 @@ int main() {
     assert(storage_payload.size() == 8);
     assert(storage_payload[0] == 2 && storage_payload[4] == 1);
 
+
+    // A failed data-in operation may legally return a Response without Data.
+    FakeUsb rejected_fake;
+    append_response(rejected_fake, 0);
+    const std::array<std::uint8_t, 12> unsupported_response{
+        12, 0, 0, 0, 3, 0, 5, 0x20, 1, 0, 0, 0
+    };
+    rejected_fake.incoming.insert(rejected_fake.incoming.end(),
+                                  unsupported_response.begin(),
+                                  unsupported_response.end());
+    MtpTransport rejected_transport{&rejected_fake, fake_write, fake_read};
+    MtpSession rejected_session(rejected_transport);
+    assert(rejected_session.open().ok());
+    std::vector<std::uint8_t> rejected_payload;
+    assert(!rejected_session.get_storage_ids_data(rejected_payload).ok());
+    assert(!rejected_session.is_poisoned());
+
     return 0;
 }
