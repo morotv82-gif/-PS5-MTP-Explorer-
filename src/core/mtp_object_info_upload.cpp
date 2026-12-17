@@ -66,6 +66,7 @@ Status build_mtp_object_info_dataset(const MtpObjectInfoUpload& upload,
 
     std::vector<std::uint8_t> out;
     out.reserve(80 + upload.filename.size() * 2);
+    put_u32(out, upload.storage_id);
     put_u16(out, upload.object_format);
     put_u16(out, 0); // ProtectionStatus
     put_u32(out, static_cast<std::uint32_t>(upload.size_bytes));
