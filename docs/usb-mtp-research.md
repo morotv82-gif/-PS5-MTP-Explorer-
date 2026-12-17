@@ -4,7 +4,7 @@
 
 - The PS5 Payload SDK describes itself as an SDK for payloads targeting exploited PS5 systems.
 - Its README documents a POSIX-oriented build flow using Clang/LLD and Make, with CMake listed among optional tools.
-- The SDK README says its binary distribution is intended to work across architectures including `aarch64`.
+- The SDK Makefiles target `x86_64-sie-ps5`; this is the relevant payload target shown by the inspected build files.
 - The inspected `include/ps5/kernel.h` declares kernel helper functions and an address symbol named `KERNEL_ADDRESS_BUS_DATA_DEVICES`.
 
 ## Important new finding: FreeBSD USB userland headers are present
@@ -23,7 +23,7 @@ The inspected declarations are significant:
 - `usb_ioctl.h` contains userland USB device information structures and endpoint transfer ioctl structures.
 - `usb_ioctl.h` also lists `USB_TEMP_MTP`, but this is a USB template enumeration and does not establish that a PS5 process can use the phone's MTP responder as a client.
 
-This changes the research status: there is now a plausible FreeBSD/libusb-style route worth validating, rather than only a missing Sony-specific API. However, **headers are declarations, not proof of a usable runtime**. The current inspection has not established that the matching libusb/libusb20 implementation is linked into the payload SDK, that its device backend can open PS5 USB devices, that the required device nodes/ioctls exist and are accessible to a homebrew process, or that the USB host controller is exposed through this path.
+This changes the research status: there is a plausible FreeBSD/libusb-style API surface worth investigating, rather than only a missing Sony-specific API. A further inspection of the SDK build files found that its top-level build includes `crt`, `sce_stubs`, `libc`, `libufs`, `include`, and `host`; it does not show a libusb/libusb20 implementation target. The SDK's `sce_stubs/Makefile` generates SCE link stubs from firmware SPRX symbol data; those stubs are not implementations of USB functionality. The inspected tree also did not reveal a `libusb` source implementation. Therefore **the headers are declarations, not proof of a usable runtime**. The current inspection has not established that a matching libusb/libusb20 implementation is linked into the payload, that its device backend can open PS5 USB devices, that the required device nodes/ioctls exist and are accessible to a homebrew process, or that the USB host controller is exposed through this path.
 
 ## etaHEN source-tree observation
 
