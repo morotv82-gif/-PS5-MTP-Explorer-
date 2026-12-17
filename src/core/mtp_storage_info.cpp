@@ -59,7 +59,7 @@ bool read_mtp_string(const std::uint8_t* data, std::size_t size,
         output.clear();
         return true;
     }
-    if (count > 255 || static_cast<std::size_t>(count) > (size - offset) / 2) {
+    if (static_cast<std::size_t>(count) > (size - offset) / 2) {
         return false;
     }
 
