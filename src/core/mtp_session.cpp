@@ -1,4 +1,5 @@
 #include "mtp_explorer/mtp_session.hpp"
+#include "mtp_explorer/mtp_object_info.hpp"
 
 #include <array>
 #include <limits>
@@ -288,6 +289,39 @@ Status MtpSession::get_object_info_data(std::uint32_t object_handle,
         payload.clear();
         return protocol_error("Android device rejected GetObjectInfo");
     }
+    return Status::success();
+}
+
+Status MtpSession::list_directory(std::uint32_t storage_id,
+                                  std::uint32_t parent_object,
+                                  std::vector<FileEntry>& entries) {
+    if (!open_) {
+        return Status::failure(ErrorCode::InvalidArgument, "Open the MTP session first");
+    }
+    std::vector<std::uint8_t> handles_payload;
+    Status s = get_object_handles_data(storage_id, 0, parent_object, handles_payload);
+    if (!s.ok()) return s;
+
+    std::vector<std::uint32_t> handles;
+    s = parse_mtp_object_handles(handles_payload.data(), handles_payload.size(), handles);
+    if (!s.ok()) return s;
+
+    std::vector<FileEntry> parsed_entries;
+    parsed_entries.reserve(handles.size());
+    for (const std::uint32_t handle : handles) {
+        std::vector<std::uint8_t> info_payload;
+        s = get_object_info_data(handle, info_payload);
+        if (!s.ok()) return s;
+
+        MtpObjectInfo info;
+        s = parse_mtp_object_info(info_payload.data(), info_payload.size(), info);
+        if (!s.ok()) return s;
+        if (info.storage_id != storage_id || info.parent_object != parent_object) {
+            return protocol_error("MTP ObjectInfo does not match requested storage or parent");
+        }
+        parsed_entries.push_back(make_mtp_file_entry(info, handle));
+    }
+    entries = std::move(parsed_entries);
     return Status::success();
 }
 
