@@ -23,12 +23,15 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - Provider-neutral file and transfer models.
 - MTP container-header encode/decode with bounded length validation.
 - Callback-based bulk transport contract.
-- Initial MTP OpenSession / CloseSession transaction handling.
-- Fake-transport tests for transaction framing and partial reads/writes.
+- MTP OpenSession / CloseSession transaction handling.
+- MTP data-in phase for GetDeviceInfo, including Data-container and Response-container validation.
+- Bounded DeviceInfo dataset parser with UTF-16LE validation and UTF-8 conversion.
+- Fake-transport tests covering partial reads/writes, data phase, and malformed operation codes.
 - Architecture and roadmap explicitly target PS5 homebrew.
 
 Still pending:
-- Full MTP data phase and device/storage/object parsers.
+- GetStorageIDs / GetStorageInfo and object dataset parsers.
+- Full MTP data-out phase and streaming object transfers.
 - PS5 USB adapter binding to the selected PS5 runtime.
 - PS5 filesystem adapter and safe destination-path handling.
 - PS5 controller UI and packaging.
@@ -44,8 +47,10 @@ The PS5 Payload SDK documents payload/ELF workflows and notes limitations around
 - `src/core/` — portable protocol and transfer logic.
 - `tests/` — host-side unit tests.
 - `docs/architecture.md` — PS5 homebrew architecture.
-- `docs/ps4-portability-review.md` — what can and cannot be reused from PS4 MTP Explorer.
-- `docs/ps4-mtp-protocol-analysis.md` — detailed protocol and transfer analysis.
+- `docs/ps4-portability-review.md` — documentation only: what can and cannot be reused from PS4 MTP Explorer.
+- `docs/ps4-mtp-protocol-analysis.md` — documentation only: protocol and transfer analysis of the PS4 reference project.
+
+The `ps4`-named files are research documents under `docs/`; there is currently no PS4-specific executable, USB adapter, or PS4 source directory in this repository.
 - `docs/roadmap.md` — staged PS5 implementation plan.
 
 ## Host-side tests
