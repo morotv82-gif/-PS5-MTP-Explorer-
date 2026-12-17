@@ -1,30 +1,59 @@
 # USB / MTP research notes
 
-## Confirmed from the inspected SDK source
+## Confirmed from the inspected PS5 Payload SDK source
 
 - The PS5 Payload SDK describes itself as an SDK for payloads targeting exploited PS5 systems.
 - Its README documents a POSIX-oriented build flow using Clang/LLD and Make, with CMake listed among optional tools.
 - The SDK README says its binary distribution is intended to work across architectures including `aarch64`.
 - The inspected `include/ps5/kernel.h` declares kernel helper functions and an address symbol named `KERNEL_ADDRESS_BUS_DATA_DEVICES`.
 
+## Important new finding: FreeBSD USB userland headers are present
+
+A recursive inspection of the current `ps5-payload-dev/sdk` source tree found a substantial set of FreeBSD USB headers, including:
+
+- `include/freebsd/libusb.h`
+- `include/freebsd/libusb20.h`
+- `include/freebsd/dev/usb/usb_ioctl.h`
+- `include/freebsd/dev/usb/usbdi.h`
+- `include/freebsd/dev/usb/usb_transfer.h`
+
+The inspected declarations are significant:
+- `libusb.h` defines USB device, interface, endpoint, transfer-type, bulk-transfer and control-transfer abstractions.
+- `libusb20.h` declares the FreeBSD libusb20 interface and explicitly defines `LIBUSB20_MODE_HOST` and `LIBUSB20_MODE_DEVICE`.
+- `usb_ioctl.h` contains userland USB device information structures and endpoint transfer ioctl structures.
+- `usb_ioctl.h` also lists `USB_TEMP_MTP`, but this is a USB template enumeration and does not establish that a PS5 process can use the phone's MTP responder as a client.
+
+This changes the research status: there is now a plausible FreeBSD/libusb-style route worth validating, rather than only a missing Sony-specific API. However, **headers are declarations, not proof of a usable runtime**. The current inspection has not established that the matching libusb/libusb20 implementation is linked into the payload SDK, that its device backend can open PS5 USB devices, that the required device nodes/ioctls exist and are accessible to a homebrew process, or that the USB host controller is exposed through this path.
+
+## etaHEN source-tree observation
+
+The inspected etaHEN source tree contains files named `libSceUsbd.so`, `libSceUsbStorage.so`, and `libSceUsbStorageDialog.so`. Their presence alone does not prove callable USB-host APIs. Treat them as library artifacts until their actual exported symbols, linkage status, and runtime semantics are verified. SDL's `SDL_hidapi.h` header is also present, but HID support is not equivalent to general USB/MTP support.
+
 ## Not established
 
-The inspected header does **not** declare a public USB host-controller API, USB device-enumeration API, USB bulk-transfer API, or MTP client. The bus-data-devices symbol alone does not establish any of those capabilities.
+- A working PS5 USB host-controller path callable by a homebrew payload.
+- A linked and functional libusb/libusb20 implementation for this target.
+- Accessible USB device nodes and required permissions.
+- Device enumeration and descriptor reads from a PS5 process.
+- MTP session setup, object enumeration, or file transfers.
+- Which PS5 storage paths are safe and supported for this application.
 
-A code search in the SDK repository for USB host-controller / device-enumeration / libusb terms did not return matching source results. This is not proof that no lower-level route exists; it means the current evidence is insufficient to implement one safely.
+The inspected `include/ps5/kernel.h` does not itself declare a public USB host-controller or MTP API. A code search for `sceUsbd` in the inspected SDK and etaHEN repositories did not return matching source declarations. This is not proof that no lower-level route exists.
 
 ## Required proof-of-concept milestones
 
-1. Identify a documented or source-verifiable USB host interface usable by a PS5 homebrew process.
-2. Enumerate a connected USB device without changing kernel security flags.
-3. Read its USB descriptors and identify the MTP interface and endpoints.
-4. Open an MTP session and request device/storage information.
-5. List one directory and read one small test object.
-6. Test disconnects and timeouts without crashing or corrupting storage.
+1. Confirm the SDK's FreeBSD/libusb headers are compatible with the selected compiler and target ABI.
+2. Locate the matching libusb/libusb20 implementation and determine whether it is available to a payload.
+3. Verify the USB device-node and ioctl path on the target environment without modifying kernel security flags.
+4. Enumerate a connected USB device and read its descriptors.
+5. Identify the Android MTP interface and bulk endpoints.
+6. Establish an MTP session and request device/storage information.
+7. List one directory and read one small test object.
+8. Test disconnects and timeouts without crashing or corrupting storage.
 
 ## Android MTP protocol boundary
 
-The Android phone is expected to act as the MTP responder. The PS5 side must provide the host-side transport and MTP initiator. These are separate layers: USB enumeration is not the same as MTP session support.
+The Android phone is expected to act as the MTP responder. The PS5 application must provide the host-side transport and MTP initiator. These are separate layers: USB enumeration is not the same as MTP session support.
 
 ## Safety constraints
 
