@@ -277,6 +277,143 @@ Status MtpSession::get_object_stream(std::uint32_t object_handle,
     return Status::success();
 }
 
+
+namespace {
+Status read_mtp_response(MtpTransport& transport, std::uint32_t max_size,
+                         std::uint32_t transaction, std::uint16_t& response_code,
+                         std::vector<std::uint32_t>& parameters) {
+    std::array<std::uint8_t, 12> raw{};
+    std::size_t offset = 0;
+    while (offset < raw.size()) {
+        std::size_t done = 0;
+        Status s = transport.bulk_read(transport.context, raw.data() + offset,
+                                       raw.size() - offset, done);
+        if (!s.ok()) return s;
+        if (done == 0 || done > raw.size() - offset)
+            return Status::failure(ErrorCode::IoError, "Invalid MTP response read progress");
+        offset += done;
+    }
+    MtpContainerHeader h{};
+    if (!decode_mtp_container_header(raw.data(), raw.size(), h, max_size) ||
+        h.type != MtpContainerType::Response || h.transaction_id != transaction ||
+        h.length < 12 || h.length > 32 || ((h.length - 12) % 4) != 0)
+        return Status::failure(ErrorCode::ProtocolError, "Malformed MTP data-out response");
+    const std::size_t count = (h.length - 12) / 4;
+    std::array<std::uint8_t, 20> p{};
+    offset = 0;
+    while (offset < count * 4) {
+        std::size_t done = 0;
+        Status s = transport.bulk_read(transport.context, p.data() + offset,
+                                       count * 4 - offset, done);
+        if (!s.ok()) return s;
+        if (done == 0 || done > count * 4 - offset)
+            return Status::failure(ErrorCode::IoError, "Invalid MTP response parameter read");
+        offset += done;
+    }
+    parameters.clear();
+    for (std::size_t i = 0; i < count; ++i)
+        parameters.push_back(get_u32(p.data() + i * 4));
+    response_code = h.code;
+    return Status::success();
+}
+}
+
+Status MtpSession::send_object_info_data(std::uint32_t storage_id,
+                                         std::uint32_t parent_object,
+                                         const std::uint8_t* dataset,
+                                         std::size_t dataset_size,
+                                         std::vector<std::uint32_t>& response_parameters) {
+    if (!open_) return Status::failure(ErrorCode::InvalidArgument, "Open the MTP session first");
+    if (!dataset || dataset_size == 0 || dataset_size > max_container_size_ - 12)
+        return Status::failure(ErrorCode::InvalidArgument, "Invalid SendObjectInfo dataset size");
+    if (poisoned_ || next_transaction_id_ == std::numeric_limits<std::uint32_t>::max())
+        return protocol_error("MTP session unavailable for SendObjectInfo");
+    const std::uint32_t tx = next_transaction_id_++;
+    std::array<std::uint8_t, 20> command{};
+    MtpContainerHeader ch{20, MtpContainerType::Command, kMtpOpSendObjectInfo, tx};
+    if (!encode_mtp_container_header(ch, command.data(), command.size(), max_container_size_)) {
+        poisoned_ = true; return protocol_error("Cannot encode SendObjectInfo command");
+    }
+    put_u32(command.data()+12, storage_id);
+    put_u32(command.data()+16, parent_object);
+    Status s = write_all(command.data(), command.size());
+    if (!s.ok()) { poisoned_ = true; return s; }
+
+    std::vector<std::uint8_t> data_header(12);
+    MtpContainerHeader dh{static_cast<std::uint32_t>(12 + dataset_size),
+                          MtpContainerType::Data, kMtpOpSendObjectInfo, tx};
+    if (!encode_mtp_container_header(dh, data_header.data(), data_header.size(),
+                                     std::numeric_limits<std::uint32_t>::max())) {
+        poisoned_ = true; return protocol_error("Cannot encode SendObjectInfo data header");
+    }
+    s = write_all(data_header.data(), data_header.size());
+    if (s.ok()) s = write_all(dataset, dataset_size);
+    if (!s.ok()) { poisoned_ = true; return s; }
+    std::uint16_t response = 0;
+    s = read_mtp_response(transport_, max_container_size_, tx, response, response_parameters);
+    if (!s.ok()) { poisoned_ = true; return s; }
+    if (response != kMtpResponseOk)
+        return protocol_error("Android device rejected SendObjectInfo");
+    return Status::success();
+}
+
+Status MtpSession::send_object_stream(std::uint64_t object_size,
+                                      MtpDataSource source, void* source_context,
+                                      MtpCancelCheck is_cancelled,
+                                      void* cancel_context) {
+    if (!open_) return Status::failure(ErrorCode::InvalidArgument, "Open the MTP session first");
+    if (!source) return Status::failure(ErrorCode::InvalidArgument, "MTP object source is missing");
+    if (object_size > static_cast<std::uint64_t>(std::numeric_limits<std::uint32_t>::max()) - 12)
+        return Status::failure(ErrorCode::InvalidArgument, "Object exceeds standard MTP container limit");
+    if (poisoned_ || next_transaction_id_ == std::numeric_limits<std::uint32_t>::max())
+        return protocol_error("MTP session unavailable for SendObject");
+    const std::uint32_t tx = next_transaction_id_++;
+    std::array<std::uint8_t, 12> command{};
+    MtpContainerHeader ch{12, MtpContainerType::Command, kMtpOpSendObject, tx};
+    if (!encode_mtp_container_header(ch, command.data(), command.size(), max_container_size_)) {
+        poisoned_ = true; return protocol_error("Cannot encode SendObject command");
+    }
+    Status s = write_all(command.data(), command.size());
+    if (!s.ok()) { poisoned_ = true; return s; }
+
+    MtpContainerHeader dh{static_cast<std::uint32_t>(12 + object_size),
+                          MtpContainerType::Data, kMtpOpSendObject, tx};
+    if (!encode_mtp_container_header(dh, command.data(), command.size(),
+                                     std::numeric_limits<std::uint32_t>::max())) {
+        poisoned_ = true; return protocol_error("Cannot encode SendObject data header");
+    }
+    s = write_all(command.data(), command.size());
+    if (!s.ok()) { poisoned_ = true; return s; }
+
+    std::array<std::uint8_t, 16 * 1024> chunk{};
+    std::uint64_t remaining = object_size;
+    while (remaining != 0) {
+        if (is_cancelled && is_cancelled(cancel_context)) {
+            poisoned_ = true;
+            return Status::failure(ErrorCode::Cancelled, "SendObject cancelled; MTP stream abandoned");
+        }
+        const std::size_t capacity = remaining < chunk.size()
+            ? static_cast<std::size_t>(remaining) : chunk.size();
+        std::size_t produced = 0;
+        s = source(source_context, chunk.data(), capacity, produced);
+        if (!s.ok()) { poisoned_ = true; return s; }
+        if (produced == 0 || produced > capacity) {
+            poisoned_ = true;
+            return Status::failure(ErrorCode::IoError, "MTP source returned invalid chunk length");
+        }
+        s = write_all(chunk.data(), produced);
+        if (!s.ok()) { poisoned_ = true; return s; }
+        remaining -= produced;
+    }
+    std::uint16_t response = 0;
+    std::vector<std::uint32_t> parameters;
+    s = read_mtp_response(transport_, max_container_size_, tx, response, parameters);
+    if (!s.ok()) { poisoned_ = true; return s; }
+    if (response != kMtpResponseOk)
+        return protocol_error("Android device rejected SendObject");
+    return Status::success();
+}
+
 Status MtpSession::open() {
     if (open_) return Status::success();
     if (poisoned_) return protocol_error("MTP session cannot be reused after protocol failure");
