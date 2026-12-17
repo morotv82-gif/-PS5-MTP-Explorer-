@@ -17,10 +17,13 @@ constexpr std::uint16_t kMtpOpGetStorageInfo = 0x1005;
 constexpr std::uint16_t kMtpOpGetObjectHandles = 0x1007;
 constexpr std::uint16_t kMtpOpGetObjectInfo = 0x1008;
 constexpr std::uint16_t kMtpOpGetObject = 0x1009;
+constexpr std::uint16_t kMtpOpSendObjectInfo = 0x100C;
+constexpr std::uint16_t kMtpOpSendObject = 0x100D;
 constexpr std::uint16_t kMtpResponseOk = 0x2001;
 
 using MtpDataSink = Status (*)(void* context, const std::uint8_t* data, std::size_t size);
 using MtpCancelCheck = bool (*)(void* context);
+using MtpDataSource = Status (*)(void* context, std::uint8_t* buffer, std::size_t capacity, std::size_t& produced);
 
 class MtpSession {
 public:
@@ -36,6 +39,15 @@ public:
     // Streams GetObject in bounded chunks. Sink failure/cancellation abandons the stream and poisons the session.
     Status get_object_stream(std::uint32_t object_handle, MtpDataSink sink, void* sink_context,
                              MtpCancelCheck is_cancelled = nullptr, void* cancel_context = nullptr);
+
+    // Sends the SendObjectInfo dataset and returns the device's response parameters.
+    Status send_object_info_data(std::uint32_t storage_id, std::uint32_t parent_object,
+                                 const std::uint8_t* dataset, std::size_t dataset_size,
+                                 std::vector<std::uint32_t>& response_parameters);
+    // Sends a known-size object body from a bounded-memory source callback.
+    Status send_object_stream(std::uint64_t object_size, MtpDataSource source,
+                              void* source_context, MtpCancelCheck is_cancelled = nullptr,
+                              void* cancel_context = nullptr);
 
     Status get_device_info_data(std::vector<std::uint8_t>& payload);
     Status get_storage_ids_data(std::vector<std::uint8_t>& payload);
