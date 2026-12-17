@@ -70,11 +70,13 @@ Status MtpSession::transact(std::uint16_t operation,
                             const std::uint32_t* parameters,
                             std::size_t parameter_count,
                             std::uint16_t& response_code,
-                            std::vector<std::uint32_t>& response_parameters) {
+                            std::vector<std::uint32_t>& response_parameters,
+                            std::vector<std::uint8_t>* data_in) {
     if (poisoned_) return protocol_error("MTP session is desynchronized");
     if (parameter_count > 5 || (parameter_count != 0 && parameters == nullptr)) {
         return Status::failure(ErrorCode::InvalidArgument, "Invalid MTP parameter list");
     }
+    if (data_in) data_in->clear();
     if (next_transaction_id_ == std::numeric_limits<std::uint32_t>::max()) {
         poisoned_ = true;
         return protocol_error("MTP transaction ID exhausted");
@@ -96,7 +98,40 @@ Status MtpSession::transact(std::uint16_t operation,
     }
 
     Status s = write_all(command.data(), command_length);
-    if (!s.ok()) return s;
+    if (!s.ok()) {
+        poisoned_ = true;
+        return s;
+    }
+
+    // Data-in operations send a Data container before their Response container.
+    if (data_in) {
+        std::array<std::uint8_t, kMtpContainerHeaderSize> raw_data_header{};
+        s = read_all(raw_data_header.data(), raw_data_header.size());
+        if (!s.ok()) {
+            poisoned_ = true;
+            return s;
+        }
+        MtpContainerHeader data_header{};
+        if (!decode_mtp_container_header(raw_data_header.data(), raw_data_header.size(),
+                                         data_header, max_container_size_) ||
+            data_header.type != MtpContainerType::Data ||
+            data_header.code != operation ||
+            data_header.transaction_id != transaction) {
+            poisoned_ = true;
+            return protocol_error("Malformed or mismatched MTP data container");
+        }
+        const std::size_t payload_size =
+            static_cast<std::size_t>(data_header.length - kMtpContainerHeaderSize);
+        data_in->resize(payload_size);
+        if (payload_size != 0) {
+            s = read_all(data_in->data(), payload_size);
+            if (!s.ok()) {
+                data_in->clear();
+                poisoned_ = true;
+                return s;
+            }
+        }
+    }
 
     std::array<std::uint8_t, kMtpContainerHeaderSize> raw_header{};
     s = read_all(raw_header.data(), raw_header.size());
@@ -163,6 +198,21 @@ Status MtpSession::close() {
         return protocol_error("Android device rejected CloseSession");
     }
     open_ = false;
+    return Status::success();
+}
+
+Status MtpSession::get_device_info_data(std::vector<std::uint8_t>& payload) {
+    if (!open_) {
+        return Status::failure(ErrorCode::InvalidArgument, "Open the MTP session first");
+    }
+    std::uint16_t response = 0;
+    std::vector<std::uint32_t> parameters;
+    Status s = transact(kMtpOpGetDeviceInfo, nullptr, 0, response, parameters, &payload);
+    if (!s.ok()) return s;
+    if (response != kMtpResponseOk) {
+        payload.clear();
+        return protocol_error("Android device rejected GetDeviceInfo");
+    }
     return Status::success();
 }
 
