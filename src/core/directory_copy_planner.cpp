@@ -156,6 +156,9 @@ Status make_directory_copy_task_context(
     if (!valid.ok()) return valid;
     valid = validate_relative_path(file.destination_relative_path);
     if (!valid.ok()) return valid;
+    if (file.source_entry.path != file.source_relative_path)
+        return Status::failure(ErrorCode::ProtocolError,
+                               "Planned source path does not match its file metadata");
     if (file.source_entry.kind != EntryKind::File ||
         !file.source_entry.readable || !file.source_entry.size_known)
         return Status::failure(ErrorCode::InvalidArgument,
