@@ -282,7 +282,45 @@ int main(){
     assert(recovered_roots[0].id=="287454020");
     assert(mtp_wire_session_close(&session).ok());
     assert(reconnected_fake.input_offset==reconnected_fake.input_size);
+
+    // If an existing object's metadata cannot be read, refuse to upload rather
+    // than assuming the destination filename is free.
+    FakeWire ambiguous_destination{};
+    response(ambiguous_destination,0);
+    data(ambiguous_destination,0x1005,1,storage_info,sizeof(storage_info));
+    response(ambiguous_destination,1);
+    data(ambiguous_destination,0x1007,2,root_handles,sizeof(root_handles));
+    response(ambiguous_destination,2);
+    const uint8_t malformed_existing_info[]={0,0,0,0};
+    data(ambiguous_destination,0x1008,3,malformed_existing_info,
+         sizeof(malformed_existing_info));
+    response(ambiguous_destination,3);
+    response(ambiguous_destination,4);
+    mtp_wire_session_init(&session,{&ambiguous_destination,write_wire,read_wire});
+    assert(mtp_wire_session_open(&session).ok());
+    std::unique_ptr<AtomicFileWriter> ambiguous_writer;
+    assert(provider.create_atomic_writer("287454020", ambiguous_writer).ok());
+    MemoryReader ambiguous_source(upload_bytes);
+    const Status ambiguous_result = copy_stream(
+        ambiguous_source, *ambiguous_writer, "possibly-existing.bin",
+        upload_bytes.size(), false);
+    assert(!ambiguous_result.ok());
+    assert(ambiguous_result.code == ErrorCode::ProtocolError);
+    bool send_object_info_seen = false;
+    for (size_t i = 0; i + 8 <= ambiguous_destination.output_size; ++i) {
+        if (ambiguous_destination.output[i+4] == 1 &&
+            ambiguous_destination.output[i+5] == 0 &&
+            ambiguous_destination.output[i+6] == 0x0c &&
+            ambiguous_destination.output[i+7] == 0x10) {
+            send_object_info_seen = true;
+            break;
+        }
+    }
+    assert(!send_object_info_seen);
+    assert(mtp_wire_session_close(&session).ok());
+    assert(ambiguous_destination.input_offset==ambiguous_destination.input_size);
     assert(fake.input_offset==fake.input_size);
+
     bool payload_seen = false;
     for (size_t i = 0; i + upload_bytes.size() <= fake.output_size; ++i) {
         if (std::memcmp(fake.output + i, upload_bytes.data(), upload_bytes.size()) == 0) {
