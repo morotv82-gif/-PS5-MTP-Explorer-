@@ -114,7 +114,8 @@ int main() {
 
         MtpWireObjectInfo got_object{};
         assert(mtp_wire_get_object_info(&session,found_handles[0],&buffer,&got_object).ok());
-        assert(got_object.filename[0]=='\\0' && got_object.compressed_size==0x12345678u);
+        assert(got_object.compressed_size==0x12345678u);
+        assert(got_object.filename[0]==0);
         assert(mtp_wire_session_close(&session).ok());
         assert(fake.input_offset==fake.input_size);
     }
