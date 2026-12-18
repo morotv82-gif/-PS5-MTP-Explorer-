@@ -7,6 +7,7 @@ add_library(mtp_explorer_core
     src/core/transfer_job.cpp
     src/core/file_transfer.cpp
     src/core/mtp_file_transfer.cpp
+    src/core/file_browser_model.cpp
     src/core/safe_path.cpp
     src/core/mtp_container.cpp
     src/core/mtp_session.cpp
@@ -38,6 +39,10 @@ if(MTP_EXPLORER_BUILD_TESTS)
     add_executable(mtp_upload_bridge_test tests/mtp_upload_bridge_test.cpp)
     target_link_libraries(mtp_upload_bridge_test PRIVATE mtp_explorer_core)
     add_test(NAME mtp_upload_bridge_test COMMAND mtp_upload_bridge_test)
+
+    add_executable(file_browser_model_test tests/file_browser_model_test.cpp)
+    target_link_libraries(file_browser_model_test PRIVATE mtp_explorer_core)
+    add_test(NAME file_browser_model_test COMMAND file_browser_model_test)
 
     add_executable(mtp_container_test tests/mtp_container_test.cpp)
     target_link_libraries(mtp_container_test PRIVATE mtp_explorer_core)
