@@ -466,13 +466,16 @@ private:
 
 Status MtpWireFileSystemProvider::load_pending_upload_journal() {
     if (pending_journal_loaded_) return Status::success();
-    pending_journal_loaded_ = true;
-    if (!journal_) return Status::success();
+    if (!journal_) {
+        pending_journal_loaded_ = true;
+        return Status::success();
+    }
 
     PendingUploadJournalEntry entry{};
     bool found = false;
     const Status loaded = journal_->load(entry, found);
     if (!loaded.ok()) return loaded;
+    pending_journal_loaded_ = true;
     if (found && entry.state == PendingUploadJournalState::Pending) {
         pending_upload_storage_id_ = entry.storage_id;
         pending_upload_object_handle_ = entry.object_handle;
