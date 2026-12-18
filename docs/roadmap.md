@@ -54,6 +54,8 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - Generic file streaming with bounded buffers, partial I/O, cancellation, progress, exact-size checks, and temporary-write/commit/abort semantics.
 - Safe file-copy planning with writable-root checks, regular/readable/known-size source validation, path validation, and explicit skip/rename/replace conflict policies; rename preserves filename extensions and never silently overwrites.
 - Provider-to-provider file-copy service opens a source reader and destination atomic writer, then streams through the bounded copy engine with cancellation and progress callbacks; rejects a same-provider same-root self-copy.
+- File-copy operations now have a TransferManager-compatible task adapter. The queued operation preserves source/destination context, progress, cancellation, conflict policy, and final copy result; Skip conflicts must be resolved before enqueueing.
+- A rooted POSIX FileSystemProvider now enumerates caller-supplied trusted directory descriptors, lists regular files/directories without following symlinks, opens regular files beneath the root, and publishes temporary files atomically. No-overwrite publication uses linkat to close the collision race; replacement uses renameat.
 - Explicit conflict planning is checked against the current destination listing; the platform atomic writer must re-check collisions at commit time to close time-of-check/time-of-use races.
 - MTP-to-filesystem and filesystem-to-MTP bridge functions, plus a provider-neutral PS5 storage-root/filesystem adapter contract.
 - Path validation and bridge tests for streamed download, size mismatch, and traversal rejection.
@@ -67,8 +69,9 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - GitHub Actions run 50193983259 (run #128) passed configure, build, and all 19 CTest targets after adding failure-injection coverage.
 - GitHub Actions run 50194879473 (run #132) passed configure, build, and all 20 CTest targets after adding the dedicated safe-relative-path validation suite; `safe_path_test` passed.
 - GitHub Actions run 50195207379 (run #138) passed configure, build, and all 21 CTest targets after adding the POSIX rooted-filesystem helper and symlink-escape tests; `posix_rooted_fs_test` passed.
-- GitHub Actions Host tests run #425 passed configure, build, and all 33 CTest targets, including large-directory streaming, per-entry metadata fallback, unknown-size handling, controller input edge mapping, SendObject failure cleanup, and reconnect cleanup of an interrupted upload.
-- GitHub Actions PS5 SDK POSIX and MTP probes run #268 passed the pinned PS5Dev SDK build, compile/link probes, ELF-format checks, and artifact generation for the POSIX, USB ioctl, and MTP codec/dataset probes. The pinned toolchain currently emits compile flags for PS5 FW target 4.03; this does not validate the user's newer console firmware. This is a targeted compatibility probe, not a full PS5 application build or on-console test.
+- GitHub Actions Host tests run #451 passed configure, build, and all 34 CTest targets, including the rooted POSIX provider, large-directory streaming, per-entry metadata fallback, unknown-size handling, controller input edge mapping, queued provider-to-provider copy, SendObject failure cleanup, and reconnect cleanup of an interrupted upload.
+- GitHub Actions PS5Dev SDK POSIX and MTP probes run #304 passed the pinned SDK build, compile/link probes, ELF-format checks, and artifact generation for POSIX, USB ioctl, and MTP codec/dataset components. These remain targeted probes, not a complete application build.
+- GitHub Actions PS5 Payload SDK Full C++ Core Build run #11 passed with the pinned ps5-payload-dev SDK v0.50: all core translation units and the PS5 USB adapter compiled, the complete core was force-linked into an ELF, the diagnostic payload ELF passed format checks, and the artifact `ps5-mtp-diagnostic-payload` was uploaded.
 - The expanded file-transfer tests now cover cancellation after the final data byte, source read failure, destination begin/write failure, and commit failure; every failure after a successful begin must abort the temporary destination.
 
 Still pending:
@@ -79,11 +82,12 @@ Still pending:
 - Implement the concrete PS5 USB Host adapter against a verified runtime API.
 - The inspected PS5SDK `include/sys/fcntl.h` declares `openat` when BSD or POSIX.1-2008 visibility is enabled, while `O_NOFOLLOW` and `O_DIRECTORY` are guarded by `__BSD_VISIBLE`. Added an opt-in `ps5_sdk_posix_probe` target (`-DMTP_EXPLORER_BUILD_PS5_POSIX_PROBE=ON`) that checks those flags and forces link references to `openat`, `dup`, and `close`; it must be built with the actual PS5 SDK toolchain. Header inspection alone is not a successful compatibility test. Runtime behavior still requires target verification.
 - Run the optional POSIX probe with the actual PS5 SDK toolchain; resolve feature-visibility or missing-symbol failures before enabling the rooted helper in a console build.
-- Implement the concrete PS5 filesystem adapter with trusted root-FD acquisition, storage-specific permission checks, and safe temporary-file creation/atomic publication where supported. The current helper does not yet implement atomic publication.
+- Implement the PS5-specific trusted root-FD acquisition and storage registration for supported internal/external locations. The generic rooted POSIX provider is implemented, but no console mount paths are assumed or automatically exposed yet.
 - Verify internal/external storage visibility and write permissions on the actual console.
-- PS5 controller UI and packaging.
-- Rendered transfer queue screen and concrete PS5 controller input mapping.
-- On-console build and testing.
+- PS5 graphical file-manager UI and rendered transfer queue screen.
+- Verify the PS5 controller pad ABI and connect its actual button masks to the portable logical action mapper.
+- Run the read-only MTP diagnostic ELF on the physical PS5 and confirm USB enumeration, MTP session setup, storage listing, and clean shutdown.
+- On-console upload/download tests, storage permission checks, and final packaging.
 
 ## PS5 SDK/runtime note
 
