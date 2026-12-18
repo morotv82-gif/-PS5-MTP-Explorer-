@@ -370,9 +370,8 @@ public:
             read_spool, &source, &MtpWireUploadWriter::cancel_callback, this,
             progress_callback_, progress_context_);
         if (!wire.ok()) {
-            // SendObjectInfo already created the remote object. Try DeleteObject
-            // immediately while the session is synchronized; otherwise retain
-            // the handle so the provider can retry after reconnect.
+            // SendObjectInfo already created the remote object. A live handle
+            // may be used only in this synchronized session; reconnect invalidates it.
             pending_storage_id_ = storage_id_;
             pending_object_handle_ = created_object_handle;
             Status transfer_failure = convert_status(wire);
@@ -416,10 +415,10 @@ public:
                     return transfer_failure;
                 }
                 transfer_failure.message +=
-                    "; deleting the incomplete remote object failed, cleanup remains pending";
+                    "; deleting the incomplete remote object failed; inspect the destination manually";
             } else {
                 transfer_failure.message +=
-                    "; the connection is unsynchronized, incomplete remote object cleanup is pending until reconnect";
+                    "; the connection is unsynchronized; reconnect will invalidate the handle and require manual destination review";
             }
             return transfer_failure;
         }
