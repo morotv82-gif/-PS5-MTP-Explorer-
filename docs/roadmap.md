@@ -182,7 +182,7 @@ The generated GUI and diagnostic ELF files are ELF64 PIE x86-64 payloads. This i
 
 ## Recursive directory-copy milestone (in progress)
 
-The provider-level directory-creation foundation is now implemented, but the GUI still uses the older flat direct-file batch. Recursive traversal, path-preserving scheduling, and GUI integration are not implemented yet.
+The provider-level directory-creation foundation and a bounded iterative recursive-copy preflight planner are implemented. The GUI still uses the older flat direct-file batch; recursive execution and GUI integration are not implemented yet.
 
 ### Implemented provider foundation
 
@@ -202,13 +202,21 @@ The provider-level directory-creation foundation is now implemented, but the GUI
 
 The MTP operation is covered at the ObjectInfo dataset level; a full fake-transport test of SendObjectInfo response mismatches is still required. The new provider operations have not yet been verified by a fresh CI run after these commits.
 
-### Remaining recursive planner and execution requirements
+### Recursive planner implemented; execution remains
 
-- Traverse source directories iteratively (not recursively on the C++ call stack), with explicit limits for maximum depth, total entries, and queued jobs.
-- Track visited provider paths and reject malformed, repeated, or escaping paths.
-- Preserve each source-relative subdirectory below the selected destination directory.
-- Create destination directories before enqueuing files that depend on them.
-- Preflight all destination paths and resolve name conflicts before starting writes. Never silently overwrite.
+- Added `plan_directory_copy`, an iterative traversal using an explicit pending-directory vector rather than recursive C++ calls.
+- Enforces configurable maximum depth, total entries, and file-job count; checks cancellation during planning.
+- Validates each provider-returned entry path against its parent and name, tracks visited source directories, and rejects repeated/malformed paths.
+- Preserves relative directory structure in destination paths and returns new destination directories in parent-first order; existing destination directories are reused.
+- Preflights file conflicts with the non-overwriting Rename policy and reserves planned names across the entire tree.
+- Unsupported, unreadable, unknown-size, or unsafe-name entries are skipped with per-entry reasons; directory-vs-file conflicts fail the plan.
+- Planning does not mutate the destination. It produces directory and file lists for a later executor.
+
+### Remaining recursive execution requirements
+
+- Create planned destination directories before scheduling dependent file copies.
+- Execute file jobs through the existing TransferManager while preserving bounded memory, cancellation, and partial-result reporting.
+- Integrate recursive mode into the GUI only after execution tests and a full PS5 SDK build pass.
 - Skip unsupported entry kinds and unreadable files with a visible per-entry reason; do not silently count them as copied.
 - On cancellation or provider failure, stop scheduling new work, retain already completed files, and report the exact partial result. Do not attempt unsafe rollback of completed files.
 - Keep bounded memory: store a bounded traversal/queue plan and stream file contents through the existing copy service.
