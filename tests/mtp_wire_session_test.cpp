@@ -11,7 +11,7 @@ struct FakeWire {
     std::array<std::uint8_t, 1024> input{};
     std::size_t input_size{0};
     std::size_t input_offset{0};
-    std::array<std::uint8_t, 1024> output{};
+    std::array<std::uint8_t, 64 * 1024> output{};
     std::size_t output_size{0};
     std::size_t max_chunk{5};
 };
@@ -80,6 +80,7 @@ struct Source {
     const std::uint8_t* bytes{nullptr};
     std::size_t size{0};
     std::size_t offset{0};
+    std::size_t max_chunk{2};
 };
 struct CancelAfterFinalProgress {
     bool cancelled{false};
@@ -102,7 +103,7 @@ static int produce(void* opaque, std::uint8_t* output,
     auto& source = *static_cast<Source*>(opaque);
     std::size_t count = source.size - source.offset;
     if (count > capacity) count = capacity;
-    if (count > 2) count = 2;
+    if (count > source.max_chunk) count = source.max_chunk;
     for (std::size_t i = 0; i < count; ++i)
         output[i] = source.bytes[source.offset + i];
     source.offset += count;
@@ -278,15 +279,24 @@ int main() {
     mtp_wire_session_init(&cancelled_mid_session,
                           {&cancelled_mid_stream, fake_write, fake_read});
     assert(mtp_wire_session_open(&cancelled_mid_session).ok());
-    Source mid_source{upload, sizeof(upload), 0};
+    // Use a payload larger than the 16 KiB wire chunk. The producer can
+    // fill the requested buffer, so cancellation after the first progress
+    // callback must stop at the first chunk boundary rather than after a
+    // tiny partial write.
+    std::array<std::uint8_t, 32 * 1024> multi_chunk_payload{};
+    Source mid_source{multi_chunk_payload.data(), multi_chunk_payload.size(), 0,
+                      multi_chunk_payload.size()};
     CancelAfterFinalProgress mid_cancel_state{};
     const MtpWireStatus mid_cancel_status = mtp_wire_send_object_stream(
-        &cancelled_mid_session, sizeof(upload), produce, &mid_source,
+        &cancelled_mid_session, multi_chunk_payload.size(), produce, &mid_source,
         cancel_after_final_progress, &mid_cancel_state,
         cancel_after_first_chunk, &mid_cancel_state);
     assert(!mid_cancel_status.ok());
     assert(mid_cancel_status.error == MtpWireError::Cancelled);
     assert(cancelled_mid_session.poisoned);
+    assert(mid_source.offset == 16 * 1024);
+    assert(cancelled_mid_stream.output_size ==
+           12 + 12 + 16 * 1024);
     assert(cancelled_mid_stream.input_offset == cancelled_mid_stream.input_size);
     return 0;
 }
