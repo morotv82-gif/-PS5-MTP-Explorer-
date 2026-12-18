@@ -181,21 +181,37 @@ public:
 
         if (replace_existing_) {
             if (::renameat(parent_fd_, temporary_name_.c_str(),
-                           parent_fd_, final_name_.c_str()) < 0)
-                return errno_status("Atomically replacing destination file failed");
+                           parent_fd_, final_name_.c_str()) < 0) {
+                const Status error =
+                    errno_status("Atomically replacing destination file failed");
+                abort();
+                return error;
+            }
         } else {
             if (::linkat(parent_fd_, temporary_name_.c_str(),
-                         parent_fd_, final_name_.c_str(), 0) < 0)
-                return errno_status("Publishing destination without overwrite failed");
+                         parent_fd_, final_name_.c_str(), 0) < 0) {
+                const Status error =
+                    errno_status("Publishing destination without overwrite failed");
+                abort();
+                return error;
+            }
+            // linkat is the publication point. The final name is now valid;
+            // removing the private staging name is best-effort cleanup.
             (void)::unlinkat(parent_fd_, temporary_name_.c_str(), 0);
         }
 
         temporary_name_.clear();
         begun_ = false;
-        (void)::fsync(parent_fd_);
-        (void)::close(parent_fd_);
+        Status result = Status::success();
+        if (::fsync(parent_fd_) < 0)
+            result = errno_status("Syncing destination directory after publication failed");
+        if (::close(parent_fd_) < 0 && result.ok())
+            result = errno_status("Closing destination directory failed");
         parent_fd_ = -1;
-        return Status::success();
+        final_name_.clear();
+        written_ = 0;
+        expected_size_ = 0;
+        return result;
     }
 
     void abort() noexcept override {
