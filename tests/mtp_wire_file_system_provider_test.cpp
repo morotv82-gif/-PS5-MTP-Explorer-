@@ -1,0 +1,106 @@
+#include "mtp_explorer/file_browser_model.hpp"
+#include "mtp_explorer/mtp_wire_file_system_provider.hpp"
+
+#include <cassert>
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <vector>
+
+using namespace mtp_explorer;
+
+struct FakeWire {
+    uint8_t input[4096]{};
+    size_t input_size{0}, input_offset{0}, max_chunk{11};
+};
+static void append(FakeWire& f,const uint8_t* p,size_t n) {
+    assert(f.input_size+n<=sizeof(f.input));
+    for(size_t i=0;i<n;++i)f.input[f.input_size++]=p[i];
+}
+static void container(FakeWire& f,uint32_t length,MtpContainerType type,uint16_t code,uint32_t tx) {
+    uint8_t h[kMtpContainerHeaderSize]{};
+    assert(encode_mtp_container_header({length,type,code,tx},h,sizeof(h),UINT32_MAX));
+    append(f,h,sizeof(h));
+}
+static void response(FakeWire& f,uint32_t tx){container(f,12,MtpContainerType::Response,0x2001,tx);}
+static void data(FakeWire& f,uint16_t op,uint32_t tx,const uint8_t* p,size_t n){
+    container(f,static_cast<uint32_t>(12+n),MtpContainerType::Data,op,tx);append(f,p,n);
+}
+static int read_wire(void* c,uint8_t* out,uint32_t cap,uint32_t* actual){
+    auto& f=*static_cast<FakeWire*>(c);size_t n=f.input_size-f.input_offset;
+    if(n>cap)n=cap;if(n>f.max_chunk)n=f.max_chunk;
+    for(size_t i=0;i<n;++i)out[i]=f.input[f.input_offset+i];
+    f.input_offset+=n;*actual=static_cast<uint32_t>(n);return 0;
+}
+static int write_wire(void*,const uint8_t*,uint32_t n,uint32_t* actual){*actual=n;return 0;}
+static void u16(uint8_t* p,uint16_t v){p[0]=static_cast<uint8_t>(v);p[1]=static_cast<uint8_t>(v>>8);}
+static void u32(uint8_t* p,uint32_t v){u16(p,static_cast<uint16_t>(v));u16(p+2,static_cast<uint16_t>(v>>16));}
+static size_t mtp_string(uint8_t* p,const char* value){
+    const size_t n=std::strlen(value);p[0]=static_cast<uint8_t>(n+1);
+    for(size_t i=0;i<n;++i){p[1+i*2]=static_cast<uint8_t>(value[i]);p[2+i*2]=0;}
+    p[1+n*2]=0;p[2+n*2]=0;return 3+n*2;
+}
+static size_t object_info(uint8_t* p,bool folder,const char* name){
+    for(size_t i=0;i<52;++i)p[i]=0;
+    u32(p,0x11223344u);u16(p+4,folder?0x3001:0x3000);
+    u32(p+8,folder?0:456);u32(p+38,kMtpWireRootParent);u16(p+42,folder?1:0);
+    size_t n=52;n+=mtp_string(p+n,name);n+=mtp_string(p+n,"");
+    n+=mtp_string(p+n,"");n+=mtp_string(p+n,"");return n;
+}
+int main(){
+    FakeWire fake{};
+    const uint8_t storage_ids[]={1,0,0,0,0x44,0x33,0x22,0x11};
+    const uint8_t storage_info[]={3,0,2,0,0,0,0,0x10,0,0,0,0,0,0,0x08,0,0,0,0,0,0,0x34,0x12,0,0,0,0};
+    const uint8_t root_handles[]={2,0,0,0,7,0,0,0,8,0,0,0};
+    const uint8_t empty_handles[]={0,0,0,0};
+    uint8_t folder[128]{},file[128]{};
+    const size_t folder_n=object_info(folder,true,"Games");
+    const size_t file_n=object_info(file,false,"save.dat");
+
+    response(fake,0);
+    data(fake,0x1004,1,storage_ids,sizeof(storage_ids));response(fake,1);
+    data(fake,0x1005,2,storage_info,sizeof(storage_info));response(fake,2);
+    data(fake,0x1005,3,storage_info,sizeof(storage_info));response(fake,3);
+    data(fake,0x1007,4,root_handles,sizeof(root_handles));response(fake,4);
+    data(fake,0x1008,5,folder,folder_n);response(fake,5);
+    data(fake,0x1008,6,file,file_n);response(fake,6);
+    data(fake,0x1005,7,storage_info,sizeof(storage_info));response(fake,7);
+    data(fake,0x1007,8,empty_handles,sizeof(empty_handles));response(fake,8);
+    data(fake,0x1005,9,storage_info,sizeof(storage_info));response(fake,9);
+    data(fake,0x1007,10,root_handles,sizeof(root_handles));response(fake,10);
+    data(fake,0x1008,11,folder,folder_n);response(fake,11);
+    data(fake,0x1008,12,file,file_n);response(fake,12);
+    response(fake,13);
+
+    MtpWireSession session{};
+    mtp_wire_session_init(&session,{&fake,write_wire,read_wire});
+    assert(mtp_wire_session_open(&session).ok());
+    uint32_t storage_buffer[4]{},handle_buffer[32]{};
+    uint8_t dataset_buffer[1024]{};
+    MtpWireBrowser low_level{};
+    assert(mtp_wire_browser_init(&low_level,&session,storage_buffer,4,handle_buffer,32,
+                                 dataset_buffer,sizeof(dataset_buffer)).ok());
+    MtpWireFileSystemProvider provider(low_level);
+    FileBrowserModel model;
+
+    assert(model.load_roots(provider).ok());
+    assert(model.roots().size()==1);
+    assert(model.roots()[0].id=="287454020");
+    assert(model.roots()[0].display_name=="MTP Storage 287454020");
+    assert(model.open_root(provider,"287454020").ok());
+    assert(model.entries().size()==2);
+    assert(model.entries()[0].name=="Games");
+    assert(model.entries()[0].kind==EntryKind::Directory);
+    assert(model.entries()[1].name=="save.dat");
+    assert(model.entries()[1].size_known && model.entries()[1].size_bytes==456);
+
+    assert(model.enter_selected_directory(provider).ok());
+    assert(model.current_path()=="Games");
+    assert(model.entries().empty());
+    assert(model.go_up(provider).ok());
+    assert(model.current_path().empty());
+    assert(model.selected_entry()!=nullptr && model.selected_entry()->object_id=="7");
+    assert(mtp_wire_session_close(&session).ok());
+    assert(fake.input_offset==fake.input_size);
+    return 0;
+}
