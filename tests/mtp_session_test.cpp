@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 using namespace mtp_explorer;
@@ -286,6 +287,30 @@ int main() {
                                              uploaded_handle).ok());
     assert(uploaded_handle == 0x77);
     assert(high_upload_source.offset == high_upload_bytes.size());
+
+    // Oversized objects must be rejected before SendObjectInfo creates a
+    // remote placeholder; the only emitted command is OpenSession.
+    FakeUsb oversized_upload_fake;
+    append_response(oversized_upload_fake, 0);
+    MtpTransport oversized_upload_transport{
+        &oversized_upload_fake, fake_write, fake_read
+    };
+    MtpSession oversized_upload_session(oversized_upload_transport);
+    assert(oversized_upload_session.open().ok());
+    MtpObjectInfoUpload oversized_upload{
+        "too-large.bin", static_cast<std::uint64_t>(
+            std::numeric_limits<std::uint32_t>::max()), 0x10001, 0,
+            kMtpFormatUndefined
+    };
+    SourceBuffer oversized_source{&high_upload_bytes};
+    std::uint32_t oversized_handle = 0;
+    const std::size_t bytes_after_open = oversized_upload_fake.outgoing.size();
+    const Status oversized_status = oversized_upload_session.upload_object(
+        oversized_upload, read_source, &oversized_source, oversized_handle);
+    assert(oversized_status.code == ErrorCode::InvalidArgument);
+    assert(oversized_handle == 0);
+    assert(oversized_source.offset == 0);
+    assert(oversized_upload_fake.outgoing.size() == bytes_after_open);
 
     // A mismatched SendObjectInfo response must stop before any object data is sent.
     FakeUsb bad_upload_fake;
