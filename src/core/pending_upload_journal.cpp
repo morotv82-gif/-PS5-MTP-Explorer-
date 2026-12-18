@@ -173,7 +173,8 @@ Status PendingUploadJournal::load(PendingUploadJournalEntry& entry,
         if (magic != kMagic || (version != kVersion && version != 2) ||
             (!intent && (version != kVersion || extra_size != 0 ||
                 (raw_state != static_cast<std::uint16_t>(PendingUploadJournalState::Pending) &&
-                 raw_state != static_cast<std::uint16_t>(PendingUploadJournalState::Cleared)))) ||
+                 raw_state != static_cast<std::uint16_t>(PendingUploadJournalState::Cleared) &&
+                 raw_state != static_cast<std::uint16_t>(PendingUploadJournalState::ManualReview)))) ||
             (intent && (serial_size > kMaxSerialSize || extra_size == 0 ||
                 extra_size > kMaxFilenameSize || object_handle != 0 || storage_id == 0)) ||
             serial_size > kMaxSerialSize || record_size > bytes.size() - offset ||
@@ -187,9 +188,11 @@ Status PendingUploadJournal::load(PendingUploadJournalEntry& entry,
         if (state == PendingUploadJournalState::Pending &&
             (storage_id == 0 || object_handle == 0))
             return Status::failure(ErrorCode::ProtocolError, "Upload recovery journal has an invalid pending object");
-        if (state == PendingUploadJournalState::Cleared &&
+        if ((state == PendingUploadJournalState::Cleared ||
+             state == PendingUploadJournalState::ManualReview) &&
             (storage_id != 0 || object_handle != 0 || serial_size != 0))
-            return Status::failure(ErrorCode::ProtocolError, "Upload recovery journal clear marker is invalid");
+            return Status::failure(ErrorCode::ProtocolError,
+                "Upload recovery journal terminal marker is invalid");
 
         entry = {};
         entry.state = state;
@@ -360,6 +363,10 @@ Status PendingUploadJournal::store_pending(std::uint32_t storage_id,
 
 Status PendingUploadJournal::mark_cleared() {
     return append_record(PendingUploadJournalState::Cleared, 0, 0, {});
+}
+
+Status PendingUploadJournal::mark_manual_review() {
+    return append_record(PendingUploadJournalState::ManualReview, 0, 0, {});
 }
 
 } // namespace mtp_explorer
