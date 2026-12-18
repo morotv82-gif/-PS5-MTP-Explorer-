@@ -334,7 +334,7 @@ int main(int, char**) {
 
     SDL_Joystick* joystick = nullptr;
     if (SDL_NumJoysticks() > 0) joystick = SDL_JoystickOpen(0);
-    const bool controller_connected = joystick != nullptr;
+    bool controller_connected = joystick != nullptr;
 
     Ps5UsbMtpConnection connection{};
     std::unique_ptr<mtp_explorer::MtpWireFileSystemProvider> provider;
@@ -352,7 +352,15 @@ int main(int, char**) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_QUIT) running = false;
+            if (event.type == SDL_JOYDEVICEADDED && !joystick)
+                joystick = SDL_JoystickOpen(event.jdevice.which);
+            if (event.type == SDL_JOYDEVICEREMOVED && joystick &&
+                SDL_JoystickInstanceID(joystick) == event.jdevice.which) {
+                SDL_JoystickClose(joystick);
+                joystick = nullptr;
+            }
         }
+        controller_connected = joystick != nullptr;
 
         SDL_JoystickUpdate();
         const Uint8* keys = SDL_GetKeyboardState(nullptr);
