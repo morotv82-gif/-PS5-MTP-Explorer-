@@ -43,13 +43,16 @@ public:
     Status commit() override {
         if (fail_commit) return Status::failure(ErrorCode::IoError, "injected commit failure");
         if (temporary.size() != expected) return Status::failure(ErrorCode::IoError, "size mismatch");
-        committed = true; return Status::success();
+        committed = true;
+        if (warn_commit)
+            return Status::completed_with_warning("published; durability warning");
+        return Status::success();
     }
     void abort() noexcept override { temporary.clear(); aborted = true; }
     std::string target;
     std::uint64_t expected{0};
     bool replace_existing{false}, begun{false}, committed{false}, aborted{false};
-    bool fail_begin{false}, fail_write{false}, fail_commit{false};
+    bool fail_begin{false}, fail_write{false}, fail_commit{false}, warn_commit{false};
     std::size_t max_chunk{5};
     std::vector<std::uint8_t> temporary;
 };
@@ -112,6 +115,16 @@ int main() {
         assert(copy_stream(reader, writer, "backup/data.bin", 35000, false).ok());
         assert(writer.committed && !writer.aborted);
         assert(writer.temporary.size() == 35000);
+    }
+    {
+        MemoryReader reader("payload");
+        MemoryWriter writer;
+        writer.warn_commit = true;
+        const Status result = copy_stream(reader, writer, "backup/data.bin", 7, false);
+        assert(result.ok());
+        assert(result.code == ErrorCode::CompletedWithWarning);
+        assert(result.message == "published; durability warning");
+        assert(writer.committed && !writer.aborted);
     }
     {
         MemoryReader reader("payload");
