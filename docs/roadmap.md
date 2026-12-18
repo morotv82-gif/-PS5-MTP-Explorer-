@@ -21,6 +21,7 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 ## Current implementation
 
 - Provider-neutral file and transfer models.
+- Storage-root validation before exposing provider results to the browser: bounded root count, unique opaque IDs, nonempty safe display labels, and valid root kinds.
 - FIFO transfer queue model with stable numeric IDs, one active transfer, progress validation, completion/failure/cancellation, and pending-count tracking.
 - Transfer-rate meter that reports average bytes/second and ETA from caller-supplied monotonic timestamps, with validation for backwards samples and overflow-safe calculations.
 - Controller-facing transfer queue view model for selection, FIFO start, and cancellation of pending or active transfers.
@@ -46,14 +47,14 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - Architecture and roadmap explicitly target PS5 homebrew.
 
 Still pending:
-- Host CMake build and all 13 CTest tests passed in GitHub Actions on 18 Dec 2026 after transfer-queue addition; rerun after subsequent code changes. Transfer-rate meter, queue-view, and coordinator changes are awaiting CI verification.
+- Host CMake build and all 16 CTest tests passed in GitHub Actions run 50192039033 on 18 Dec 2026. Storage-root validation changes are awaiting CI verification.
 - Safe large-directory limits and robust per-entry error policy; GetObjectHandles returns one dataset and no unsupported pagination is assumed.
 - Expand fake-transport coverage for upload bridge edge cases and malformed device responses.
 - Implement the concrete PS5 USB Host adapter against a verified runtime API.
 - Implement the PS5 filesystem adapter, including root confinement, symlink/reparse-point handling, temporary files, and atomic publication where supported.
 - Verify internal/external storage visibility and write permissions on the actual console.
 - PS5 controller UI and packaging.
-- Transfer queue screen model and controller actions for starting, selecting, and cancelling queued transfers.
+- Rendered transfer queue screen and concrete PS5 controller input mapping.
 - On-console build and testing.
 
 ## PS5 SDK/runtime note
