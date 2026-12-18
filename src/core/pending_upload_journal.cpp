@@ -67,7 +67,7 @@ bool safe_file_name(const std::string& name) {
 
 bool safe_relative_upload_name(const std::string& name) {
     if (name.empty() || name.size() > kMaxFilenameSize || name.front() == '/' ||
-        name.find('\\0') != std::string::npos)
+        name.find('\0') != std::string::npos)
         return false;
     std::size_t start = 0;
     while (start < name.size()) {
@@ -79,7 +79,7 @@ bool safe_relative_upload_name(const std::string& name) {
             return false;
         for (std::size_t i = start; i < end; ++i) {
             const unsigned char ch = static_cast<unsigned char>(name[i]);
-            if (ch < 0x20 || ch == 0x7f || ch == '\\\\')
+            if (ch < 0x20 || ch == 0x7f || ch == '\\')
                 return false;
         }
         if (slash == std::string::npos) break;
