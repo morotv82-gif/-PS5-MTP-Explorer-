@@ -18,6 +18,7 @@ int main() {
     assert(find_mtp_usb_interface(valid.data(), valid.size(), info).ok());
     assert(info.configuration_value == 1);
     assert(info.interface_number == 2);
+    assert(info.interface_index == 0);
     assert(info.alternate_setting == 0);
     assert(info.bulk_in_endpoint == 0x81);
     assert(info.bulk_out_endpoint == 0x02);
