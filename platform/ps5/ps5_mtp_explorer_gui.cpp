@@ -372,6 +372,8 @@ int main(int, char**) {
     bool controller_connected = joystick != nullptr;
 
     Ps5UsbMtpConnection connection{};
+    std::string status_message = "CONNECTING TO ANDROID MTP...";
+    std::string local_status_message;
     Ps5StorageRootRegistry root_registry;
     (void)root_registry.discover();
     std::unique_ptr<mtp_explorer::PosixFileSystemProvider> ps5_provider;
@@ -380,7 +382,7 @@ int main(int, char**) {
             mtp_explorer::PosixFileSystemProvider::create(
                 root_registry.configs(), ps5_provider);
         if (!local_status.ok())
-            status_message = "PS5 STORAGE INIT FAILED - " + local_status.message;
+            local_status_message = "PS5 STORAGE INIT FAILED - " + local_status.message;
     }
 
     std::unique_ptr<mtp_explorer::MtpWireFileSystemProvider> phone_provider;
@@ -388,13 +390,14 @@ int main(int, char**) {
     rebuild_composite_provider(nullptr, ps5_provider.get(), composite);
     mtp_explorer::FileBrowserModel model;
     if (composite) (void)model.load_roots(*composite);
-    std::string status_message = "CONNECTING TO ANDROID MTP...";
     bool root_view = true;
     std::size_t root_selection = 0;
     bool running = true;
 
     (void)connect_mtp(connection, phone_provider, ps5_provider.get(),
                       composite, model, status_message);
+    if (!local_status_message.empty())
+        status_message += " | " + local_status_message;
     const mtp_explorer::BrowserButtonBindings bindings{1u, 2u, 4u, 8u, 16u};
     std::uint32_t previous_buttons = 0;
 
