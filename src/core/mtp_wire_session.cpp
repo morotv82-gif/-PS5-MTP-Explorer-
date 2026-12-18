@@ -331,8 +331,7 @@ MtpWireStatus mtp_wire_send_object_stream(MtpWireSession* session,
                                           MtpWireCancelCheck is_cancelled,
                                           void* cancel_context) noexcept {
     if (!session || !session->is_open || !source ||
-        object_size > static_cast<uint64_t>(UINT32_MAX) - kMtpContainerHeaderSize ||
-        object_size + kMtpContainerHeaderSize > session->max_container_size)
+        object_size > static_cast<uint64_t>(UINT32_MAX) - kMtpContainerHeaderSize)
         return failure(MtpWireError::InvalidArgument);
     uint32_t transaction = 0;
     MtpWireStatus status = send_command(session, kSendObject, nullptr, 0, &transaction);
