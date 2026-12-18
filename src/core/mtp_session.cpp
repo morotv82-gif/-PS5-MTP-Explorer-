@@ -428,8 +428,8 @@ Status MtpSession::send_object_stream(std::uint64_t object_size,
 }
 
 Status MtpSession::open() {
-    if (open_) return Status::success();
     if (poisoned_) return protocol_error("MTP session cannot be reused after protocol failure");
+    if (open_) return Status::success();
 
     std::uint16_t response = 0;
     std::vector<std::uint32_t> parameters;
