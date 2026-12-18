@@ -11,6 +11,7 @@ struct Ps5UsbMtpConnection {
     uint8_t connected;
 };
 
+// Caller must zero-initialize Ps5UsbMtpConnection before its first use.
 // Opens the first compatible device, prepares bulk endpoints, then opens the
 // MTP protocol session. bus_count/max_unit bound the /dev/ugen scan.
 int ps5_usb_mtp_connection_open(Ps5UsbMtpConnection* connection,
