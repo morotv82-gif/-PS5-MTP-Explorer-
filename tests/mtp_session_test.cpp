@@ -78,6 +78,26 @@ static void append_data(FakeUsb& f, std::uint16_t code, std::uint32_t tx,
     f.incoming.insert(f.incoming.end(), payload.begin(), payload.end());
 }
 
+
+static void append_response_params(FakeUsb& f, std::uint32_t tx,
+                                   const std::vector<std::uint32_t>& params) {
+    const std::uint32_t length = static_cast<std::uint32_t>(12 + params.size() * 4);
+    const std::array<std::uint8_t, 12> header{
+        static_cast<std::uint8_t>(length), static_cast<std::uint8_t>(length >> 8),
+        static_cast<std::uint8_t>(length >> 16), static_cast<std::uint8_t>(length >> 24),
+        3, 0, 1, 0x20,
+        static_cast<std::uint8_t>(tx), static_cast<std::uint8_t>(tx >> 8),
+        static_cast<std::uint8_t>(tx >> 16), static_cast<std::uint8_t>(tx >> 24)
+    };
+    f.incoming.insert(f.incoming.end(), header.begin(), header.end());
+    for (std::uint32_t value : params) {
+        f.incoming.push_back(static_cast<std::uint8_t>(value));
+        f.incoming.push_back(static_cast<std::uint8_t>(value >> 8));
+        f.incoming.push_back(static_cast<std::uint8_t>(value >> 16));
+        f.incoming.push_back(static_cast<std::uint8_t>(value >> 24));
+    }
+}
+
 static void append_response(FakeUsb& f, std::uint32_t tx) {
     const std::array<std::uint8_t, 12> response{
         12, 0, 0, 0, 3, 0, 1, 0x20,
@@ -247,6 +267,38 @@ int main() {
     assert(upload_fake.outgoing[6] == 2 && upload_fake.outgoing[7] == 0x10);
     assert(upload_fake.outgoing[22] == 0x0c && upload_fake.outgoing[23] == 0x10);
     assert(upload_fake.outgoing[58] == 0x0d && upload_fake.outgoing[59] == 0x10);
+
+
+    // High-level upload validates SendObjectInfo response identifiers before streaming bytes.
+    FakeUsb high_upload_fake;
+    append_response(high_upload_fake, 0);
+    append_response_params(high_upload_fake, 1, {0x10001, 0, 0x77});
+    append_response(high_upload_fake, 2);
+    MtpTransport high_upload_transport{&high_upload_fake, fake_write, fake_read};
+    MtpSession high_upload_session(high_upload_transport);
+    assert(high_upload_session.open().ok());
+    MtpObjectInfoUpload high_upload{"hello.bin", 5, 0x10001, 0, kMtpFormatUndefined};
+    const std::vector<std::uint8_t> high_upload_bytes{1, 2, 3, 4, 5};
+    SourceBuffer high_upload_source{&high_upload_bytes};
+    std::uint32_t uploaded_handle = 0;
+    assert(high_upload_session.upload_object(high_upload, read_source, &high_upload_source,
+                                             uploaded_handle).ok());
+    assert(uploaded_handle == 0x77);
+    assert(high_upload_source.offset == high_upload_bytes.size());
+
+    // A mismatched SendObjectInfo response must stop before any object data is sent.
+    FakeUsb bad_upload_fake;
+    append_response(bad_upload_fake, 0);
+    append_response_params(bad_upload_fake, 1, {0x9999, 0, 0x77});
+    MtpTransport bad_upload_transport{&bad_upload_fake, fake_write, fake_read};
+    MtpSession bad_upload_session(bad_upload_transport);
+    assert(bad_upload_session.open().ok());
+    SourceBuffer unused_source{&high_upload_bytes};
+    std::uint32_t bad_handle = 0;
+    assert(!bad_upload_session.upload_object(high_upload, read_source, &unused_source,
+                                             bad_handle).ok());
+    assert(bad_upload_session.is_poisoned());
+    assert(unused_source.offset == 0);
 
     return 0;
 }
