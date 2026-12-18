@@ -21,6 +21,8 @@ public:
                      std::unique_ptr<FileReader>& reader) override;
     Status create_atomic_writer(const std::string& root_id,
                                 std::unique_ptr<AtomicFileWriter>& writer) override;
+    Status create_directory(const std::string& root_id,
+                            const std::string& relative_path) override;
 
 private:
     struct Binding {
