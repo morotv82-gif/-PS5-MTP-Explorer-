@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <cstdint>
 #include <memory>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -323,10 +324,10 @@ void queued_copy_progress(void* opaque, std::uint64_t transferred,
             continue;
         const std::uint64_t remaining = item.job.total_bytes() -
             item.job.transferred_bytes();
-        if (remaining <= UINT64_MAX - queue_remaining)
+        if (remaining <= std::numeric_limits<std::uint64_t>::max() - queue_remaining)
             queue_remaining += remaining;
         else
-            queue_remaining = UINT64_MAX;
+            queue_remaining = std::numeric_limits<std::uint64_t>::max();
     }
     const std::string speed = "AVERAGE " +
         std::to_string(rate.average_bytes_per_second) + " B/S";
