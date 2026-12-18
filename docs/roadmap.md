@@ -9,6 +9,11 @@ Current safety work includes moving MTP upload-size validation ahead of remote o
 
 A PS5 homebrew file manager and bidirectional file-transfer project for browsing an Android phone over USB MTP.
 
+## Upload recovery update (2026-12-18)
+
+The fix branch now writes a synced version-2 pre-creation intent before `SendObjectInfo`, recording storage, parent, expected size, destination filename, and device serial. It then appends the existing version-1 pending-handle record once the device returns a valid handle. The journal reader supports mixed version-1 and version-2 records. An intent recovered without a handle blocks additional phone writes and is never converted into a guessed `DeleteObject` request. Host tests cover version compatibility and the provider's no-delete/no-new-upload behavior for recovered intents. This remains conservative manual-review recovery; automated matching and crash/fault-injection coverage are still required.
+
+
 ## Product target
 
 **The target is a PS5 homebrew ELF/payload**, not a desktop program, Android app, or PS4 port. The initial runtime target is a compatible PS5 payload loader in the user's jailbroken PS5 environment. A host build exists only for unit tests.
