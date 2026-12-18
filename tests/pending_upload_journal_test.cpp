@@ -242,7 +242,68 @@ int main() {
         assert(!found);
     }
     (void)::unlinkat(nul_directory_fd, ".ps5-mtp-upload-journal", 0);
+
+    // A checksum mismatch must fail closed even when the record length and
+    // header are otherwise valid.
+    malformed_intent[49] ^= 0x01;
+    const int checksum_fd = ::openat(nul_directory_fd,
+        ".ps5-mtp-upload-journal", O_WRONLY | O_CREAT | O_EXCL, 0600);
+    assert(checksum_fd >= 0);
+    assert(::write(checksum_fd, malformed_intent.data(),
+                   malformed_intent.size()) ==
+           static_cast<ssize_t>(malformed_intent.size()));
+    assert(::close(checksum_fd) == 0);
+    {
+        PendingUploadJournal recovered(nul_directory_fd);
+        PendingUploadJournalEntry entry{};
+        bool found = false;
+        const Status status = recovered.load(entry, found);
+        assert(!status.ok());
+        assert(status.code == ErrorCode::ProtocolError);
+        assert(!found);
+    }
+    (void)::unlinkat(nul_directory_fd, ".ps5-mtp-upload-journal", 0);
     (void)::close(nul_directory_fd);
     (void)::rmdir(nul_directory);
+
+    // A symlink at the journal path is an open failure, never an empty journal
+    // and never a writable alias to the symlink target.
+    char symlink_directory_template[] = "/tmp/mtp-journal-link-test-XXXXXX";
+    char* symlink_directory = ::mkdtemp(symlink_directory_template);
+    assert(symlink_directory != nullptr);
+    const int symlink_directory_fd =
+        ::open(symlink_directory, O_RDONLY | O_DIRECTORY);
+    assert(symlink_directory_fd >= 0);
+    const int target_fd = ::openat(symlink_directory_fd, "target",
+        O_WRONLY | O_CREAT | O_EXCL, 0600);
+    assert(target_fd >= 0);
+    const char target_data[] = "do-not-touch";
+    assert(::write(target_fd, target_data, sizeof(target_data) - 1) ==
+           static_cast<ssize_t>(sizeof(target_data) - 1));
+    assert(::close(target_fd) == 0);
+    assert(::symlinkat("target", symlink_directory_fd,
+                       ".ps5-mtp-upload-journal") == 0);
+    {
+        PendingUploadJournal recovered(symlink_directory_fd);
+        PendingUploadJournalEntry entry{};
+        bool found = true;
+        const Status status = recovered.load(entry, found);
+        assert(!status.ok());
+        assert(status.code == ErrorCode::IoError);
+        assert(!found);
+        assert(recovered.store_pending(1, 2, "SERIAL").code ==
+               ErrorCode::IoError);
+    }
+    const int verify_target_fd = ::openat(symlink_directory_fd, "target", O_RDONLY);
+    assert(verify_target_fd >= 0);
+    char verify_target[sizeof(target_data)]{};
+    assert(::read(verify_target_fd, verify_target, sizeof(target_data) - 1) ==
+           static_cast<ssize_t>(sizeof(target_data) - 1));
+    assert(std::memcmp(verify_target, target_data, sizeof(target_data) - 1) == 0);
+    assert(::close(verify_target_fd) == 0);
+    (void)::unlinkat(symlink_directory_fd, ".ps5-mtp-upload-journal", 0);
+    (void)::unlinkat(symlink_directory_fd, "target", 0);
+    (void)::close(symlink_directory_fd);
+    (void)::rmdir(symlink_directory);
     return 0;
 }
