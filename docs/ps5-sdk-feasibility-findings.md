@@ -454,3 +454,25 @@ returning to root. Latest host suite passed 32/32 tests. The PS5 SDK probe
 also compiled and linked the no-STL browser model. This remains compile/link
 and simulated-transport evidence only; physical PS5 USB/MTP runtime behavior
 has not been tested.
+
+
+## Existing browser-model integration
+
+Added the host-side STL adapter `MtpWireFileSystemProvider` in
+`include/mtp_explorer/mtp_wire_file_system_provider.hpp` and
+`src/core/mtp_wire_file_system_provider.cpp`. It implements the existing
+`FileSystemProvider` contract for storage enumeration and directory listing,
+allowing the established `FileBrowserModel` and controller-neutral browser
+actions to consume the new low-level MTP browser. Storage IDs are exposed as
+opaque decimal strings; object handles remain opaque object IDs. Folder path
+segments are resolved by enumerating the current folder and entering matching
+association objects. Returned entries are converted to the provider-neutral
+`FileEntry` representation and remain sorted by the existing browser model.
+
+The adapter currently implements browsing only. Its `open_read` and
+`create_atomic_writer` methods explicitly return NotImplemented; transfer
+streaming still uses the existing MTP transfer/session path and is not silently
+claimed as integrated with this wire-provider bridge. The adapter is a host
+STL layer and is not included in the no-STL PS5 SDK probe. A fake-wire test
+covers storage enumeration, root listing, folder navigation, and parent return
+through the actual `FileBrowserModel`.
