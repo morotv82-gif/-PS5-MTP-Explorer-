@@ -45,6 +45,7 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - Explicit conflict planning is checked against the current destination listing; the platform atomic writer must re-check collisions at commit time to close time-of-check/time-of-use races.
 - MTP-to-filesystem and filesystem-to-MTP bridge functions, plus a provider-neutral PS5 storage-root/filesystem adapter contract.
 - Path validation and bridge tests for streamed download, size mismatch, and traversal rejection.
+- POSIX rooted-file opening through a trusted directory file descriptor: descriptor-relative `openat` traversal applies `O_NOFOLLOW` to every path component, with host tests rejecting parent traversal and intermediate/final symlink escapes. This is a host-side POSIX reference implementation; PS5 SDK compatibility is not yet established.
 - File-to-MTP upload bridge tests for partial source reads, progress, cancellation, metadata-response mismatch, source failure, and zero-byte files.
 - Provider-neutral file-browser state for root selection, directory navigation, refresh, stable selection, and controller-style movement.
 - Architecture and roadmap explicitly target PS5 homebrew.
@@ -53,13 +54,15 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 
 - GitHub Actions run 50193983259 (run #128) passed configure, build, and all 19 CTest targets after adding failure-injection coverage.
 - GitHub Actions run 50194879473 (run #132) passed configure, build, and all 20 CTest targets after adding the dedicated safe-relative-path validation suite; `safe_path_test` passed.
+- GitHub Actions run 50195207379 (run #138) passed configure, build, and all 21 CTest targets after adding the POSIX rooted-filesystem helper and symlink-escape tests; `posix_rooted_fs_test` passed.
 - The expanded file-transfer tests now cover cancellation after the final data byte, source read failure, destination begin/write failure, and commit failure; every failure after a successful begin must abort the temporary destination.
 
 Still pending:
 - Safe large-directory limits and robust per-entry error policy; GetObjectHandles returns one dataset and no unsupported pagination is assumed.
 - Expand fake-transport coverage for upload bridge edge cases and malformed device responses.
 - Implement the concrete PS5 USB Host adapter against a verified runtime API.
-- Implement the PS5 filesystem adapter, including root confinement, symlink/reparse-point handling, temporary files, and atomic publication where supported.
+- Verify whether the PS5 SDK/runtime supports the required POSIX interfaces (`openat`, `O_NOFOLLOW`, and `O_DIRECTORY`) before adapting the rooted-filesystem helper; do not assume host compatibility implies console compatibility.
+- Implement the concrete PS5 filesystem adapter with trusted root-FD acquisition, storage-specific permission checks, and safe temporary-file creation/atomic publication where supported. The current helper does not yet implement atomic publication.
 - Verify internal/external storage visibility and write permissions on the actual console.
 - PS5 controller UI and packaging.
 - Rendered transfer queue screen and concrete PS5 controller input mapping.
