@@ -103,8 +103,9 @@ static int transfer(Ps5UsbFsBulkDevice* device, int index, void* buffer,
             device->poisoned = 1;
             return errno ? errno : EIO;
         }
-        if (errno == EINTR) continue;
-
+        // EINTR does not mean the USB request completed. Wait for the
+        // endpoint readiness under the original absolute deadline instead
+        // of retrying USB_FS_COMPLETE in a signal-driven busy loop.
         descriptor.revents = 0;
         error = remaining_poll_timeout(&deadline, &poll_timeout);
         if (error != 0) {
