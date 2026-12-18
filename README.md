@@ -29,6 +29,8 @@ The Android phone-to-PS5 USB Host connection is treated as available for protoco
 - MTP ObjectInfo upload dataset builder with strict UTF-8 validation, UTF-16LE encoding, and safe filename checks.
 - High-level upload orchestration validates the SendObjectInfo response tuple before streaming SendObject.
 - Platform-neutral file streaming interfaces with partial-read/partial-write handling, cancellation, progress callbacks, exact-size checks, and temporary-write/commit/abort semantics.
+- MTP-to-file and file-to-MTP transfer bridges: `download_mtp_object` writes streamed Android objects through an atomic writer; `upload_file_to_mtp` streams a PS5-side reader into the MTP upload sequence.
+- A provider-neutral `FileSystemProvider` contract for enumerating PS5 storage roots, listing directories, opening readers, and creating atomic writers; storage roots are represented by opaque IDs rather than assumed filesystem paths.
 - Root-relative path validation rejects traversal components, absolute paths, malformed UTF-8, control characters, and platform-specific separators.
 - Host-side fake-transport and in-memory transfer tests are registered in CMake.
 
