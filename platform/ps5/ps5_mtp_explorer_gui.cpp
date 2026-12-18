@@ -193,7 +193,9 @@ bool connect_mtp(
     pending_cleanup_confirmation =
         phone_provider && phone_provider->pending_cleanup_confirmation_required();
     status_message = pending_cleanup_confirmation
-        ? "RECOVERY RECORD NEEDS REVIEW - VERIFY SAME PHONE AND CHECK OBJECT IS INCOMPLETE BEFORE CROSS DELETES; CIRCLE SKIPS"
+        ? (phone_provider->pending_upload_intent_unresolved()
+            ? "UPLOAD INTENT RECOVERED WITHOUT OBJECT HANDLE - NO AUTOMATIC DELETE; MANUALLY INSPECT PHONE DESTINATION; NEW UPLOADS BLOCKED"
+            : "RECOVERY RECORD NEEDS REVIEW - VERIFY SAME PHONE AND CHECK OBJECT IS INCOMPLETE BEFORE CROSS DELETES; CIRCLE SKIPS")
         : (!phone_provider->upload_recovery_available()
             ? "CONNECTED - UPLOADS DISABLED: DURABLE RECOVERY STORAGE UNAVAILABLE"
             : "CONNECTED - " + std::to_string(model.roots().size()) +
@@ -236,6 +238,8 @@ void best_effort_cleanup_before_exit(
         phone_provider->retry_pending_upload_cleanup();
     if (!cleanup.ok()) {
         std::printf("Pending MTP cleanup remains: %s\n", cleanup.message.c_str());
+    } else if (phone_provider->pending_upload_intent_unresolved()) {
+        std::printf("Unresolved MTP upload intent has no object handle; automatic deletion is disabled. Manual destination review is required.\n");
     } else if (phone_provider->has_pending_upload_cleanup()) {
         std::printf("Pending MTP object was not deleted because device identity needs confirmation.\n");
     } else {
@@ -699,6 +703,11 @@ void apply_action(
     }
 
     if (action == mtp_explorer::BrowserAction::Confirm) {
+        if (pending_cleanup_confirmation && phone_provider &&
+            phone_provider->pending_upload_intent_unresolved()) {
+            status_message = "UNRESOLVED UPLOAD INTENT HAS NO SAVED OBJECT HANDLE - NO DELETE WILL BE SENT; INSPECT PHONE DESTINATION MANUALLY; NEW UPLOADS REMAIN BLOCKED";
+            return;
+        }
         if (pending_cleanup_confirmation && phone_provider &&
             phone_provider->has_pending_upload_cleanup()) {
             phone_provider->authorize_pending_upload_cleanup();
