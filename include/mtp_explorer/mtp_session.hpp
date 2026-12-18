@@ -54,6 +54,8 @@ public:
     // Sends a known-size object body from a bounded-memory source callback.
     // Uploads metadata then the object body. On body failure, the device may retain
     // the placeholder created by SendObjectInfo; no automatic deletion is attempted.
+    // object_handle remains nonzero when SendObjectInfo created that placeholder,
+    // even if the subsequent SendObject body transfer fails, so callers can journal it.
     Status upload_object(const MtpObjectInfoUpload& upload, MtpDataSource source,
                          void* source_context, std::uint32_t& object_handle,
                          MtpCancelCheck is_cancelled = nullptr, void* cancel_context = nullptr);
