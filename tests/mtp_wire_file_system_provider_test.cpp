@@ -199,7 +199,15 @@ int main(){
     MtpWireBrowser low_level{};
     assert(mtp_wire_browser_init(&low_level,&session,storage_buffer,4,handle_buffer,32,
                                  dataset_buffer,sizeof(dataset_buffer)).ok());
-    MtpWireFileSystemProvider provider(low_level);
+    char active_journal_directory_template[] = "/tmp/mtp-active-journal-XXXXXX";
+    char* active_journal_directory = ::mkdtemp(active_journal_directory_template);
+    assert(active_journal_directory != nullptr);
+    const int active_journal_directory_fd =
+        ::open(active_journal_directory, O_RDONLY | O_DIRECTORY);
+    assert(active_journal_directory_fd >= 0);
+    PendingUploadJournal active_journal(active_journal_directory_fd);
+    assert(active_journal.available());
+    MtpWireFileSystemProvider provider(low_level, &active_journal, true);
     FileBrowserModel model;
 
     const Status roots_status=model.load_roots(provider);
@@ -251,6 +259,11 @@ int main(){
     assert(upload_progress.calls >= 2);
     assert(upload_progress.transferred == upload_bytes.size());
     assert(upload_progress.total == upload_bytes.size());
+    PendingUploadJournalEntry completed_record{};
+    bool completed_record_found = false;
+    assert(active_journal.load(completed_record, completed_record_found).ok());
+    assert(completed_record_found);
+    assert(completed_record.state == PendingUploadJournalState::Cleared);
 
     std::unique_ptr<AtomicFileWriter> rejected_upload_writer;
     assert(provider.create_atomic_writer("287454020", rejected_upload_writer).ok());
@@ -282,6 +295,14 @@ int main(){
     assert(!interrupted_status.ok());
     assert(interrupted_status.code == ErrorCode::IoError);
     assert(session.poisoned);
+    PendingUploadJournalEntry interrupted_record{};
+    bool interrupted_record_found = false;
+    assert(active_journal.load(interrupted_record, interrupted_record_found).ok());
+    assert(interrupted_record_found);
+    assert(interrupted_record.state == PendingUploadJournalState::Pending);
+    assert(interrupted_record.storage_id == 0x11223344u);
+    assert(interrupted_record.object_handle == 11u);
+    assert(interrupted_record.device_serial == "SERIAL-A");
 
     // Reinitialize the transport/session in place, as the PS5 adapter does
     // after a physical reconnect. The first provider operation retries cleanup.
@@ -321,6 +342,11 @@ int main(){
     provider.authorize_pending_upload_cleanup();
     assert(provider.retry_pending_upload_cleanup().ok());
     assert(!provider.has_pending_upload_cleanup());
+    PendingUploadJournalEntry cleaned_record{};
+    bool cleaned_record_found = false;
+    assert(active_journal.load(cleaned_record, cleaned_record_found).ok());
+    assert(cleaned_record_found);
+    assert(cleaned_record.state == PendingUploadJournalState::Cleared);
 
     std::unique_ptr<AtomicFileWriter> mismatched_writer;
     assert(provider.create_atomic_writer("287454020",mismatched_writer).ok());
@@ -545,6 +571,9 @@ int main(){
         assert(!delete_object_seen);
         assert(mtp_wire_session_close(&restored_session).ok());
     }
+    (void)::unlink((std::string(active_journal_directory) + "/.ps5-mtp-upload-journal").c_str());
+    (void)::close(active_journal_directory_fd);
+    (void)::rmdir(active_journal_directory);
     (void)::unlink((std::string(journal_directory) + "/.ps5-mtp-upload-journal").c_str());
     (void)::close(journal_directory_fd);
     (void)::rmdir(journal_directory);
