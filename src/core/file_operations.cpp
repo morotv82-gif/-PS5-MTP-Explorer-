@@ -13,11 +13,6 @@ bool contains_path(const std::vector<std::string>& paths,
     return std::find(paths.begin(), paths.end(), candidate) != paths.end();
 }
 
-std::string parent_path(const std::string& path) {
-    const auto slash = path.find_last_of('/');
-    return slash == std::string::npos ? std::string{} : path.substr(0, slash);
-}
-
 std::string base_name(const std::string& path) {
     const auto slash = path.find_last_of('/');
     return slash == std::string::npos ? path : path.substr(slash + 1);
