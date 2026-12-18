@@ -309,6 +309,7 @@ void apply_action(
     std::unique_ptr<mtp_explorer::MtpWireFileSystemProvider>& phone_provider,
     mtp_explorer::PosixFileSystemProvider* ps5_provider,
     std::unique_ptr<mtp_explorer::CompositeFileSystemProvider>& composite,
+    bool& pending_cleanup_confirmation,
     SDL_Renderer* renderer, SDL_Joystick* joystick,
     std::string& status_message, bool& running) {
     if (action == mtp_explorer::BrowserAction::Refresh) {
@@ -319,7 +320,8 @@ void apply_action(
         }
         if (!provider || !connection.connected) {
             (void)connect_mtp(connection, phone_provider, ps5_provider,
-                              composite, model, status_message);
+                              composite, model, pending_cleanup_confirmation,
+                              status_message);
             root_view = true;
             root_selection = 0;
             return;
@@ -331,6 +333,11 @@ void apply_action(
     }
 
     if (action == mtp_explorer::BrowserAction::Back) {
+        if (pending_cleanup_confirmation) {
+            pending_cleanup_confirmation = false;
+            status_message = "CLEANUP SKIPPED - PARTIAL REMOTE OBJECT REMAINS HIDDEN; NEW PHONE UPLOADS ARE BLOCKED";
+            return;
+        }
         if (copy_mode) {
             copy_mode = false;
             status_message = "COPY CANCELLED";
@@ -400,6 +407,20 @@ void apply_action(
     }
 
     if (action == mtp_explorer::BrowserAction::Confirm) {
+        if (pending_cleanup_confirmation && phone_provider &&
+            phone_provider->has_pending_upload_cleanup()) {
+            phone_provider->authorize_pending_upload_cleanup();
+            const mtp_explorer::Status cleanup =
+                phone_provider->retry_pending_upload_cleanup();
+            if (!cleanup.ok()) {
+                status_message = "INCOMPLETE UPLOAD CLEANUP FAILED - " + cleanup.message;
+                return;
+            }
+            pending_cleanup_confirmation = false;
+            status_message = "INCOMPLETE REMOTE OBJECT CLEANED AFTER SAME-DEVICE CONFIRMATION";
+            if (provider) (void)model.load_roots(*provider);
+            return;
+        }
         if (!provider) {
             status_message = "NO STORAGE PROVIDER AVAILABLE";
             return;
@@ -420,6 +441,7 @@ void apply_action(
             if (!status.ok()) {
                 if (connection.session.poisoned) {
                     ps5_usb_mtp_connection_lost(&connection);
+                    pending_cleanup_confirmation = false;
                     rebuild_composite_provider(nullptr, ps5_provider, composite);
                     model = mtp_explorer::FileBrowserModel{};
                     if (composite) (void)model.load_roots(*composite);
