@@ -39,9 +39,14 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - Fake-transport tests covering partial reads/writes, data phase, malformed operation codes, and a 35,000-byte streamed upload.
 - MTP ObjectInfo upload dataset builder with strict UTF-8 validation and UTF-16LE encoding.
 - High-level upload orchestration validates the SendObjectInfo response tuple before streaming SendObject.
-- The newer MTP wire provider now has an upload writer: it stages the source to a bounded-memory temporary spool, resolves and validates the remote parent, rejects collisions/overwrite, sends SendObjectInfo, validates its response tuple, then streams SendObject.
+- The newer MTP wire provider has a streaming upload writer: it stages the source to a temporary spool, resolves and validates the remote parent, rejects collisions/overwrite, sends SendObjectInfo, validates its response tuple, then streams SendObject.
 - Commit-phase progress is reported only after MTP payload chunks have been written to the transport; cancellation is passed into the wire streaming loop.
-- Provider-level fake-transport coverage exercises the SendObjectInfo/SendObject transaction sequence, the transmitted payload, invalid-path and oversized-file rejection, and deferred progress through the generic copy service.
+- Incomplete MTP uploads retain their remote object handle. Before cleanup after reconnect, the provider compares the MTP DeviceInfo serial number; a mismatch or missing serial requires explicit same-device confirmation. The incomplete object is hidden from listings and further uploads are blocked until cleanup is resolved.
+- Provider-level fake-transport coverage exercises SendObjectInfo/SendObject, transmitted payload, invalid-path and oversized-file rejection, deferred progress, and same-device cleanup confirmation.
+- A composite provider namespaces Android and PS5 roots, allowing one browser and copy service to work across both providers.
+- A PS5 storage registry probes `/data`, `/mnt/ext0`, `/mnt/ext1`, and `/mnt/usb0` through `/mnt/usb7` at runtime. It exposes only openable directories and marks a root writable only when access checks and a no-overwrite hard-link probe succeed.
+- An SDL2 PS5 GUI is built against a pinned PS5 SDL fork. It supports DualSense navigation, Android MTP and PS5 root browsing, and single-file cross-root copy with rename-on-conflict, byte progress, and Circle cancellation.
+- The GUI attempts best-effort cleanup of a pending incomplete MTP upload before exit; it will not delete against a device whose serial differs from the original upload target.
 - Reconnect recovery is covered end-to-end in the host fake transport: a simulated write failure after SendObjectInfo leaves a pending object handle, the session is reinitialized, and the provider deletes the incomplete object before resuming storage enumeration.
 - Storage access capability values 0 (read/write) and 2 (read/write-delete) are treated as writable; value 1 remains read-only.
 - Failed SendObject responses now trigger a DeleteObject cleanup attempt when the MTP session is still synchronized. If the connection is lost mid-payload, the provider retains the created object handle and retries cleanup before its next browse/transfer operation after the session is re-established.
