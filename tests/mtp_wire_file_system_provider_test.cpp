@@ -333,7 +333,7 @@ int main(){
     assert(provider.has_pending_upload_cleanup());
     assert(provider.pending_cleanup_confirmation_required());
     assert(provider.pending_upload_device_serial()=="SERIAL-A");
-    assert(provider.current_device_serial()=="SERIAL-B");
+    assert(provider.current_device_serial().empty());
     assert(provider.pending_upload_intent_unresolved());
     assert(provider.acknowledge_pending_upload_intent_reviewed().ok());
     assert(!provider.has_pending_upload_cleanup());
