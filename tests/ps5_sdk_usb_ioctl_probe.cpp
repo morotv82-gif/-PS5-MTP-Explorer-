@@ -34,6 +34,8 @@ static volatile unsigned long usb_ioctl_requests[] = {
     USB_FS_COMPLETE
 };
 
+using namespace mtp_explorer;
+
 extern "C" int payload_main(struct payload_args*) {
     usb_device_info device_info{};
     usb_fs_endpoint endpoint{};
