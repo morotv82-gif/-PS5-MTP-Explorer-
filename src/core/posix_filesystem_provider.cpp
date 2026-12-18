@@ -66,7 +66,10 @@ class PosixAtomicWriter final : public AtomicFileWriter {
 public:
     PosixAtomicWriter(int root_fd, bool writable) noexcept
         : root_fd_(::dup(root_fd)), writable_(writable) {}
-    ~PosixAtomicWriter() override { abort(); }
+    ~PosixAtomicWriter() override {
+        abort();
+        if (root_fd_ >= 0) (void)::close(root_fd_);
+    }
 
     Status begin(const std::string& relative_path, std::uint64_t expected_size,
                  bool replace_existing) override {
@@ -92,18 +95,22 @@ public:
         parent_fd_ = duplicate_directory(root_fd_, parent_path);
         if (parent_fd_ < 0)
             return errno_status("Unable to open destination directory beneath storage root");
+        const auto fail_begin = [this](Status failure) {
+            abort();
+            return failure;
+        };
 
         struct stat existing{};
         if (::fstatat(parent_fd_, final_name_.c_str(), &existing,
                       AT_SYMLINK_NOFOLLOW) == 0) {
             if (!replace_existing)
-                return Status::failure(ErrorCode::IoError,
-                                       "Destination already exists; overwrite is disabled");
+                return fail_begin(Status::failure(ErrorCode::IoError,
+                                       "Destination already exists; overwrite is disabled"));
             if (!S_ISREG(existing.st_mode))
-                return Status::failure(ErrorCode::InvalidArgument,
-                                       "Only regular files can be replaced");
+                return fail_begin(Status::failure(ErrorCode::InvalidArgument,
+                                       "Only regular files can be replaced"));
         } else if (errno != ENOENT) {
-            return errno_status("Unable to inspect destination before writing");
+            return fail_begin(errno_status("Unable to inspect destination before writing"));
         }
 
         static std::atomic<std::uint64_t> next_temporary_id{1};
@@ -120,11 +127,11 @@ public:
                 break;
             }
             if (errno != EEXIST)
-                return errno_status("Unable to create temporary file in destination directory");
+                return fail_begin(errno_status("Unable to create temporary file in destination directory"));
         }
         if (!created)
-            return Status::failure(ErrorCode::IoError,
-                                   "Unable to allocate a unique temporary destination file");
+            return fail_begin(Status::failure(ErrorCode::IoError,
+                                   "Unable to allocate a unique temporary destination file"));
 
         expected_size_ = expected_size;
         written_ = 0;
@@ -304,8 +311,14 @@ Status PosixFileSystemProvider::list_directory(
     }
 
     std::vector<FileEntry> next;
-    errno = 0;
-    while (dirent* item = ::readdir(directory)) {
+    int read_error = 0;
+    for (;;) {
+        errno = 0;
+        dirent* item = ::readdir(directory);
+        if (!item) {
+            read_error = errno;
+            break;
+        }
         if (item->d_name[0] == '.' &&
             (item->d_name[1] == 0 ||
              (item->d_name[1] == '.' && item->d_name[2] == 0)))
@@ -333,11 +346,14 @@ Status PosixFileSystemProvider::list_directory(
             ? static_cast<std::uint64_t>(info.st_size) : 0;
         entry.readable = S_ISDIR(info.st_mode) ||
             (info.st_mode & (S_IRUSR | S_IRGRP | S_IROTH)) != 0;
-        entry.writable = root->info.writable &&
+        const bool mode_writable =
             (info.st_mode & (S_IWUSR | S_IWGRP | S_IWOTH)) != 0;
+        const bool directory_searchable =
+            (info.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH)) != 0;
+        entry.writable = root->info.writable && mode_writable &&
+            (!S_ISDIR(info.st_mode) || directory_searchable);
         next.push_back(std::move(entry));
     }
-    const int read_error = errno;
     (void)::closedir(directory);
     if (read_error != 0) {
         errno = read_error;
