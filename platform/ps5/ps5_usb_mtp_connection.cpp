@@ -67,14 +67,16 @@ int ps5_usb_mtp_connection_close(Ps5UsbMtpConnection* connection) {
         if (!status.ok()) error = to_errno(status);
     }
     if (error) mtp_explorer::mtp_wire_session_transport_lost(&connection->session);
-    ps5_usb_mtp_close(&connection->device);
+    if (connection->connected) ps5_usb_mtp_close(&connection->device);
     reset_connection(connection);
     return error;
 }
 
 void ps5_usb_mtp_connection_lost(Ps5UsbMtpConnection* connection) {
     if (!connection) return;
-    mtp_explorer::mtp_wire_session_transport_lost(&connection->session);
-    ps5_usb_mtp_close(&connection->device);
+    if (connection->connected) {
+        mtp_explorer::mtp_wire_session_transport_lost(&connection->session);
+        ps5_usb_mtp_close(&connection->device);
+    }
     reset_connection(connection);
 }
