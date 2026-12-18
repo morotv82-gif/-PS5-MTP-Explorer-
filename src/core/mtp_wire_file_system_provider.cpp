@@ -64,11 +64,11 @@ std::string safe_display_name(const char* source, uint32_t id) {
 }
 
 Status find_and_enter(MtpWireBrowser& browser, const std::string& folder_name) {
-    MtpWireBrowserEntry page[kPageSize]{};
-    for (size_t offset = 0; offset < browser.object_count; offset += kPageSize) {
+    MtpWireBrowserEntry page[kPathLookupPageSize]{};
+    for (size_t offset = 0; offset < browser.object_count; offset += kPathLookupPageSize) {
         size_t written = 0;
         MtpWireStatus status = mtp_wire_browser_get_page(
-            &browser, offset, page, kPageSize, &written);
+            &browser, offset, page, kPathLookupPageSize, &written);
         if (!status.ok()) return convert_status(status);
         for (size_t i = 0; i < written; ++i) {
             if (page[i].is_directory && folder_name == page[i].filename)
