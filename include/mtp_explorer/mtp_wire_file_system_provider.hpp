@@ -31,7 +31,10 @@ public:
                             const std::string& relative_path) override;
 
     bool has_pending_upload_cleanup() const noexcept {
-        return pending_upload_object_handle_ != 0;
+        return pending_upload_object_handle_ != 0 || pending_upload_intent_unresolved_;
+    }
+    bool pending_upload_intent_unresolved() const noexcept {
+        return pending_upload_intent_unresolved_;
     }
     bool pending_cleanup_confirmation_required() const noexcept {
         return pending_cleanup_confirmation_required_;
@@ -63,6 +66,7 @@ private:
     bool require_durable_journal_{false};
     bool pending_journal_loaded_{false};
     bool pending_upload_restored_from_journal_{false};
+    bool pending_upload_intent_unresolved_{false};
     uint32_t pending_upload_storage_id_{0};
     uint32_t pending_upload_object_handle_{0};
     std::string current_device_serial_;
