@@ -105,6 +105,37 @@ int main() {
     assert(read_all(*reader) == "new");
     reader.reset();
 
+    // A short write cannot publish over the existing destination.
+    assert(provider->create_atomic_writer("internal", writer).ok());
+    assert(writer->begin("existing.bin", 4, true).ok());
+    assert(writer->write(replacement, sizeof(replacement), written).ok());
+    assert(written == sizeof(replacement));
+    assert(!writer->commit().ok());
+    writer->abort();
+    assert(provider->open_read("internal", "existing.bin", reader).ok());
+    assert(read_all(*reader) == "new");
+    reader.reset();
+
+    // A destination created after begin() wins the no-overwrite race. The
+    // writer must fail closed and remove its private staging file.
+    assert(provider->create_atomic_writer("internal", writer).ok());
+    assert(writer->begin("sub/race.bin", sizeof(payload), false).ok());
+    assert(writer->write(payload, sizeof(payload), written).ok());
+    const int raced_fd = ::open((std::string(root_path) + "/sub/race.bin").c_str(),
+                                O_WRONLY | O_CREAT | O_EXCL, 0600);
+    assert(raced_fd >= 0);
+    const char raced_data[] = "keep";
+    assert(::write(raced_fd, raced_data, sizeof(raced_data) - 1) ==
+           static_cast<ssize_t>(sizeof(raced_data) - 1));
+    ::close(raced_fd);
+    assert(!writer->commit().ok());
+    assert(provider->open_read("internal", "sub/race.bin", reader).ok());
+    assert(read_all(*reader) == "keep");
+    reader.reset();
+    assert(provider->list_directory("internal", "sub", entries).ok());
+    for (const auto& entry : entries)
+        assert(entry.name.find(".mtp-upload-") != 0);
+
     assert(!provider->open_read("internal", "../outside/data.bin", reader).ok());
     assert(!provider->open_read("internal", "escape/secret/data.bin", reader).ok());
     assert(!provider->list_directory("internal", "escape", entries).ok());
