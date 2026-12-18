@@ -44,7 +44,7 @@ static size_t mtp_string(uint8_t* p,const char* value){
 static size_t object_info(uint8_t* p,bool folder,const char* name){
     for(size_t i=0;i<52;++i)p[i]=0;
     u32(p,0x11223344u);u16(p+4,folder?0x3001:0x3000);
-    u32(p+8,folder?0:456);u32(p+38,kMtpWireRootParent);u16(p+42,folder?1:0);
+    u32(p+8,folder?0:4);u32(p+38,kMtpWireRootParent);u16(p+42,folder?1:0);
     size_t n=52;n+=mtp_string(p+n,name);n+=mtp_string(p+n,"");
     n+=mtp_string(p+n,"");n+=mtp_string(p+n,"");return n;
 }
@@ -74,7 +74,13 @@ int main(){
     data(fake,0x1007,13,root_handles,sizeof(root_handles));response(fake,13);
     data(fake,0x1008,14,folder,folder_n);response(fake,14);
     data(fake,0x1008,15,file,file_n);response(fake,15);
-    response(fake,16);
+    data(fake,0x1005,16,storage_info,sizeof(storage_info));response(fake,16);
+    data(fake,0x1007,17,root_handles,sizeof(root_handles));response(fake,17);
+    data(fake,0x1008,18,folder,folder_n);response(fake,18);
+    data(fake,0x1008,19,file,file_n);response(fake,19);
+    const uint8_t file_payload[]={'D','A','T','A'};
+    data(fake,0x1009,20,file_payload,sizeof(file_payload));response(fake,20);
+    response(fake,21);
 
     MtpWireSession session{};
     mtp_wire_session_init(&session,{&fake,write_wire,read_wire});
@@ -98,7 +104,7 @@ int main(){
     assert(model.entries()[0].name=="Games");
     assert(model.entries()[0].kind==EntryKind::Directory);
     assert(model.entries()[1].name=="save.dat");
-    assert(model.entries()[1].size_known && model.entries()[1].size_bytes==456);
+    assert(model.entries()[1].size_known && model.entries()[1].size_bytes==4);
 
     const Status entered_status=model.enter_selected_directory(provider);
     if(!entered_status.ok()) std::fprintf(stderr, "enter_directory error=%d: %s\\n", static_cast<int>(entered_status.code), entered_status.message.c_str());
@@ -108,6 +114,17 @@ int main(){
     assert(model.go_up(provider).ok());
     assert(model.current_path().empty());
     assert(model.selected_entry()!=nullptr && model.selected_entry()->object_id=="7");
+
+    std::unique_ptr<FileReader> file_reader;
+    assert(provider.open_read("287454020","save.dat",file_reader).ok());
+    uint8_t read_buffer[2]{}; size_t bytes_read=0;
+    assert(file_reader->read(read_buffer,sizeof(read_buffer),bytes_read).ok());
+    assert(bytes_read==2 && read_buffer[0]=='D' && read_buffer[1]=='A');
+    assert(file_reader->read(read_buffer,sizeof(read_buffer),bytes_read).ok());
+    assert(bytes_read==2 && read_buffer[0]=='T' && read_buffer[1]=='A');
+    assert(file_reader->read(read_buffer,sizeof(read_buffer),bytes_read).ok());
+    assert(bytes_read==0);
+    file_reader.reset();
     assert(mtp_wire_session_close(&session).ok());
     assert(fake.input_offset==fake.input_size);
     return 0;
