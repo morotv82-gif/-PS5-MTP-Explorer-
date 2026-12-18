@@ -80,3 +80,5 @@ These are not guarantees that a particular phone permits writes, that a mount ha
 - Queue execution currently runs synchronously on the UI thread; the UI progress callback polls input and redraws, but users cannot browse or add more jobs until the batch ends.
 
 The queue and GUI integration compile in the PS5 SDK build and are covered by the existing portable queue/manager tests. The folder-batch orchestration itself still needs on-console validation.
+
+The active transfer screen also lists up to five next pending destination paths so the user can see what remains in the current batch. This is a sequential queue, not a parallel transfer engine.
