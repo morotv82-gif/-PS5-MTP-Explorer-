@@ -28,6 +28,7 @@ add_library(mtp_explorer_core
     src/core/mtp_dataset_reader.cpp
     src/core/mtp_transport_io.cpp
     src/core/mtp_usb_descriptor.cpp
+    src/core/mtp_usb_descriptor_raw.cpp
     src/core/mtp_usb_fs_transport.cpp
     src/core/mtp_session.cpp
     src/core/mtp_device_info.cpp
@@ -50,6 +51,7 @@ if(MTP_EXPLORER_BUILD_PS5_POSIX_PROBE)
     add_executable(ps5_sdk_usb_ioctl_probe
         tests/ps5_sdk_usb_ioctl_probe.cpp
         platform/ps5/ps5_usb_fs_bulk.cpp
+        src/core/mtp_usb_descriptor_raw.cpp
     )
     target_include_directories(ps5_sdk_usb_ioctl_probe PRIVATE
         "$ENV{PS5SDK}"
