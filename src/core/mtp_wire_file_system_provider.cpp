@@ -125,9 +125,11 @@ public:
         if (replace_existing)
             return Status::failure(ErrorCode::NotImplemented,
                 "Replacing an existing MTP object is not supported yet");
-        if (expected_size > std::numeric_limits<uint32_t>::max())
+        const uint64_t max_object_payload =
+            static_cast<uint64_t>(std::numeric_limits<uint32_t>::max()) - kMtpContainerHeaderSize;
+        if (expected_size > max_object_payload)
             return Status::failure(ErrorCode::InvalidArgument,
-                "This MTP provider currently supports files up to 4 GiB minus one byte");
+                "File exceeds the maximum size representable by one standard MTP data container");
         Status valid = validate_relative_path(relative_path);
         if (!valid.ok()) return valid;
 
