@@ -1,8 +1,10 @@
 #include "mtp_explorer/mtp_response.hpp"
 
-#include <stdint.h>
+extern "C" {
+#include <ps5/payload_main.h>
+}
 
-int main() {
+extern "C" int payload_main(struct payload_args*) {
     const uint8_t header[12] = {
         20, 0, 0, 0, 3, 0, 1, 0x20, 42, 0, 0, 0
     };
