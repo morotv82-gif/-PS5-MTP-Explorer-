@@ -1,6 +1,6 @@
 #include <dev/usb/usb_ioctl.h>
 
-#include <cstddef>
+#include <stddef.h>
 
 static_assert(USB_TEMP_MTP == 2, "Expected MTP USB template constant");
 static_assert(USB_FS_MAX_BUFSIZE == (1U << 18), "Unexpected USB FS buffer limit");
@@ -33,7 +33,7 @@ int main() {
     usb_fs_start start{};
     usb_fs_complete complete{};
 
-    const std::size_t abi_size = sizeof(device_info) + sizeof(endpoint) +
+    const size_t abi_size = sizeof(device_info) + sizeof(endpoint) +
         sizeof(init) + sizeof(open) + sizeof(start) + sizeof(complete);
     return (abi_size == 0 || usb_ioctl_requests[0] == 0) ? 1 : 0;
 }
