@@ -20,6 +20,7 @@ Status find_mtp_usb_interface(const std::uint8_t* data, std::size_t size,
 
     output.configuration_value = raw.configuration_value;
     output.interface_number = raw.interface_number;
+    output.interface_index = raw.interface_index;
     output.alternate_setting = raw.alternate_setting;
     output.bulk_in_endpoint = raw.bulk_in_endpoint;
     output.bulk_out_endpoint = raw.bulk_out_endpoint;
