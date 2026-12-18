@@ -53,6 +53,7 @@ if(MTP_EXPLORER_BUILD_PS5_POSIX_PROBE)
         tests/ps5_sdk_usb_ioctl_probe.cpp
         platform/ps5/ps5_usb_fs_bulk.cpp
         platform/ps5/ps5_usb_mtp_device.cpp
+        platform/ps5/ps5_usb_mtp_connection.cpp
         src/core/mtp_usb_descriptor_raw.cpp
         src/core/mtp_wire_session.cpp
         src/core/mtp_container.cpp
