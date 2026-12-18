@@ -10,7 +10,8 @@ namespace mtp_explorer {
 enum class PendingUploadJournalState : std::uint16_t {
     Empty = 0,
     Pending = 1,
-    Cleared = 2
+    Cleared = 2,
+    Intent = 3
 };
 
 struct PendingUploadJournalEntry {
@@ -19,6 +20,9 @@ struct PendingUploadJournalEntry {
     std::uint32_t storage_id{0};
     std::uint32_t object_handle{0};
     std::string device_serial;
+    std::uint32_t parent_handle{0};
+    std::uint64_t expected_size{0};
+    std::string filename;
 };
 
 // Append-only journal rooted at an already-open, trusted directory descriptor.
@@ -35,11 +39,17 @@ public:
 
     bool available() const noexcept { return directory_fd_ >= 0; }
     Status load(PendingUploadJournalEntry& entry, bool& found) const;
+    Status store_intent(std::uint32_t storage_id, std::uint32_t parent_handle,
+                        std::uint64_t expected_size, const std::string& filename,
+                        const std::string& device_serial);
     Status store_pending(std::uint32_t storage_id, std::uint32_t object_handle,
                          const std::string& device_serial);
     Status mark_cleared();
 
 private:
+    Status append_intent(std::uint32_t storage_id, std::uint32_t parent_handle,
+                         std::uint64_t expected_size, const std::string& filename,
+                         const std::string& device_serial);
     Status append_record(PendingUploadJournalState state,
                          std::uint32_t storage_id,
                          std::uint32_t object_handle,
