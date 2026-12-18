@@ -358,6 +358,7 @@ int main() {
         mtp_wire_delete_object(&malformed_delete_session, 0x1234);
     assert(!malformed_delete_status.ok());
     assert(malformed_delete_session.poisoned);
+    assert(malformed_delete_success.input_offset == malformed_delete_success.input_size);
 
     // InvalidObjectHandle remains an idempotent cleanup success only when
     // the response has the required zero-parameter shape.
@@ -372,6 +373,7 @@ int main() {
         mtp_wire_delete_object(&malformed_missing_session, 0x1234);
     assert(!malformed_missing_status.ok());
     assert(malformed_missing_session.poisoned);
+    assert(malformed_missing_handle.input_offset == malformed_missing_handle.input_size);
 
     // Cancellation requested by the final progress notification must consume
     // the SendObject response and leave the channel usable for DeleteObject.
