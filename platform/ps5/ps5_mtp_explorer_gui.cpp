@@ -131,6 +131,7 @@ bool connect_mtp(
     mtp_explorer::PosixFileSystemProvider* ps5_provider,
     std::unique_ptr<mtp_explorer::CompositeFileSystemProvider>& composite,
     mtp_explorer::FileBrowserModel& model,
+    bool& pending_cleanup_confirmation,
     std::string& status_message) {
     composite.reset();
     if (connection.connected)
@@ -145,6 +146,7 @@ bool connect_mtp(
     const int error = ps5_usb_mtp_connection_open(
         &connection, 8, 16, 64 * 1024, 16 * 1024 * 1024);
     if (error != 0) {
+        pending_cleanup_confirmation = false;
         load_local_roots();
         status_message = "ANDROID MTP NOT CONNECTED - ERRNO " +
                          std::to_string(error) + " - PS5 ROOTS REMAIN AVAILABLE";
@@ -158,6 +160,7 @@ bool connect_mtp(
         dataset_memory, kDatasetCapacity);
     if (!wire.ok()) {
         (void)ps5_usb_mtp_connection_close(&connection);
+        pending_cleanup_confirmation = false;
         load_local_roots();
         status_message = "MTP BROWSER INIT FAILED - CODE " +
                          std::to_string(static_cast<unsigned>(wire.error));
@@ -173,11 +176,16 @@ bool connect_mtp(
         status_message = "STORAGE ENUMERATION FAILED - " + roots.message;
         composite.reset();
         (void)ps5_usb_mtp_connection_close(&connection);
+        pending_cleanup_confirmation = false;
         load_local_roots();
         return false;
     }
-    status_message = "CONNECTED - " + std::to_string(model.roots().size()) +
-                     " COMBINED STORAGE ROOTS";
+    pending_cleanup_confirmation =
+        phone_provider && phone_provider->pending_cleanup_confirmation_required();
+    status_message = pending_cleanup_confirmation
+        ? "INCOMPLETE UPLOAD PENDING - VERIFY THIS IS THE SAME PHONE; CROSS TO CLEAN, CIRCLE TO SKIP"
+        : "CONNECTED - " + std::to_string(model.roots().size()) +
+          " COMBINED STORAGE ROOTS";
     return true;
 }
 
