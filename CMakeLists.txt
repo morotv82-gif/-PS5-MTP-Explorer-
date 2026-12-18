@@ -64,6 +64,21 @@ if(MTP_EXPLORER_BUILD_PS5_PAYLOAD_CORE)
         mtp_explorer_core
         "-Wl,--no-whole-archive"
     )
+
+    add_executable(ps5_mtp_diagnostic_payload
+        platform/ps5/ps5_mtp_diagnostic_payload.cpp
+        platform/ps5/ps5_usb_fs_bulk.cpp
+        platform/ps5/ps5_usb_mtp_device.cpp
+        platform/ps5/ps5_usb_mtp_connection.cpp
+    )
+    target_include_directories(ps5_mtp_diagnostic_payload PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/platform/ps5
+    )
+    target_link_libraries(ps5_mtp_diagnostic_payload PRIVATE
+        "-Wl,--whole-archive"
+        mtp_explorer_core
+        "-Wl,--no-whole-archive"
+    )
 endif()
 
 if(MTP_EXPLORER_BUILD_PS5_POSIX_PROBE)
