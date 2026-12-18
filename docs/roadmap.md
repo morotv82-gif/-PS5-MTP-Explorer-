@@ -212,10 +212,17 @@ The MTP operation is covered at the ObjectInfo dataset level; a full fake-transp
 - Unsupported, unreadable, unknown-size, or unsafe-name entries are skipped with per-entry reasons; directory-vs-file conflicts fail the plan.
 - Planning does not mutate the destination. It produces directory and file lists for a later executor.
 
+### Sequential execution foundation implemented
+
+- Added `execute_directory_copy_plan`: creates all planned directories parent-first, then streams each planned file through the existing bounded `copy_file_between_roots` service.
+- Checks cancellation before each directory and file. A failure stops later work and reports the failed destination path plus whether any prior work remains on disk; completed files/directories are deliberately not rolled back.
+- Reuses the planner-selected destination basename and relies on the destination atomic writer to reject a race-time collision rather than overwrite.
+- Host tests cover directory creation order, cancellation before mutation, and failure reporting. Full file execution still needs integration coverage with a destination provider that supports directory creation and atomic writes.
+
 ### Remaining recursive execution requirements
 
-- Create planned destination directories before scheduling dependent file copies.
-- Execute file jobs through the existing TransferManager while preserving bounded memory, cancellation, and partial-result reporting.
+- Integrate the sequential executor with the GUI TransferManager/progress screen without introducing background-thread races.
+- Add end-to-end executor tests for nested file payloads, failure after one completed file, and cancellation during a file transfer.
 - Integrate recursive mode into the GUI only after execution tests and a full PS5 SDK build pass.
 - Skip unsupported entry kinds and unreadable files with a visible per-entry reason; do not silently count them as copied.
 - On cancellation or provider failure, stop scheduling new work, retain already completed files, and report the exact partial result. Do not attempt unsafe rollback of completed files.
