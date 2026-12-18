@@ -359,3 +359,12 @@ Inspection of the pinned PS5Dev/PS5SDK revision a2e03a2a0231a3a3397fa6cd087a01ca
 Added tests/ps5_sdk_usb_ioctl_probe.cpp and a dedicated SDK build target. The probe includes the SDK USB ioctl header and compiles/links representative ioctl constants and ABI structures against the pinned PS5 CRT without STL. It is intentionally a compile/link compatibility probe only: it does not open a USB device, issue an ioctl, enumerate a peripheral, or perform bulk I/O. Passing this probe must not be described as runtime USB support.
 
 The next implementation decision is to build a small, isolated raw-USB adapter behind the existing MtpTransport callbacks only after the SDK probe passes. That adapter should make device-node discovery, descriptor parsing, interface claim, endpoint open, short-transfer handling, detach detection, and cleanup explicit, with all device-specific assumptions verified on actual PS5 hardware before enabling file transfers by default.
+
+
+## USB MTP descriptor discovery groundwork (2026-12-18)
+
+Added a platform-independent parser for raw USB configuration descriptors. It identifies a PTP/MTP Still Image interface (class 0x06, subclass 0x01, protocol 0x01), selects a complete interface with one bulk IN and one bulk OUT endpoint, and reports configuration value, interface number, alternate setting, endpoint addresses, and maximum packet sizes. It rejects truncated descriptors, inconsistent total lengths, invalid descriptor lengths, duplicate bulk directions, and zero-sized bulk packets. Host tests exercise valid selection and malformed/non-MTP configurations.
+
+The parser is deliberately separate from USB device I/O. It does not enumerate devices, claim an interface, open endpoints, or prove the PS5 kernel exposes a usable USB host device node. The pinned SDK USB ioctl probe now compiles and links as a PS5 payload ELF using the SDK's payload_main entry point; it validates header/ABI compile compatibility only. The workflow also retains the generated ELF as an artifact. This is not evidence of successful USB enumeration or data transfer at runtime.
+
+Next USB backend work must keep kernel-facing operations behind an injected syscall/USB-host interface, so host tests can validate descriptor matching, error mapping, and transfer lifecycle without pretending a Linux host reproduces PS5 USB behavior. Runtime support remains conditional on actual device-node and ioctl validation on PS5.
