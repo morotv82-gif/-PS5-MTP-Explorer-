@@ -1,6 +1,8 @@
 #include <dev/usb/usb_ioctl.h>
 
 #include <stddef.h>
+#include <errno.h>
+#include "ps5_usb_fs_bulk.h"
 
 extern "C" {
 #include <ps5/payload_main.h>
