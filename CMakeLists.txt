@@ -50,6 +50,12 @@ target_compile_features(mtp_explorer_core PUBLIC cxx_std_17)
 if(MTP_EXPLORER_BUILD_PS5_PAYLOAD_CORE)
     add_executable(ps5_payload_core_link_probe
         tests/ps5_payload_core_link_probe.cpp
+        platform/ps5/ps5_usb_fs_bulk.cpp
+        platform/ps5/ps5_usb_mtp_device.cpp
+        platform/ps5/ps5_usb_mtp_connection.cpp
+    )
+    target_include_directories(ps5_payload_core_link_probe PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/platform/ps5
     )
     # Force every core translation unit into the final ELF so this validates
     # both C++ STL linking and the POSIX/stdio symbols used by the providers.
