@@ -275,7 +275,8 @@ int main(){
     assert(rejected_upload.code == ErrorCode::ProtocolError);
 
     // Simulate a disconnect after SendObjectInfo and two payload bytes. The
-    // provider must retain the created handle and delete it after reconnect.
+    // journal keeps the pending record, but a recreated provider must discard
+    // its handle and require manual review rather than deleting after reconnect.
     std::unique_ptr<AtomicFileWriter> interrupted_writer;
     assert(provider.create_atomic_writer("287454020", interrupted_writer).ok());
     MtpObjectInfoUpload interrupted_info{};
