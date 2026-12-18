@@ -1,5 +1,6 @@
 #include "mtp_explorer/transfer_manager.hpp"
 
+#include <atomic>
 #include <cassert>
 #include <condition_variable>
 #include <cstdint>
@@ -44,6 +45,10 @@ static Status run_operation(void* opaque, TransferProgress progress,
     if (context.fail)
         return Status::failure(ErrorCode::IoError, "Injected transfer failure");
     return Status::success();
+}
+
+static bool external_cancel_requested(void* opaque) {
+    return static_cast<std::atomic<bool>*>(opaque)->load(std::memory_order_acquire);
 }
 
 struct ConcurrentOperationContext {
@@ -197,5 +202,39 @@ int main() {
     assert(committed_result.code == ErrorCode::CompletedWithWarning);
     assert(committed_result.side_effect_committed);
     assert(manager.queue().find(committed_id)->job.state() == TransferState::Completed);
+
+    // The same rule applies to an external cancellation source that becomes
+    // active after the operation has already published its destination.
+    TransferId external_committed_id = 0;
+    ConcurrentOperationContext external_context;
+    std::atomic<bool> external_requested{false};
+    assert(manager.enqueue("ps5:/external-committed", "mtp:/external-committed", 0,
+                           committed_operation, &external_context,
+                           external_committed_id, external_cancel_requested,
+                           &external_requested).ok());
+    Status external_result = Status::failure(ErrorCode::IoError, "not run");
+    TransferId external_executed = 0;
+    std::thread external_worker([&] {
+        external_result = manager.run_next(external_executed);
+    });
+    {
+        std::unique_lock<std::mutex> lock(external_context.mutex);
+        external_context.condition.wait(lock, [&] {
+            return external_context.entered;
+        });
+    }
+    external_requested.store(true, std::memory_order_release);
+    {
+        std::lock_guard<std::mutex> lock(external_context.mutex);
+        external_context.release = true;
+    }
+    external_context.condition.notify_all();
+    external_worker.join();
+    assert(external_executed == external_committed_id);
+    assert(external_result.ok());
+    assert(external_result.code == ErrorCode::CompletedWithWarning);
+    assert(external_result.side_effect_committed);
+    assert(manager.queue().find(external_committed_id)->job.state() ==
+           TransferState::Completed);
     return 0;
 }
