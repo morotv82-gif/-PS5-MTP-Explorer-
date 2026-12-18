@@ -17,6 +17,11 @@ constexpr size_t kPathLookupPageSize = 1;
 constexpr uint16_t kMtpResponseOk = 0x2001;
 constexpr uint16_t kMtpSendObjectInfo = 0x100c;
 
+bool storage_is_writable(uint16_t access_capability) noexcept {
+    // MTP: 0 = read/write, 1 = read-only, 2 = read/write with delete.
+    return access_capability == 0 || access_capability == 2;
+}
+
 Status convert_status(MtpWireStatus status) {
     if (status.ok()) return Status::success();
     switch (status.error) {
@@ -283,7 +288,7 @@ private:
     Status resolve_destination() {
         MtpWireStatus wire = mtp_wire_browser_open_storage(&browser_, storage_id_);
         if (!wire.ok()) return convert_status(wire);
-        if (browser_.storage_info.access_capability != 0)
+        if (!storage_is_writable(browser_.storage_info.access_capability))
             return Status::failure(ErrorCode::PermissionDenied, "MTP storage is read-only");
 
         size_t start = 0;
@@ -359,7 +364,7 @@ Status MtpWireFileSystemProvider::enumerate_roots(std::vector<StorageRoot>& root
         const char* label = info.volume_identifier[0]
             ? info.volume_identifier : info.storage_description;
         next.push_back({std::to_string(id), safe_display_name(label, id),
-                        StorageKind::Unknown, info.access_capability == 0});
+                        StorageKind::Unknown, storage_is_writable(info.access_capability)});
     }
     roots = std::move(next);
     return Status::success();
@@ -391,7 +396,7 @@ Status MtpWireFileSystemProvider::list_directory(const std::string& root_id,
         segment_start = end + 1;
     }
 
-    const bool writable = browser_.storage_info.access_capability == 0;
+    const bool writable = storage_is_writable(browser_.storage_info.access_capability);
     std::vector<FileEntry> next;
     next.reserve(browser_.object_count);
     MtpWireBrowserEntry page[kPageSize]{};
