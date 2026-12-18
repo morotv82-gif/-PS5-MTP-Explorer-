@@ -50,7 +50,7 @@ static size_t object_info(uint8_t* p,bool folder,const char* name){
 int main(){
     FakeWire fake{};
     const uint8_t storage_ids[]={1,0,0,0,0x44,0x33,0x22,0x11};
-    const uint8_t storage_info[]={3,0,2,0,0,0,0,0x10,0,0,0,0,0,0,0x08,0,0,0,0,0,0,0x34,0x12,0,0,0,0};
+    const uint8_t storage_info[]={3,0,2,0,0,0,0,0x10,0,0,0,0,0,0,0x08,0,0,0,0,0,0,0,0x34,0x12,0,0,0,0};
     const uint8_t root_handles[]={2,0,0,0,7,0,0,0,8,0,0,0};
     const uint8_t empty_handles[]={0,0,0,0};
     uint8_t folder[128]{},file[128]{};
