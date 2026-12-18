@@ -37,6 +37,7 @@ Status FileBrowserModel::open_root(FileSystemProvider& provider,
         return Status::failure(ErrorCode::InvalidArgument, "Unknown storage root");
 
     const std::string previous_root = root_id_;
+    const std::string previous_selected_root = selected_root_id_;
     const std::string previous_path = current_path_;
     const std::string previous_object = selected_object_id_;
     root_id_ = root_id;
@@ -45,6 +46,7 @@ Status FileBrowserModel::open_root(FileSystemProvider& provider,
     Status status = load_directory(provider, {}, {});
     if (!status.ok()) {
         root_id_ = previous_root;
+        selected_root_id_ = previous_selected_root;
         current_path_ = previous_path;
         selected_object_id_ = previous_object;
         return status;
@@ -139,7 +141,5 @@ Status FileBrowserModel::load_directory(FileSystemProvider& provider,
     selected_object_id_ = entries_.empty() ? std::string{} : entries_[selected_index_].object_id;
     return Status::success();
 }
-
-void FileBrowserModel::sort_entries() {}
 
 } // namespace mtp_explorer
