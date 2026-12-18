@@ -152,6 +152,9 @@ Status make_directory_copy_task_context(
     task = {};
     if (source_root_id.empty() || destination_root_id.empty())
         return Status::failure(ErrorCode::InvalidArgument, "Copy roots are required");
+    if (!destination_root_writable)
+        return Status::failure(ErrorCode::PermissionDenied,
+                               "Destination storage is not writable");
     Status valid = validate_relative_path(file.source_relative_path);
     if (!valid.ok()) return valid;
     valid = validate_relative_path(file.destination_relative_path);
