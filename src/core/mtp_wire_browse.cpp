@@ -35,7 +35,10 @@ MtpWireStatus get_dataset(MtpWireSession* session, uint16_t operation,
     if (response.code != kResponseOk) return {MtpWireError::ProtocolError, 0};
     return {};
 }
-MtpWireStatus parse_failure(MtpDatasetReadResult result) noexcept {\n    return {result == MtpDatasetReadResult::OutputTooSmall ? MtpWireError::OutputTooSmall :\n            MtpWireError::MalformedDataset, 0};\n}
+MtpWireStatus parse_failure(MtpDatasetReadResult result) noexcept {
+    return {result == MtpDatasetReadResult::OutputTooSmall ? MtpWireError::OutputTooSmall :
+            MtpWireError::MalformedDataset, 0};
+}
 }
 
 MtpDatasetReadResult mtp_wire_parse_storage_ids(const uint8_t* data, size_t size,
@@ -120,13 +123,15 @@ MtpWireStatus mtp_wire_get_storage_ids(MtpWireSession* s, uint32_t* ids,
     if (!ids || !count) return {MtpWireError::InvalidArgument,0};
     uint8_t raw[kMtpBrowseDatasetCapacity]{}; MtpWireDatasetBuffer b{raw,sizeof(raw),0};
     MtpWireStatus st=get_dataset(s,kGetStorageIDs,nullptr,0,&b); if(!st.ok()) return st;
-    const MtpDatasetReadResult parsed=mtp_wire_parse_storage_ids(raw,b.size,ids,cap,count);\n    return parsed==MtpDatasetReadResult::Ok ? MtpWireStatus{} : parse_failure(parsed);
+    const MtpDatasetReadResult parsed=mtp_wire_parse_storage_ids(raw,b.size,ids,cap,count);
+    return parsed==MtpDatasetReadResult::Ok ? MtpWireStatus{} : parse_failure(parsed);
 }
 MtpWireStatus mtp_wire_get_storage_info(MtpWireSession* s,uint32_t id,
                                         MtpWireDatasetBuffer* b,MtpWireStorageInfo* out) noexcept {
     if(!out) return {MtpWireError::InvalidArgument,0};
     MtpWireStatus st=get_dataset(s,kGetStorageInfo,&id,1,b); if(!st.ok()) return st;
-    const MtpDatasetReadResult parsed=mtp_wire_parse_storage_info(b->data,b->size,out);\n    return parsed==MtpDatasetReadResult::Ok ? MtpWireStatus{} : parse_failure(parsed);
+    const MtpDatasetReadResult parsed=mtp_wire_parse_storage_info(b->data,b->size,out);
+    return parsed==MtpDatasetReadResult::Ok ? MtpWireStatus{} : parse_failure(parsed);
 }
 MtpWireStatus mtp_wire_get_object_handles_into(MtpWireSession* s,uint32_t storage,uint32_t format,
                                                 uint32_t association_parent,MtpWireDatasetBuffer* b,
@@ -147,6 +152,7 @@ MtpWireStatus mtp_wire_get_object_info(MtpWireSession* s,uint32_t handle,
                                        MtpWireDatasetBuffer* b,MtpWireObjectInfo* out) noexcept {
     if(!out) return {MtpWireError::InvalidArgument,0};
     MtpWireStatus st=get_dataset(s,kGetObjectInfo,&handle,1,b); if(!st.ok()) return st;
-    const MtpDatasetReadResult parsed=mtp_wire_parse_object_info(b->data,b->size,out);\n    return parsed==MtpDatasetReadResult::Ok ? MtpWireStatus{} : parse_failure(parsed);
+    const MtpDatasetReadResult parsed=mtp_wire_parse_object_info(b->data,b->size,out);
+    return parsed==MtpDatasetReadResult::Ok ? MtpWireStatus{} : parse_failure(parsed);
 }
 } // namespace mtp_explorer
