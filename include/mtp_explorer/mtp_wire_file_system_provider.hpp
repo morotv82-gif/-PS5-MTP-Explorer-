@@ -38,6 +38,11 @@ public:
     void authorize_pending_upload_cleanup() noexcept {
         pending_cleanup_authorized_ = true;
     }
+    void reset_device_identity_cache() noexcept {
+        current_device_serial_.clear();
+        pending_cleanup_confirmation_required_ = false;
+        pending_device_identity_verified_ = false;
+    }
     Status retry_pending_upload_cleanup();
 
 private:
@@ -50,6 +55,7 @@ private:
     std::string pending_upload_device_serial_;
     bool pending_cleanup_confirmation_required_{false};
     bool pending_cleanup_authorized_{false};
+    bool pending_device_identity_verified_{false};
 };
 
 } // namespace mtp_explorer
