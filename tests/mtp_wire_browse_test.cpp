@@ -3,6 +3,36 @@
 #include <cstdint>
 #include <cstring>
 
+struct FakeWire {
+    uint8_t input[2048]{}; size_t input_size{0}; size_t input_offset{0};
+    uint8_t output[512]{}; size_t output_size{0}; size_t max_chunk{7};
+};
+static void append_container(FakeWire& f, uint32_t length, MtpContainerType type,
+                             uint16_t code, uint32_t tx) {
+    uint8_t h[kMtpContainerHeaderSize]{};
+    assert(encode_mtp_container_header({length,type,code,tx},h,sizeof(h),UINT32_MAX));
+    for (uint8_t b:h) f.input[f.input_size++]=b;
+}
+static void append_response(FakeWire& f,uint32_t tx) {
+    append_container(f,12,MtpContainerType::Response,0x2001,tx);
+}
+static void append_data(FakeWire& f,uint16_t op,uint32_t tx,const uint8_t* p,size_t n) {
+    append_container(f,static_cast<uint32_t>(12+n),MtpContainerType::Data,op,tx);
+    for(size_t i=0;i<n;++i) f.input[f.input_size++]=p[i];
+}
+static int fake_read(void* ctx,uint8_t* out,uint32_t cap,uint32_t* actual) {
+    auto& f=*static_cast<FakeWire*>(ctx); size_t n=f.input_size-f.input_offset;
+    if(n>cap)n=cap; if(n>f.max_chunk)n=f.max_chunk;
+    for(size_t i=0;i<n;++i)out[i]=f.input[f.input_offset+i];
+    f.input_offset+=n; *actual=static_cast<uint32_t>(n); return 0;
+}
+static int fake_write(void* ctx,const uint8_t* in,uint32_t size,uint32_t* actual) {
+    auto& f=*static_cast<FakeWire*>(ctx); size_t n=size;
+    if(n>f.max_chunk)n=f.max_chunk; if(f.output_size+n>sizeof(f.output))return 28;
+    for(size_t i=0;i<n;++i)f.output[f.output_size+i]=in[i];
+    f.output_size+=n; *actual=static_cast<uint32_t>(n); return 0;
+}
+
 using namespace mtp_explorer;
 
 int main() {
@@ -52,5 +82,41 @@ int main() {
     count=55;
     assert(mtp_wire_parse_storage_ids(malformed,sizeof(malformed),ids,2,&count)==MtpDatasetReadResult::TruncatedInput);
     assert(count==55);
+
+    // Exercise all four wire browse operations over a short-transfer fake transport.
+    {
+        FakeWire fake{};
+        const uint8_t storage_ids[]={1,0,0,0, 0x44,0x33,0x22,0x11};
+        const uint8_t handles_data[]={2,0,0,0, 7,0,0,0, 8,0,0,0};
+        append_response(fake,0);
+        append_data(fake,0x1004,1,storage_ids,sizeof(storage_ids)); append_response(fake,1);
+        append_data(fake,0x1005,2,storage_wire,sizeof(storage_wire)); append_response(fake,2);
+        append_data(fake,0x1007,3,handles_data,sizeof(handles_data)); append_response(fake,3);
+        append_data(fake,0x1008,4,object_wire,sizeof(object_wire)); append_response(fake,4);
+        append_response(fake,5);
+
+        MtpWireSession session{};
+        mtp_wire_session_init(&session,{&fake,fake_write,fake_read});
+        assert(mtp_wire_session_open(&session).ok());
+        uint32_t found_ids[2]{}; size_t found_count=0;
+        assert(mtp_wire_get_storage_ids(&session,found_ids,2,&found_count).ok());
+        assert(found_count==1 && found_ids[0]==0x11223344u);
+
+        uint8_t dataset[128]{};
+        MtpWireDatasetBuffer buffer{dataset,sizeof(dataset),0};
+        MtpWireStorageInfo got_storage{};
+        assert(mtp_wire_get_storage_info(&session,found_ids[0],&buffer,&got_storage).ok());
+        assert(got_storage.max_capacity==4096 && got_storage.free_space_in_bytes==2048);
+
+        uint32_t found_handles[4]{}; found_count=0;
+        assert(mtp_wire_get_object_handles(&session,found_ids[0],0,0,found_handles,4,&found_count).ok());
+        assert(found_count==2 && found_handles[0]==7 && found_handles[1]==8);
+
+        MtpWireObjectInfo got_object{};
+        assert(mtp_wire_get_object_info(&session,found_handles[0],&buffer,&got_object).ok());
+        assert(got_object.filename[0]=='\\0' && got_object.compressed_size==0x12345678u);
+        assert(mtp_wire_session_close(&session).ok());
+        assert(fake.input_offset==fake.input_size);
+    }
     return 0;
 }
