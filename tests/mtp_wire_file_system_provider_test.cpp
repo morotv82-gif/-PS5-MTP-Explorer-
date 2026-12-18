@@ -411,6 +411,69 @@ int main(){
     assert(mtp_wire_session_close(&session).ok());
     assert(folder_creation.input_offset==folder_creation.input_size);
 
+    // Existing remote folders are reused idempotently without another
+    // SendObjectInfo request.
+    FakeWire existing_folder{};
+    response(existing_folder,0);
+    data(existing_folder,0x1005,1,storage_info,sizeof(storage_info));response(existing_folder,1);
+    data(existing_folder,0x1007,2,root_handles,sizeof(root_handles));response(existing_folder,2);
+    data(existing_folder,0x1008,3,folder,folder_n);response(existing_folder,3);
+    response(existing_folder,4);
+    mtp_wire_session_init(&session,{&existing_folder,write_wire,read_wire});
+    assert(mtp_wire_session_open(&session).ok());
+    uint32_t existing_storage_ids[4]{},existing_handles[32]{};
+    uint8_t existing_dataset[1024]{};
+    MtpWireBrowser existing_browser{};
+    assert(mtp_wire_browser_init(&existing_browser,&session,existing_storage_ids,4,
+        existing_handles,32,existing_dataset,sizeof(existing_dataset)).ok());
+    MtpWireFileSystemProvider existing_provider(existing_browser);
+    assert(existing_provider.create_directory("287454020","Games").ok());
+    bool duplicate_folder_create_seen=false;
+    for(size_t i=0;i+8<=existing_folder.output_size;++i)
+        if(existing_folder.output[i+4]==1 && existing_folder.output[i+5]==0 &&
+           existing_folder.output[i+6]==0x0c && existing_folder.output[i+7]==0x10)
+            duplicate_folder_create_seen=true;
+    assert(!duplicate_folder_create_seen);
+    assert(mtp_wire_session_close(&session).ok());
+
+    // A regular file with the requested directory name is a hard conflict.
+    FakeWire file_conflict{};
+    response(file_conflict,0);
+    data(file_conflict,0x1005,1,storage_info,sizeof(storage_info));response(file_conflict,1);
+    data(file_conflict,0x1007,2,root_handles,sizeof(root_handles));response(file_conflict,2);
+    data(file_conflict,0x1008,3,folder,folder_n);response(file_conflict,3);
+    data(file_conflict,0x1008,4,file,file_n);response(file_conflict,4);
+    response(file_conflict,5);
+    mtp_wire_session_init(&session,{&file_conflict,write_wire,read_wire});
+    assert(mtp_wire_session_open(&session).ok());
+    uint32_t conflict_storage_ids[4]{},conflict_handles[32]{};
+    uint8_t conflict_dataset[1024]{};
+    MtpWireBrowser conflict_browser{};
+    assert(mtp_wire_browser_init(&conflict_browser,&session,conflict_storage_ids,4,
+        conflict_handles,32,conflict_dataset,sizeof(conflict_dataset)).ok());
+    MtpWireFileSystemProvider conflict_provider(conflict_browser);
+    assert(conflict_provider.create_directory("287454020","save.dat").code==ErrorCode::IoError);
+    assert(mtp_wire_session_close(&session).ok());
+
+    // A malformed folder-creation response tuple is rejected as a protocol error.
+    FakeWire bad_folder_tuple{};
+    response(bad_folder_tuple,0);
+    data(bad_folder_tuple,0x1005,1,storage_info,sizeof(storage_info));response(bad_folder_tuple,1);
+    data(bad_folder_tuple,0x1007,2,empty_handles,sizeof(empty_handles));response(bad_folder_tuple,2);
+    const uint32_t bad_folder_params[]={0x11223344u,7u,43u};
+    response_params(bad_folder_tuple,3,bad_folder_params,3);
+    response(bad_folder_tuple,4);
+    mtp_wire_session_init(&session,{&bad_folder_tuple,write_wire,read_wire});
+    assert(mtp_wire_session_open(&session).ok());
+    uint32_t bad_storage_ids[4]{},bad_handles[32]{};
+    uint8_t bad_dataset[1024]{};
+    MtpWireBrowser bad_browser{};
+    assert(mtp_wire_browser_init(&bad_browser,&session,bad_storage_ids,4,
+        bad_handles,32,bad_dataset,sizeof(bad_dataset)).ok());
+    MtpWireFileSystemProvider bad_provider(bad_browser);
+    assert(bad_provider.create_directory("287454020","BadFolder").code==ErrorCode::ProtocolError);
+    assert(mtp_wire_session_close(&session).ok());
+
     bool payload_seen = false;
     for (size_t i = 0; i + upload_bytes.size() <= fake.output_size; ++i) {
         if (std::memcmp(fake.output + i, upload_bytes.data(), upload_bytes.size()) == 0) {
