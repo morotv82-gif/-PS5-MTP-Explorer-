@@ -515,8 +515,10 @@ NotImplemented; MTP upload through this provider is not claimed. Existing
 MTP upload tasks remain a separate integration path.
 
 The provider integration test now exercises root enumeration, directory
-navigation, opening a file, reading it in short chunks, consuming the final
-response, and EOF. Host CI passed 33/33 tests; the PS5Dev SDK compile/link
-probe also passed with the allocation-free session reader included. These
-are simulated transport and compile/link checks, not physical PS5 runtime
-validation.
+navigation, opening a file, and passing the resulting FileReader through the
+existing copy_stream service into a fake atomic destination. The fake USB
+transport deliberately returns short reads, and the test verifies the exact
+file bytes and successful destination commit. Host CI passed 33/33 tests;
+the PS5Dev SDK compile/link probe also passed with the allocation-free
+session reader included. These are simulated transport and compile/link
+checks, not physical PS5 runtime validation.
