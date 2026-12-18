@@ -194,7 +194,7 @@ bool connect_mtp(
         phone_provider && phone_provider->pending_cleanup_confirmation_required();
     status_message = pending_cleanup_confirmation
         ? (phone_provider->pending_upload_intent_unresolved()
-            ? "UPLOAD INTENT HAS NO HANDLE - INSPECT PHONE MANUALLY; REMOVE ANY PARTIAL FILE, THEN CROSS TO ACKNOWLEDGE (NO REMOTE DELETE)"
+            ? "RECOVERED UPLOAD NEEDS MANUAL REVIEW - INSPECT THE PS5 DESTINATION; REMOVE ONLY A CONFIRMED PARTIAL FILE, THEN CROSS TO ACKNOWLEDGE (NO REMOTE DELETE)"
             : "RECOVERY RECORD NEEDS REVIEW - VERIFY SAME PHONE AND CHECK OBJECT IS INCOMPLETE BEFORE CROSS DELETES; CIRCLE SKIPS")
         : (!phone_provider->upload_recovery_available()
             ? "CONNECTED - UPLOADS DISABLED: DURABLE RECOVERY STORAGE UNAVAILABLE"
@@ -239,7 +239,7 @@ void best_effort_cleanup_before_exit(
     if (!cleanup.ok()) {
         std::printf("Pending MTP cleanup remains: %s\n", cleanup.message.c_str());
     } else if (phone_provider->pending_upload_intent_unresolved()) {
-        std::printf("Unresolved MTP upload intent has no object handle; automatic deletion is disabled. Manual destination review is required.\n");
+        std::printf("Recovered MTP upload state has no reusable object handle; automatic deletion is disabled. Manual destination review is required.\n");
     } else if (phone_provider->has_pending_upload_cleanup()) {
         std::printf("Pending MTP object was not deleted because device identity needs confirmation.\n");
     } else {
@@ -713,7 +713,7 @@ void apply_action(
                 return;
             }
             pending_cleanup_confirmation = false;
-            status_message = "INTENT ACKNOWLEDGED - NO REMOTE DELETE SENT; ANY LEFTOVER FILE MUST BE REMOVED MANUALLY";
+            status_message = "RECOVERY ACKNOWLEDGED - NO REMOTE DELETE SENT; REMOVE ONLY A CONFIRMED PARTIAL FILE MANUALLY";
             if (provider) (void)model.load_roots(*provider);
             return;
         }
