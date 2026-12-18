@@ -110,4 +110,14 @@ Status CompositeFileSystemProvider::create_atomic_writer(
     return binding->provider->create_atomic_writer(provider_root_id, writer);
 }
 
+Status CompositeFileSystemProvider::create_directory(
+    const std::string& root_id, const std::string& relative_path) {
+    std::string provider_root_id;
+    const Binding* binding = find_binding(root_id, provider_root_id);
+    if (!binding)
+        return Status::failure(ErrorCode::InvalidArgument,
+                               "Unknown composite storage root");
+    return binding->provider->create_directory(provider_root_id, relative_path);
+}
+
 } // namespace mtp_explorer
