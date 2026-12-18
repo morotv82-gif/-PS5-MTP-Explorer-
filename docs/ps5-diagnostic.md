@@ -2,7 +2,7 @@
 
 ## Purpose
 
-`ps5_mtp_diagnostic_payload` is a one-shot, read-only hardware diagnostic. It is not the finished file manager.
+`ps5_mtp_diagnostic_payload.elf` is a one-shot, read-only hardware diagnostic. It is not the finished file manager.
 
 When launched as a PS5 ELF payload, it:
 
