@@ -271,3 +271,32 @@ https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50201962739
 The PS5 SDK workflow is not evidence for this STL-dependent session code; it
 only builds the previously isolated POSIX and MTP codec probes. No physical
 PS5 disconnect/reconnect or USB runtime test has been performed.
+
+
+## Provider-neutral transfer execution manager (2026-12-18)
+
+Added `TransferManager` as the execution layer above the existing
+`TransferCoordinator`. It accepts queued operation callbacks, executes one
+operation at a time, forwards byte progress into the queue and rate/ETA meter,
+and resolves each job as Completed, Failed, or Cancelled. The operation callback
+can directly adapt existing MTP upload/download functions by forwarding the
+provided progress and cancellation callbacks.
+
+Cancellation semantics are deliberately split:
+- Pending jobs are removed from the runnable queue immediately.
+- Active cancellation is an atomic request; the operation remains active until
+  its executor observes cancellation and unwinds. This avoids releasing the
+  queue's active slot while an MTP data phase is still in flight.
+- A successful executor must report the full declared byte count before the
+  manager marks the job Completed. An early success is converted to Failed.
+
+The manager runs operations synchronously and serially. Enqueue, execution,
+pending cancellation, and queue inspection belong to one owner thread; only
+active cancellation requests are safe to issue concurrently. Platform
+executors must poll the supplied cancellation callback between I/O chunks.
+Operation contexts must outlive their queued task.
+
+A host test suite was added for success, partial progress followed by failure,
+active cancellation, pending cancellation, and zero-byte transfers. This layer
+is provider-neutral and host-tested; it does not prove a PS5 USB host backend or
+physical PS5 MTP operation.
