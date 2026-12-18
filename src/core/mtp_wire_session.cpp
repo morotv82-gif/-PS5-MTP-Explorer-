@@ -515,11 +515,17 @@ MtpWireStatus mtp_wire_send_object_stream(MtpWireSession* session,
         if (progress) progress(progress_context, object_size - remaining, object_size);
     }
 
+    // Cancellation after the final payload byte is safe to report only
+    // after consuming the response, which keeps the session reusable.
+    const bool cancelled_after_payload =
+        is_cancelled && is_cancelled(cancel_context);
     MtpWireDataResponse response{};
     status = read_response(session, transaction, &response);
     if (!status.ok()) { session->poisoned = 1; return status; }
     if (response.code != kResponseOk)
         return failure(MtpWireError::ProtocolError);
+    if (cancelled_after_payload)
+        return failure(MtpWireError::Cancelled);
     return {};
 }
 
