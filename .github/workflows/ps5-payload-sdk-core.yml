@@ -47,11 +47,20 @@ jobs:
 
       - name: Compile and link every core translation unit
         run: |
-          cmake --build build-ps5-payload --target ps5_payload_core_link_probe --parallel 2
+          cmake --build build-ps5-payload --target \
+            ps5_payload_core_link_probe ps5_mtp_diagnostic_payload --parallel 2
 
       - name: Verify payload ELF
         run: |
           file build-ps5-payload/ps5_payload_core_link_probe
-          readelf -h build-ps5-payload/ps5_payload_core_link_probe | tee "$RUNNER_TEMP/ps5-core-elf-header.txt"
-          grep -q "Class:.*ELF64" "$RUNNER_TEMP/ps5-core-elf-header.txt"
-          grep -q "Machine:.*X86-64" "$RUNNER_TEMP/ps5-core-elf-header.txt"
+          file build-ps5-payload/ps5_mtp_diagnostic_payload
+          readelf -h build-ps5-payload/ps5_mtp_diagnostic_payload | tee "$RUNNER_TEMP/ps5-diagnostic-elf-header.txt"
+          grep -q "Class:.*ELF64" "$RUNNER_TEMP/ps5-diagnostic-elf-header.txt"
+          grep -q "Machine:.*X86-64" "$RUNNER_TEMP/ps5-diagnostic-elf-header.txt"
+
+      - name: Upload diagnostic payload ELF
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps5-mtp-diagnostic-payload
+          path: build-ps5-payload/ps5_mtp_diagnostic_payload
+          if-no-files-found: error
