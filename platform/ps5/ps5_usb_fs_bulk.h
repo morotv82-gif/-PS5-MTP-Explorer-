@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdint.h>
+#include <dev/usb/usb_ioctl.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -10,7 +11,7 @@ extern "C" {
 // claim the MTP interface before init, then release it after destroy.
 typedef struct Ps5UsbFsBulkDevice {
     int fd;
-    struct usb_fs_endpoint* endpoint_storage;
+    struct usb_fs_endpoint endpoints[2];
     void* buffers[2];
     uint32_t lengths[2];
     uint32_t capacities[2];
