@@ -519,6 +519,26 @@ Status MtpWireFileSystemProvider::cleanup_pending_upload() {
     if (pending_cleanup_confirmation_required_ && !pending_cleanup_authorized_)
         return Status::success();
 
+    // A journal restored after process restart contains only a device serial,
+    // storage ID and object handle. MTP handles may be reused by the device,
+    // so never issue DeleteObject from that stale handle alone. The user must
+    // inspect the phone and remove the incomplete item manually, then confirm
+    // that the stale recovery record can be retired.
+    if (pending_upload_restored_from_journal_ && pending_cleanup_authorized_) {
+        if (journal_) {
+            const Status cleared = journal_->mark_cleared();
+            if (!cleared.ok()) return cleared;
+        }
+        pending_upload_storage_id_ = 0;
+        pending_upload_object_handle_ = 0;
+        pending_upload_device_serial_.clear();
+        pending_cleanup_confirmation_required_ = false;
+        pending_cleanup_authorized_ = false;
+        pending_device_identity_verified_ = false;
+        pending_upload_restored_from_journal_ = false;
+        return Status::success();
+    }
+
     if (!pending_cleanup_authorized_ && !pending_device_identity_verified_) {
         std::string connected_serial;
         const Status identity = read_device_serial(browser_.session, connected_serial);
