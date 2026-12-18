@@ -31,10 +31,13 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - GetObjectHandles request (storage ID, format, association) and bounded object-handle list parser.
 - GetObjectInfo request and bounded metadata parser for filenames, dates, sizes, formats, dimensions, and parent handles.
 - Transactional directory listing: GetObjectHandles followed by GetObjectInfo for each entry, mapped to provider-neutral file entries.
-- Fake-transport tests covering partial reads/writes, data phase, and malformed operation codes.
+- Fake-transport tests covering partial reads/writes, data phase, malformed operation codes, and a 35,000-byte streamed upload.
+- MTP ObjectInfo upload dataset builder with strict UTF-8 validation and UTF-16LE encoding.
+- High-level upload orchestration validates the SendObjectInfo response tuple before streaming SendObject.
 - Architecture and roadmap explicitly target PS5 homebrew.
 
 Still pending:
+- Execute the complete host CMake/CTest suite and resolve any failures.
 - Safe large-directory limits and robust per-entry error policy; GetObjectHandles returns one dataset and no unsupported pagination is assumed.
 - MTP GetObject data-in streaming API (16 KiB bounded buffer; fake-transport tests added, not yet executed).
 - MTP data-out phase (SendObjectInfo / SendObject) for uploads.
