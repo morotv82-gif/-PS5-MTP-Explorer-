@@ -93,7 +93,7 @@ Still pending:
 - Run the optional POSIX probe with the actual PS5 SDK toolchain; resolve feature-visibility or missing-symbol failures before enabling the rooted helper in a console build.
 - Verify the existing PS5 storage registry's candidate mount paths and trusted root-FD acquisition on the actual console; path presence and write permissions remain runtime-dependent.
 - Verify internal/external storage visibility and write permissions on the actual console.
-- Integrate the existing FIFO transfer queue/rate model into the GUI; the current visible copy flow is synchronous and does not yet expose a multi-job queue, speed, or ETA.
+- Validate the queue-enabled GUI on the physical console: the FIFO queue, progress, speed, ETA, and cancellation compile, but controller polling and real transfer behavior remain unverified on-device.
 - Verify the PS5 controller pad ABI and actual button masks on-console; the portable edge mapper and SDL input path compile, but the mapping is not runtime-confirmed.
 - Run the read-only MTP diagnostic ELF on the physical PS5 and confirm USB enumeration, MTP session setup, storage listing, and clean shutdown.
 - On-console upload/download tests, storage permission checks, and final packaging.
@@ -180,77 +180,45 @@ Validation for the queue-enabled GUI source:
 The generated GUI and diagnostic ELF files are ELF64 PIE x86-64 payloads. This is build verification only; USB enumeration, rendering, controller input, storage access, and transfers still need physical-console testing.
 
 
-## Recursive directory-copy milestone (in progress)
+## Recursive directory-copy milestone (implemented; physical validation pending)
 
-The provider-level directory-creation foundation and a bounded iterative recursive-copy preflight planner are implemented. The GUI still uses the older flat direct-file batch; recursive execution and GUI integration are not implemented yet.
+The bounded recursive planner, sequential execution API, and PS5 GUI integration are implemented. The selected folder's contents are copied into the destination root; nested subdirectories and empty directories are preserved, and the selected folder is not added as an extra wrapper directory.
 
-### Implemented provider foundation
+### Implementation
 
-- Added `FileSystemProvider::create_directory(root_id, relative_path)`. Its default implementation returns `NotImplemented` so older/custom providers fail safely until they opt in.
-- POSIX provider creates directories relative to trusted root descriptors. Parent traversal uses the existing no-follow rooted opener; the final component is inspected with `AT_SYMLINK_NOFOLLOW`, created with `mkdirat`, and re-opened with `O_DIRECTORY | O_NOFOLLOW` for verification.
-- Existing directories are accepted idempotently. Existing files and symlinks are not treated as directories.
-- Read-only roots are rejected before filesystem mutation.
-- Composite provider forwards directory creation only through the matching opaque namespace.
-- MTP provider resolves and validates the parent path, checks the storage's write capability and destination-name collisions, sends an ObjectInfo dataset with Association format and Generic Folder association, and validates all three SendObjectInfo response parameters (storage ID, parent handle, returned object handle).
-- ObjectInfo dataset builder now supports zero-length generic-folder associations while retaining the existing strict UTF-8 filename validation. Ordinary file metadata remains unchanged.
+- `plan_directory_copy` performs iterative traversal with an explicit pending-directory vector and enforces configurable depth, entry, and file-job limits.
+- Every provider entry path is checked against its parent/name pair. Unsafe names are skipped; malformed or repeated paths fail closed.
+- Existing destination directories are reused. New directories are returned parent-first. A file-vs-directory collision fails preflight.
+- File conflicts are preflighted with a non-overwriting Rename policy. Planned destination names are reserved across the tree.
+- Unsupported, unreadable, and unknown-size files are skipped with reasons.
+- `execute_directory_copy_plan` creates planned directories before streaming files through the existing bounded-memory copy service. It reports completed files, created directories, failed path, and partial completion. Completed work is not rolled back.
+- The PS5 GUI routes selected folders through the recursive planner. Current limits are 32 levels, 4,096 entries, and 256 file jobs.
+- GUI jobs execute serially through the FIFO TransferManager. The progress screen shows the active job, byte progress, average speed, remaining bytes, ETA, and pending destinations. Holding Circle cancels the active transfer and remaining pending jobs.
+- The GUI now reports how many files and destination directories were already created when a copy is cancelled or fails, making partial results visible rather than implying rollback.
+- The queue remains synchronous on the GUI thread: browsing and adding more jobs are unavailable until the batch finishes.
 
-### Added test coverage
+### Test coverage
 
-- POSIX provider tests cover nested directory creation, idempotent existing directories, file conflicts, symlink traversal rejection, parent-path escape rejection, and read-only roots.
-- Composite provider tests verify namespace-correct forwarding.
-- MTP ObjectInfo dataset tests verify folder format, zero size, Generic Folder association, parser round-trip, rejection of malformed association metadata, and valid supplementary-plane UTF-8 filenames using explicit byte sequences.
+- `directory_copy_planner_test`: nested paths, empty folders, existing destination directories, conflict renaming, unsupported/unreadable entries, traversal-like names, and configured limits.
+- `directory_copy_execution_test`: nested payload bytes, empty-directory preservation, rename-on-conflict without overwriting, failure after one successful file, partial-result reporting, and cancellation during a large file transfer with temporary-writer abort.
+- `mtp_wire_file_system_provider_test`: rejects mismatched SendObjectInfo storage/parent/object response tuples before payload transmission, and verifies MTP folder creation uses Association format with Generic Folder association.
+- Existing MTP wire-session tests cover cancellation at the end of a payload and mid-stream cancellation behavior. Existing POSIX and composite-provider tests cover rooted directory creation, symlink/path safety, and provider forwarding.
 
-The MTP operation is covered at the ObjectInfo dataset level; a full fake-transport test of SendObjectInfo response mismatches is still required. The new provider operations have not yet been verified by a fresh CI run after these commits.
+### Latest verification
 
-### Recursive planner implemented; execution remains
+- Host Tests run #568 passed all 38 CTest targets, including recursive execution and MTP response/folder-metadata coverage: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50357771306
+- PS5 SDK POSIX and MTP probes run #421 passed: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50357771408
+- PS5 Payload SDK Full C++ Core Build run #86 passed all 286 build steps, with GUI and diagnostic ELF64/x86-64 checks and both payload artifacts uploaded: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50357008932
+- A newer full payload build for the GUI's partial-result reporting change is currently running; its result must be recorded separately.
 
-- Added `plan_directory_copy`, an iterative traversal using an explicit pending-directory vector rather than recursive C++ calls.
-- Enforces configurable maximum depth, total entries, and file-job count; checks cancellation during planning.
-- Validates each provider-returned entry path against its parent and name, tracks visited source directories, and rejects repeated/malformed paths.
-- Preserves relative directory structure in destination paths and returns new destination directories in parent-first order; existing destination directories are reused.
-- Preflights file conflicts with the non-overwriting Rename policy and reserves planned names across the entire tree.
-- Unsupported, unreadable, unknown-size, or unsafe-name entries are skipped with per-entry reasons; directory-vs-file conflicts fail the plan.
-- Planning does not mutate the destination. It produces directory and file lists for a later executor.
+### Remaining acceptance work
 
-### Sequential execution foundation implemented
+- Physical-console verification with a real Android phone: USB device discovery, interface claim/release, bulk endpoints, MTP session, storage listing, and clean reconnect/shutdown.
+- Exercise Android-to-PS5 and PS5-to-Android copies, including nested/empty folders, existing destination conflicts, non-ASCII filenames, zero-byte and large files, and destination-full behavior.
+- Verify cancellation during directory creation and during active MTP/POSIX file transfers, then confirm the UI's partial-result counts.
+- Verify internal/external mount visibility, write permissions, free-space behavior, and temporary spool capacity on the actual console.
+- Verify DualSense button mappings, rendering, and progress-screen input polling on-device.
+- Run the diagnostic and GUI payloads on the user's console and record actual firmware/runtime observations. CI compilation does not establish firmware 13.60 compatibility.
+- MTP remote upload is not an atomic publish. Best-effort cleanup and same-device serial checks are implemented, but a process crash can lose the in-memory pending object handle; persistent recovery metadata remains future hardening.
 
-- Added `execute_directory_copy_plan`: creates all planned directories parent-first, then streams each planned file through the existing bounded `copy_file_between_roots` service.
-- Checks cancellation before each directory and file. A failure stops later work and reports the failed destination path plus whether any prior work remains on disk; completed files/directories are deliberately not rolled back.
-- Reuses the planner-selected destination basename and relies on the destination atomic writer to reject a race-time collision rather than overwrite.
-- Host tests cover directory creation order, cancellation before mutation, and failure reporting. Full file execution still needs integration coverage with a destination provider that supports directory creation and atomic writes.
-
-### PS5 GUI recursive folder-copy integration
-
-- The GUI now routes selected folders through the bounded recursive planner instead of the previous flat direct-child batch.
-- GUI limits are 32 directory levels, 4,096 total entries, and 256 file jobs per batch.
-- New destination directories are created parent-first before file jobs are queued; existing destination directories are reused.
-- Each planned file retains its source-relative path and destination subdirectory. Planner-selected renamed basenames are passed into the existing TransferManager-compatible file-copy task.
-- File jobs run serially through the existing FIFO TransferManager and progress screen. Hold Circle cancellation is polled during directory creation and file streaming; a poisoned MTP session stops the remaining batch.
-- Unsupported/unreadable/unknown-size entries are counted as skipped. Completed files and created directories are not rolled back after cancellation or a later failure.
-- The selected folder's contents are copied into the chosen destination root; nested subdirectories are preserved, while the selected folder itself is not added as an extra wrapper directory.
-
-Validation:
-- Host Tests run #561 passed all 37 CTest targets, including `directory_copy_planner_test`: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50354705988
-- PS5 SDK POSIX and MTP probes run #414 passed: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50354705832
-- PS5 Payload SDK Full C++ Core Build run #85 passed: all 286 build steps completed, GUI and diagnostic ELF files passed ELF64/x86-64 checks, and both payload artifacts uploaded: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50354705836
-
-Still required:
-- Add end-to-end executor tests for nested file payloads, failure after one completed file, and cancellation during a file transfer.
-- Verify directory creation, MTP folder semantics, nested file transfers, and cancellation on the physical PS5 with a real Android phone.
-- Confirm storage capacity and large-tree performance on-console; host/SDK builds do not prove runtime behavior or firmware 13.60 compatibility.
-- Skip unsupported entry kinds and unreadable files with a visible per-entry reason; do not silently count them as copied.
-- On cancellation or provider failure, stop scheduling new work, retain already completed files, and report the exact partial result. Do not attempt unsafe rollback of completed files.
-- Keep bounded memory: store a bounded traversal/queue plan and stream file contents through the existing copy service.
-
-### Acceptance tests still required
-
-- Empty directory and deeply nested directory trees.
-- Depth and total-entry limits, including adversarially large trees.
-- Names containing spaces and non-ASCII bytes.
-- Existing destination directory (reuse), existing file, and symlink conflicts.
-- Read-only destination and directory-creation failure at an intermediate level.
-- Cancellation between directory creation and file transfer, and during a file transfer.
-- MTP folder-creation responses with mismatched storage ID, parent handle, or object handle.
-- Confirm that every created path remains beneath the selected root and no existing file is overwritten.
-
-The GUI should switch from the current flat batch to recursive mode only after the planner, provider-level tests, fake MTP response tests, and host suite pass, followed by a fresh full PS5 SDK build. Physical-console validation remains a separate requirement.
+Do not mark the project release-ready until the physical-console acceptance checks pass. Keep all work on the feature branch until the user explicitly approves merging or publishing.
