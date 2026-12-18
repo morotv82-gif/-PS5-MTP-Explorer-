@@ -62,7 +62,7 @@ int main() {
     assert(browser.enter_selected_directory(provider).ok());
     assert(provider.last_path == "Alpha");
     assert(browser.current_path() == "Alpha");
-    assert(browser.entries().size() == 1);
+    assert(browser.entries().size() == 2);
     assert(browser.selected_entry()->name == "inside.bin");
     assert(browser.move_selection(1));
     assert(browser.selected_entry()->name == "second.bin");
