@@ -29,7 +29,7 @@ public:
 
 struct FakeWire {
     uint8_t input[4096]{};
-    size_t input_size{0}, input_offset{0}, max_chunk{2};
+    size_t input_size{0}, input_offset{0}, max_chunk{2};\n    uint8_t output[4096]{};\n    size_t output_size{0};
 };
 static void append(FakeWire& f,const uint8_t* p,size_t n) {
     assert(f.input_size+n<=sizeof(f.input));
@@ -55,7 +55,12 @@ static int read_wire(void* c,uint8_t* out,uint32_t cap,uint32_t* actual){
     for(size_t i=0;i<n;++i)out[i]=f.input[f.input_offset+i];
     f.input_offset+=n;*actual=static_cast<uint32_t>(n);return 0;
 }
-static int write_wire(void*,const uint8_t*,uint32_t n,uint32_t* actual){*actual=n;return 0;}
+static int write_wire(void* c,const uint8_t* data,uint32_t n,uint32_t* actual){
+    auto& f=*static_cast<FakeWire*>(c);
+    assert(f.output_size+n<=sizeof(f.output));
+    for(uint32_t i=0;i<n;++i)f.output[f.output_size+i]=data[i];
+    f.output_size+=n;*actual=n;return 0;
+}
 static void u16(uint8_t* p,uint16_t v){p[0]=static_cast<uint8_t>(v);p[1]=static_cast<uint8_t>(v>>8);}
 static void u32(uint8_t* p,uint32_t v){u16(p,static_cast<uint16_t>(v));u16(p+2,static_cast<uint16_t>(v>>16));}
 static size_t mtp_string(uint8_t* p,const char* value){
@@ -163,11 +168,22 @@ int main(){
     assert(upload_writer->begin("upload.bin", 4, false).ok());
     const std::uint8_t upload_bytes[] = {'U','P','L','D'};
     std::size_t upload_written = 0;
+    const std::uint8_t too_many[] = {'1','2','3','4','5'};
+    assert(upload_writer->write(too_many, sizeof(too_many), upload_written).code == ErrorCode::IoError);
+    assert(upload_written == 0);
     assert(upload_writer->write(upload_bytes, sizeof(upload_bytes), upload_written).ok());
     assert(upload_written == sizeof(upload_bytes));
     assert(upload_writer->commit().ok());
 
     assert(mtp_wire_session_close(&session).ok());
     assert(fake.input_offset==fake.input_size);
+    bool payload_seen = false;
+    for (size_t i = 0; i + sizeof(upload_bytes) <= fake.output_size; ++i) {
+        if (std::memcmp(fake.output + i, upload_bytes, sizeof(upload_bytes)) == 0) {
+            payload_seen = true;
+            break;
+        }
+    }
+    assert(payload_seen);
     return 0;
 }
