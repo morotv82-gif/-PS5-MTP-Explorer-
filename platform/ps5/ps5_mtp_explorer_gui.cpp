@@ -449,14 +449,16 @@ mtp_explorer::Status execute_ui_copy_queue(
         directories_to_create = plan.destination_directories;
         specs.reserve(plan.files.size());
         for (const auto& file : plan.files) {
-            const std::size_t slash = file.destination_relative_path.find_last_of('/');
-            const std::string parent = slash == std::string::npos
-                ? std::string{} : file.destination_relative_path.substr(0, slash);
-            const std::string name = slash == std::string::npos
-                ? file.destination_relative_path
-                : file.destination_relative_path.substr(slash + 1);
-            specs.push_back({file.source_entry, file.source_relative_path,
-                             parent, name});
+            mtp_explorer::FileCopyTaskContext mapped_task;
+            const mtp_explorer::Status mapped =
+                mtp_explorer::make_directory_copy_task_context(
+                    file, provider, source_root, provider, destination_root.id,
+                    destination_root.writable, mapped_task);
+            if (!mapped.ok()) return mapped;
+            specs.push_back({mapped_task.source_entry,
+                             mapped_task.source_relative_path,
+                             mapped_task.destination_directory,
+                             mapped_task.source_entry.name});
         }
     } else {
         return mtp_explorer::Status::failure(
