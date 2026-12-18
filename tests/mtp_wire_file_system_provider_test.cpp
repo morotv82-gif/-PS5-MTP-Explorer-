@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cstdint>
 #include <cstring>
+#include <cstdio>
 #include <memory>
 #include <vector>
 
@@ -83,7 +84,9 @@ int main(){
     MtpWireFileSystemProvider provider(low_level);
     FileBrowserModel model;
 
-    assert(model.load_roots(provider).ok());
+    const Status roots_status=model.load_roots(provider);
+    if(!roots_status.ok()) std::fprintf(stderr, "load_roots error=%d: %s\\n", static_cast<int>(roots_status.code), roots_status.message.c_str());
+    assert(roots_status.ok());
     assert(model.roots().size()==1);
     assert(model.roots()[0].id=="287454020");
     assert(model.roots()[0].display_name=="MTP Storage 287454020");
