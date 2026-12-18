@@ -75,9 +75,11 @@ int main() {
     };
     const uint8_t root_handles[]={3,0,0,0,7,0,0,0,8,0,0,0,9,0,0,0};
     const uint8_t empty_handles[]={0,0,0,0};
-    uint8_t folder_info[128]{},file_info[128]{};
+    uint8_t folder_info[128]{},file_info[128]{},unknown_size_info[128]{};
     const size_t folder_size=make_object(folder_info,7,true,"Games");
     const size_t file_size=make_object(file_info,8,false,"save.dat");
+    std::memcpy(unknown_size_info,file_info,file_size);
+    put32(unknown_size_info+8,0xffffffffu);
 
     append_response(fake,0); // OpenSession
     append_data(fake,0x1004,1,storage_ids,sizeof(storage_ids));append_response(fake,1);
@@ -88,10 +90,11 @@ int main() {
     const uint8_t malformed_info[]={0,0,0,0};
     append_data(fake,0x1008,6,malformed_info,sizeof(malformed_info));
     append_response(fake,6); // Malformed metadata for one object must not hide its siblings.
-    append_data(fake,0x1008,7,folder_info,folder_size);append_response(fake,7);
-    append_data(fake,0x1007,8,empty_handles,sizeof(empty_handles));append_response(fake,8);
-    append_data(fake,0x1007,9,root_handles,sizeof(root_handles));append_response(fake,9);
-    append_response(fake,10); // CloseSession
+    append_data(fake,0x1008,7,unknown_size_info,file_size);append_response(fake,7);
+    append_data(fake,0x1008,8,folder_info,folder_size);append_response(fake,8);
+    append_data(fake,0x1007,9,empty_handles,sizeof(empty_handles));append_response(fake,9);
+    append_data(fake,0x1007,10,root_handles,sizeof(root_handles));append_response(fake,10);
+    append_response(fake,11); // CloseSession
 
     MtpWireSession session{};
     mtp_wire_session_init(&session,{&fake,fake_write,fake_read});
@@ -114,9 +117,13 @@ int main() {
     assert(page[0].handle==7 && page[0].is_directory==1);
     assert(std::strcmp(page[0].filename,"Games")==0);
     assert(page[1].handle==8 && page[1].is_directory==0);
-    assert(page[1].size_bytes==123 && std::strcmp(page[1].filename,"save.dat")==0);
+    assert(page[1].size_bytes==123 && page[1].size_known);
+    assert(std::strcmp(page[1].filename,"save.dat")==0);
     assert(page[2].handle==9 && page[2].metadata_valid==0);
     assert(std::strncmp(page[2].filename,"Unavailable object #9",21)==0);
+    size_t unknown_written=0;
+    assert(mtp_wire_browser_get_page(&browser,1,page+1,1,&unknown_written).ok());
+    assert(unknown_written==1 && page[1].handle==8 && page[1].size_known==0);
 
     assert(mtp_wire_browser_enter_directory(&browser,7).ok());
     assert(browser.depth==1 && browser.object_count==0);
