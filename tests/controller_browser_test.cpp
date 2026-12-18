@@ -48,6 +48,10 @@ int main() {
     assert(map_browser_button_press(4u | 8u, 0u, buttons, mapped));
     assert(mapped == BrowserAction::Back); // deterministic chord priority
     assert(!map_browser_button_press(1u, 0u, BrowserButtonBindings{1u,1u,4u,8u,16u}, mapped));
+    const BrowserButtonBindings with_copy{1u,2u,4u,8u,16u,32u};
+    assert(map_browser_button_press(32u, 0u, with_copy, mapped));
+    assert(mapped == BrowserAction::Copy);
+    assert(!map_browser_button_press(32u, 32u, with_copy, mapped));
 
     Provider provider;
     FileBrowserModel browser;
