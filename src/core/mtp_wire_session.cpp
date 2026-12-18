@@ -325,6 +325,10 @@ MtpWireStatus mtp_wire_object_read_finish(MtpWireObjectRead* reader) noexcept {
     reader->active = 0;
     if (response.code != kResponseOk)
         return failure(MtpWireError::ProtocolError);
+    if (response.parameter_count != 0) {
+        reader->session->poisoned = 1;
+        return failure(MtpWireError::ProtocolError);
+    }
     return {};
 }
 
@@ -416,6 +420,10 @@ MtpWireStatus mtp_wire_get_object_stream(MtpWireSession* session,
     if (!status.ok()) { session->poisoned = 1; return status; }
     if (response.code != kResponseOk)
         return failure(MtpWireError::ProtocolError);
+    if (response.parameter_count != 0) {
+        session->poisoned = 1;
+        return failure(MtpWireError::ProtocolError);
+    }
     if (cancelled_after_payload)
         return failure(MtpWireError::Cancelled);
     return {};
@@ -536,6 +544,10 @@ MtpWireStatus mtp_wire_send_object_stream(MtpWireSession* session,
     if (!status.ok()) { session->poisoned = 1; return status; }
     if (response.code != kResponseOk)
         return failure(MtpWireError::ProtocolError);
+    if (response.parameter_count != 0) {
+        session->poisoned = 1;
+        return failure(MtpWireError::ProtocolError);
+    }
     if (cancelled_after_payload)
         return failure(MtpWireError::Cancelled);
     return {};
