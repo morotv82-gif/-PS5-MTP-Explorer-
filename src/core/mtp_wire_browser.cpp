@@ -85,16 +85,26 @@ MtpWireStatus mtp_wire_browser_enter_directory(MtpWireBrowser* browser,
     const uint32_t current_parent = browser->depth
         ? browser->directory_stack[browser->depth - 1] : kMtpWireRootParent;
     if (info.parent_object != current_parent) return invalid();
+    const size_t previous_count = browser->object_count;
     browser->directory_stack[browser->depth++] = object_handle;
     status = mtp_wire_browser_refresh_directory(browser);
-    if (!status.ok()) --browser->depth;
+    if (!status.ok()) {
+        --browser->depth;
+        browser->object_count = previous_count;
+    }
     return status;
 }
 
 MtpWireStatus mtp_wire_browser_go_parent(MtpWireBrowser* browser) noexcept {
     if (!browser || !browser->storage_open || browser->depth == 0) return invalid();
+    const size_t previous_count = browser->object_count;
     --browser->depth;
-    return mtp_wire_browser_refresh_directory(browser);
+    MtpWireStatus status = mtp_wire_browser_refresh_directory(browser);
+    if (!status.ok()) {
+        ++browser->depth;
+        browser->object_count = previous_count;
+    }
+    return status;
 }
 
 MtpWireStatus mtp_wire_browser_get_page(MtpWireBrowser* browser, size_t page_offset,
