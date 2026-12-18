@@ -87,6 +87,10 @@ MtpWireStatus mtp_wire_send_data(MtpWireSession* session, uint16_t operation,
                                  const uint32_t* parameters, size_t parameter_count,
                                  const uint8_t* data, size_t data_size,
                                  MtpWireDataResponse* response) noexcept;
+// Deletes an MTP object by handle. Used to remove an incomplete object after
+// a failed SendObject transaction when the session remains synchronized.
+MtpWireStatus mtp_wire_delete_object(MtpWireSession* session,
+                                     uint32_t object_handle) noexcept;
 MtpWireStatus mtp_wire_send_object_stream(MtpWireSession* session,
                                           uint64_t object_size,
                                           MtpWireDataSource source,
