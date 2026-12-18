@@ -41,6 +41,7 @@ add_library(mtp_explorer_core
     src/core/mtp_wire_browse.cpp
     src/core/mtp_wire_browser.cpp
     src/core/mtp_wire_file_system_provider.cpp
+    src/core/pending_upload_journal.cpp
     src/core/mtp_session.cpp
     src/core/mtp_device_info.cpp
     src/core/mtp_storage_info.cpp
@@ -354,6 +355,10 @@ if(MTP_EXPLORER_BUILD_TESTS)
     add_executable(mtp_wire_file_system_provider_test tests/mtp_wire_file_system_provider_test.cpp)
     target_link_libraries(mtp_wire_file_system_provider_test PRIVATE mtp_explorer_core)
     add_test(NAME mtp_wire_file_system_provider_test COMMAND mtp_wire_file_system_provider_test)
+
+    add_executable(pending_upload_journal_test tests/pending_upload_journal_test.cpp)
+    target_link_libraries(pending_upload_journal_test PRIVATE mtp_explorer_core)
+    add_test(NAME pending_upload_journal_test COMMAND pending_upload_journal_test)
 
     add_executable(mtp_usb_fs_transport_test tests/mtp_usb_fs_transport_test.cpp)
     target_link_libraries(mtp_usb_fs_transport_test PRIVATE mtp_explorer_core)
