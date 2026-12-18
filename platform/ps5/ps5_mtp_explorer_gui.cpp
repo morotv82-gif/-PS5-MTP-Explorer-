@@ -314,6 +314,11 @@ void apply_action(
     SDL_Renderer* renderer, SDL_Joystick* joystick,
     std::string& status_message, bool& running) {
     if (action == mtp_explorer::BrowserAction::Refresh) {
+        if (phone_provider && phone_provider->pending_cleanup_confirmation_required()) {
+            pending_cleanup_confirmation = true;
+            status_message = "INCOMPLETE UPLOAD PENDING - VERIFY THIS IS THE SAME PHONE; CROSS TO CLEAN, CIRCLE TO SKIP";
+            return;
+        }
         if (copy_mode) {
             copy_mode = false;
             status_message = "COPY CANCELLED";
