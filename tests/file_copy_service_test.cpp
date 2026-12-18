@@ -1,4 +1,5 @@
 #include "mtp_explorer/file_copy_service.hpp"
+#include "mtp_explorer/transfer_manager.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -83,16 +84,11 @@ public:
     WriterState writer_state;
 };
 
-struct ProgressState {
-    std::uint64_t transferred{0};
-    std::uint64_t total{0};
-    std::size_t calls{0};
+struct Clock {
+    std::uint64_t now{100};
 };
-static void progress(void* opaque, std::uint64_t transferred, std::uint64_t total) {
-    auto& state = *static_cast<ProgressState*>(opaque);
-    state.transferred = transferred;
-    state.total = total;
-    ++state.calls;
+static std::uint64_t tick(void* opaque) {
+    return ++static_cast<Clock*>(opaque)->now;
 }
 
 int main() {
@@ -122,13 +118,18 @@ int main() {
     task.destination_root_writable = true;
     task.destination_directory = "queued";
     task.conflict_policy = CopyConflictPolicy::Rename;
-    ProgressState progress_state{};
-    assert(execute_file_copy_task(&task, progress, &progress_state,
-                                  nullptr, nullptr).ok());
+    Clock clock{};
+    TransferManager manager(tick, &clock);
+    TransferId copy_id = 0;
+    assert(manager.enqueue("root:/source.bin", "root:/queued/copy.bin",
+                           bytes.size(), execute_file_copy_task, &task,
+                           copy_id).ok());
+    TransferId executed = 0;
+    assert(manager.run_next(executed).ok());
+    assert(executed == copy_id);
     assert(task.result.destination_relative_path == "queued/copy.bin");
-    assert(progress_state.calls >= 2);
-    assert(progress_state.transferred == bytes.size());
-    assert(progress_state.total == bytes.size());
+    assert(manager.queue().find(copy_id)->job.state() == TransferState::Completed);
+    assert(manager.queue().find(copy_id)->job.transferred_bytes() == bytes.size());
 
     assert(copy_file_between_roots(source, "root", "source.bin", entry,
         destination, "root", true, "backup", existing,
