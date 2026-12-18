@@ -29,6 +29,7 @@ int main() {
     assert(queue.find(a)->job.state() == TransferState::Cancelled);
 
     assert(view.dispatch(TransferQueueAction::MoveDown).ok());
+    assert(view.dispatch(TransferQueueAction::MoveDown).ok());
     assert(view.selected() && view.selected()->id == c);
     assert(view.dispatch(TransferQueueAction::StartNext).ok());
     assert(queue.active_id() == c);
