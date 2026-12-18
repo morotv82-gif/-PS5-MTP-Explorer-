@@ -169,6 +169,7 @@ public:
                         bool& pending_cleanup_confirmation_required,
                         bool& pending_cleanup_authorized,
                         bool& pending_device_identity_verified,
+                        bool& pending_upload_restored_from_journal,
                         PendingUploadJournal* journal,
                         bool require_durable_journal) noexcept
         : browser_(browser), storage_id_(storage_id),
@@ -179,7 +180,8 @@ public:
           pending_device_serial_(pending_device_serial),
           pending_cleanup_confirmation_required_(pending_cleanup_confirmation_required),
           pending_cleanup_authorized_(pending_cleanup_authorized),
-          pending_device_identity_verified_(pending_device_identity_verified) {}
+          pending_device_identity_verified_(pending_device_identity_verified),
+          pending_upload_restored_from_journal_(pending_upload_restored_from_journal) {}
     ~MtpWireUploadWriter() override { abort(); }
 
     Status begin(const std::string& relative_path, std::uint64_t expected_size,
@@ -463,6 +465,7 @@ private:
     bool& pending_cleanup_confirmation_required_;
     bool& pending_cleanup_authorized_;
     bool& pending_device_identity_verified_;
+    bool& pending_upload_restored_from_journal_;
 };
 }
 
@@ -802,7 +805,8 @@ Status MtpWireFileSystemProvider::create_atomic_writer(
         pending_upload_storage_id_, pending_upload_object_handle_,
         current_device_serial_, pending_upload_device_serial_,
         pending_cleanup_confirmation_required_, pending_cleanup_authorized_,
-        pending_device_identity_verified_, journal_, require_durable_journal_));
+        pending_device_identity_verified_, pending_upload_restored_from_journal_,
+        journal_, require_durable_journal_));
     return Status::success();
 }
 
