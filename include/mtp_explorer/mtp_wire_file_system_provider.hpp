@@ -2,13 +2,21 @@
 
 #include "mtp_explorer/filesystem_provider.hpp"
 #include "mtp_explorer/mtp_wire_browser.hpp"
+#include "mtp_explorer/pending_upload_journal.hpp"
 
 namespace mtp_explorer {
 
 class MtpWireFileSystemProvider final : public FileSystemProvider {
 public:
-    explicit MtpWireFileSystemProvider(MtpWireBrowser& browser) noexcept
-        : browser_(browser) {}
+    explicit MtpWireFileSystemProvider(
+        MtpWireBrowser& browser, PendingUploadJournal* journal = nullptr,
+        bool require_durable_journal = false) noexcept
+        : browser_(browser), journal_(journal),
+          require_durable_journal_(require_durable_journal) {}
+
+    bool upload_recovery_available() const noexcept {
+        return journal_ && journal_->available();
+    }
 
     Status enumerate_roots(std::vector<StorageRoot>& roots) override;
     Status list_directory(const std::string& root_id,
@@ -46,9 +54,13 @@ public:
     Status retry_pending_upload_cleanup();
 
 private:
+    Status load_pending_upload_journal();
     Status cleanup_pending_upload();
 
     MtpWireBrowser& browser_;
+    PendingUploadJournal* journal_{nullptr};
+    bool require_durable_journal_{false};
+    bool pending_journal_loaded_{false};
     uint32_t pending_upload_storage_id_{0};
     uint32_t pending_upload_object_handle_{0};
     std::string current_device_serial_;
