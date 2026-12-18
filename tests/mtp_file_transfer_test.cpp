@@ -100,6 +100,8 @@ int main(){
     assert(executed_id==managed_id);
     assert(manager.queue().find(managed_id)->job.state()==TransferState::Completed);
     assert(manager.queue().find(managed_id)->job.transferred_bytes()==bytes.size());
+    assert(managed_writer.committed && !managed_writer.aborted);
+    assert(managed_writer.temp==bytes);
     assert(managed_writer.committed&&!managed_writer.aborted);
     assert(managed_writer.temp==bytes);
 }
