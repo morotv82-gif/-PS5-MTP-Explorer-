@@ -1,0 +1,122 @@
+#include "mtp_explorer/posix_filesystem_provider.hpp"
+
+#include <cassert>
+#include <cstdint>
+#include <cstring>
+#include <fcntl.h>
+#include <memory>
+#include <string>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <vector>
+
+using namespace mtp_explorer;
+
+static std::string read_all(FileReader& reader) {
+    std::uint8_t buffer[64]{};
+    std::size_t count = 0;
+    assert(reader.read(buffer, sizeof(buffer), count).ok());
+    return std::string(reinterpret_cast<const char*>(buffer), count);
+}
+
+int main() {
+    char root_template[] = "/tmp/mtp-provider-root-XXXXXX";
+    char outside_template[] = "/tmp/mtp-provider-outside-XXXXXX";
+    char* root_path = ::mkdtemp(root_template);
+    char* outside_path = ::mkdtemp(outside_template);
+    assert(root_path && outside_path);
+
+    const int root_fd = ::open(root_path, O_RDONLY | O_DIRECTORY);
+    const int outside_fd = ::open(outside_path, O_RDONLY | O_DIRECTORY);
+    assert(root_fd >= 0 && outside_fd >= 0);
+    assert(::mkdir((std::string(root_path) + "/sub").c_str(), 0700) == 0);
+    const int existing_fd = ::open((std::string(root_path) + "/existing.bin").c_str(),
+                                   O_WRONLY | O_CREAT | O_EXCL, 0600);
+    assert(existing_fd >= 0);
+    const char old_data[] = "old";
+    assert(::write(existing_fd, old_data, sizeof(old_data) - 1) ==
+           static_cast<ssize_t>(sizeof(old_data) - 1));
+    ::close(existing_fd);
+
+    assert(::mkdir((std::string(outside_path) + "/secret").c_str(), 0700) == 0);
+    const int secret_fd = ::open((std::string(outside_path) + "/secret/data.bin").c_str(),
+                                 O_WRONLY | O_CREAT | O_EXCL, 0600);
+    assert(secret_fd >= 0);
+    const char secret_data[] = "secret";
+    assert(::write(secret_fd, secret_data, sizeof(secret_data) - 1) ==
+           static_cast<ssize_t>(sizeof(secret_data) - 1));
+    ::close(secret_fd);
+    assert(::symlink(outside_path, (std::string(root_path) + "/escape").c_str()) == 0);
+
+    std::unique_ptr<PosixFileSystemProvider> provider;
+    const std::vector<PosixStorageRootConfig> configs{
+        {"internal", "Console Storage", StorageKind::Internal, true, root_fd}
+    };
+    assert(PosixFileSystemProvider::create(configs, provider).ok());
+    assert(provider != nullptr);
+
+    std::vector<StorageRoot> roots;
+    assert(provider->enumerate_roots(roots).ok());
+    assert(roots.size() == 1 && roots[0].id == "internal" && roots[0].writable);
+
+    std::vector<FileEntry> entries;
+    assert(provider->list_directory("internal", "", entries).ok());
+    assert(entries.size() == 2); // The symlink is never exposed.
+    assert(entries[0].name == "existing.bin");
+    assert(entries[1].name == "sub");
+
+    std::unique_ptr<FileReader> reader;
+    assert(provider->open_read("internal", "existing.bin", reader).ok());
+    assert(read_all(*reader) == "old");
+    reader.reset();
+
+    std::unique_ptr<AtomicFileWriter> writer;
+    assert(provider->create_atomic_writer("internal", writer).ok());
+    assert(writer->begin("sub/new.bin", 4, false).ok());
+    const std::uint8_t payload[] = {'s','a','f','e'};
+    std::size_t written = 0;
+    assert(writer->write(payload, sizeof(payload), written).ok());
+    assert(written == sizeof(payload));
+    assert(writer->commit().ok());
+
+    assert(provider->open_read("internal", "sub/new.bin", reader).ok());
+    assert(read_all(*reader) == "safe");
+    reader.reset();
+
+    assert(provider->create_atomic_writer("internal", writer).ok());
+    assert(writer->begin("existing.bin", 3, false).code == ErrorCode::IoError);
+    assert(writer->begin("existing.bin", 3, true).ok());
+    const std::uint8_t replacement[] = {'n','e','w'};
+    assert(writer->write(replacement, sizeof(replacement), written).ok());
+    assert(writer->commit().ok());
+    assert(provider->open_read("internal", "existing.bin", reader).ok());
+    assert(read_all(*reader) == "new");
+    reader.reset();
+
+    assert(!provider->open_read("internal", "../outside/data.bin", reader).ok());
+    assert(!provider->open_read("internal", "escape/secret/data.bin", reader).ok());
+    assert(!provider->list_directory("internal", "escape", entries).ok());
+
+    std::unique_ptr<PosixFileSystemProvider> read_only;
+    const std::vector<PosixStorageRootConfig> read_only_config{
+        {"readonly", "Read Only", StorageKind::External, false, root_fd}
+    };
+    assert(PosixFileSystemProvider::create(read_only_config, read_only).ok());
+    std::unique_ptr<AtomicFileWriter> denied;
+    assert(read_only->create_atomic_writer("readonly", denied).code ==
+           ErrorCode::PermissionDenied);
+
+    read_only.reset();
+    provider.reset();
+    ::close(outside_fd);
+    ::close(root_fd);
+    ::unlink((std::string(root_path) + "/sub/new.bin").c_str());
+    ::rmdir((std::string(root_path) + "/sub").c_str());
+    ::unlink((std::string(root_path) + "/existing.bin").c_str());
+    ::unlink((std::string(root_path) + "/escape").c_str());
+    ::rmdir(root_path);
+    ::unlink((std::string(outside_path) + "/secret/data.bin").c_str());
+    ::rmdir((std::string(outside_path) + "/secret").c_str());
+    ::rmdir(outside_path);
+    return 0;
+}
