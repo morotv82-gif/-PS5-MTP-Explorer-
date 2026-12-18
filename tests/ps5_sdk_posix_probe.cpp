@@ -1,8 +1,10 @@
 #include <fcntl.h>
 #include <unistd.h>
 
+extern "C" {
 #include <ps5/libkernel.h>
 #include <ps5/payload_main.h>
+}
 
 #ifndef O_NOFOLLOW
 #error "PS5 SDK does not expose O_NOFOLLOW; enable supported BSD feature visibility."
@@ -21,8 +23,8 @@
 // libkernel entry named _openat, not a directly linked openat wrapper.
 using PosixOpenAtDeclaration = decltype(&::openat);
 
-// The SDK CRT generates import stubs for _openat, dup, and close. The
-// _openat declaration is intentionally generic in this SDK, so cast only
+// The SDK CRT generates C-linkage import stubs for _openat, dup, and close.
+// The _openat declaration is intentionally generic in this SDK, so cast only
 // its address to the POSIX-shaped signature used by the application.
 using OpenAtImport = int (*)(int, const char*, int, ...);
 using DupFunction = int (*)(int);
@@ -33,7 +35,7 @@ static OpenAtImport openat_import =
 static DupFunction duplicate_fd = &::dup;
 static CloseFunction close_fd = &::close;
 
-int payload_main(struct payload_args*) {
+extern "C" int payload_main(struct payload_args*) {
     (void)sizeof(PosixOpenAtDeclaration);
     (void)openat_import;
     (void)duplicate_fd;
