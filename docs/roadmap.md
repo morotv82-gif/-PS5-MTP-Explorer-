@@ -40,6 +40,7 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - MTP ObjectInfo upload dataset builder with strict UTF-8 validation and UTF-16LE encoding.
 - High-level upload orchestration validates the SendObjectInfo response tuple before streaming SendObject.
 - Generic file streaming with bounded buffers, partial I/O, cancellation, progress, exact-size checks, and temporary-write/commit/abort semantics.
+- Safe file-copy planning with writable-root checks, regular/readable source validation, path validation, and explicit skip/rename/replace conflict policies; rename preserves filename extensions and never silently overwrites.
 - MTP-to-filesystem and filesystem-to-MTP bridge functions, plus a provider-neutral PS5 storage-root/filesystem adapter contract.
 - Path validation and bridge tests for streamed download, size mismatch, and traversal rejection.
 - File-to-MTP upload bridge tests for partial source reads, progress, cancellation, metadata-response mismatch, source failure, and zero-byte files.
@@ -47,7 +48,7 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - Architecture and roadmap explicitly target PS5 homebrew.
 
 Still pending:
-- Host CMake build and all 16 CTest tests passed in GitHub Actions run 50192039033 on 18 Dec 2026. Storage-root validation changes are awaiting CI verification.
+- Host CMake build and all 16 CTest tests passed in GitHub Actions run 50192400530 on 18 Dec 2026. File-copy planning changes are awaiting CI verification.
 - Safe large-directory limits and robust per-entry error policy; GetObjectHandles returns one dataset and no unsupported pagination is assumed.
 - Expand fake-transport coverage for upload bridge edge cases and malformed device responses.
 - Implement the concrete PS5 USB Host adapter against a verified runtime API.
