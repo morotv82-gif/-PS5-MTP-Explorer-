@@ -604,10 +604,33 @@ Status MtpWireFileSystemProvider::cleanup_pending_upload() {
         }
         pending_device_identity_verified_ = true;
     }
-    pending_cleanup_confirmation_required_ = false;
+    const std::uint32_t cleanup_handle = pending_upload_object_handle_;
+    if (journal_) {
+        const Status review = journal_->mark_manual_review();
+        if (!review.ok()) {
+            pending_upload_object_handle_ = 0;
+            pending_upload_intent_unresolved_ = true;
+            pending_cleanup_confirmation_required_ = true;
+            pending_cleanup_authorized_ = false;
+            pending_device_identity_verified_ = false;
+            return Status::failure(ErrorCode::IoError,
+                "Cleanup was not attempted because its durable manual-review marker could not be saved");
+        }
+        // From this point onward, a restart must never retry this handle.
+        pending_upload_object_handle_ = 0;
+        pending_upload_intent_unresolved_ = true;
+        pending_cleanup_confirmation_required_ = true;
+        pending_cleanup_authorized_ = false;
+    } else {
+        pending_cleanup_confirmation_required_ = false;
+    }
     const MtpWireStatus cleanup =
-        mtp_wire_delete_object(browser_.session, pending_upload_object_handle_);
+        mtp_wire_delete_object(browser_.session, cleanup_handle);
     if (!cleanup.ok()) {
+        if (journal_) {
+            return Status::failure(ErrorCode::ProtocolError,
+                "DeleteObject failed after a durable manual-review marker; inspect the destination manually");
+        }
         return Status::failure(ErrorCode::ProtocolError,
             "Unable to remove the incomplete MTP upload; cleanup remains pending");
     }
