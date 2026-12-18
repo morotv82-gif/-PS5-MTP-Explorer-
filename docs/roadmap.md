@@ -154,3 +154,7 @@ The portable runtime-capability evaluator now derives conservative feature readi
 These diagnostics are capability observations, not firmware identification. They do not infer or claim compatibility with firmware 13.60. A successful one-byte spool probe also does not prove that enough temporary storage exists for a large upload. Each actual transfer still relies on provider-level permission, size, collision, and I/O checks.
 
 The evaluator and temporary-spool probe are covered by the new `runtime_compatibility_test` host test. The PS5 SDK build compiles the same code into the GUI payload. Physical-console validation is still required for all reported capabilities.
+
+- GitHub Actions Host tests run #518 passed configure, build, and all 36 CTest targets after adding `runtime_compatibility_test`; the new test covers capability gating, inconsistent root-count fail-closed behavior, and the temporary-spool round trip. Run: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50346714636
+- GitHub Actions PS5 Payload SDK Full C++ Core Build run #61 passed with the runtime diagnostic module integrated into the GUI; all core translation units, the diagnostic payload, and the interactive GUI compiled/linked and the ELF checks passed. Run: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50346633809
+- GitHub Actions PS5 SDK POSIX and MTP probes run #371 passed after the CMake/core changes. Run: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50346714621
