@@ -88,6 +88,7 @@ int main() {
     assert(manager.enqueue("phone:/cancel.bin", "ps5:/cancel.bin", 0,
                            execute, &pending_operation, pending).ok());
     TransferQueueView cancel_view(manager);
+    assert(cancel_view.dispatch(TransferQueueAction::MoveDown).ok());
     assert(cancel_view.dispatch(TransferQueueAction::CancelSelected).ok());
     assert(manager.queue().find(pending)->job.state() == TransferState::Cancelled);
     return 0;
