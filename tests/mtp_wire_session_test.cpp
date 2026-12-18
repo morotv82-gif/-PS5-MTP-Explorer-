@@ -64,6 +64,13 @@ static int fake_write(void* opaque, const std::uint8_t* input,
     return 0;
 }
 
+static void append_response_params(FakeWire& fake, std::uint32_t transaction,
+                                   std::uint16_t code, std::uint32_t parameter) {
+    append_header(fake, 16, MtpContainerType::Response, code, transaction);
+    for (unsigned shift = 0; shift < 32; shift += 8)
+        fake.input[fake.input_size++] = static_cast<std::uint8_t>(parameter >> shift);
+}
+
 struct Sink {
     std::array<std::uint8_t, 64> bytes{};
     std::size_t size{0};
@@ -254,6 +261,52 @@ int main() {
     mtp_wire_object_read_abort(&abandoned_reader);
     assert(abandoned_session.poisoned);
     assert(!mtp_wire_session_close(&abandoned_session).ok());
+
+    // Successful GetObject responses must not carry unexpected parameters.
+    FakeWire get_object_extra_parameters;
+    append_response(get_object_extra_parameters, 0);
+    append_data(get_object_extra_parameters, 0x1009, 1, object_payload, sizeof(object_payload));
+    append_response_params(get_object_extra_parameters, 1, 0x2001, 0xfeed);
+    MtpWireSession get_extra_session{};
+    mtp_wire_session_init(&get_extra_session,
+                          {&get_object_extra_parameters, fake_write, fake_read});
+    assert(mtp_wire_session_open(&get_extra_session).ok());
+    Sink get_extra_sink;
+    const MtpWireStatus get_extra_status = mtp_wire_get_object_stream(
+        &get_extra_session, 0x1234, collect, &get_extra_sink);
+    assert(!get_extra_status.ok() && get_extra_session.poisoned);
+
+    // The pull reader applies the same strict successful-response validation.
+    FakeWire pull_extra_parameters;
+    append_response(pull_extra_parameters, 0);
+    append_data(pull_extra_parameters, 0x1009, 1, object_payload, sizeof(object_payload));
+    append_response_params(pull_extra_parameters, 1, 0x2001, 0xbeef);
+    MtpWireSession pull_extra_session{};
+    mtp_wire_session_init(&pull_extra_session,
+                          {&pull_extra_parameters, fake_write, fake_read});
+    assert(mtp_wire_session_open(&pull_extra_session).ok());
+    MtpWireObjectRead pull_reader{};
+    assert(mtp_wire_object_read_begin(&pull_extra_session, 0x1234, &pull_reader).ok());
+    std::uint8_t pull_buffer[16]{};
+    std::size_t pull_size = 0;
+    assert(mtp_wire_object_read(&pull_reader, pull_buffer, sizeof(pull_buffer), &pull_size).ok());
+    assert(pull_size == sizeof(object_payload));
+    const MtpWireStatus pull_finish = mtp_wire_object_read_finish(&pull_reader);
+    assert(!pull_finish.ok() && pull_extra_session.poisoned);
+
+    // A successful SendObject response with parameters is malformed and must
+    // poison the session; the caller must defer cleanup until reconnect.
+    FakeWire send_extra_parameters;
+    append_response(send_extra_parameters, 0);
+    append_response_params(send_extra_parameters, 1, 0x2001, 0xcafe);
+    MtpWireSession send_extra_session{};
+    mtp_wire_session_init(&send_extra_session,
+                          {&send_extra_parameters, fake_write, fake_read});
+    assert(mtp_wire_session_open(&send_extra_session).ok());
+    Source send_extra_source{upload, sizeof(upload), 0};
+    const MtpWireStatus send_extra_status = mtp_wire_send_object_stream(
+        &send_extra_session, sizeof(upload), produce, &send_extra_source);
+    assert(!send_extra_status.ok() && send_extra_session.poisoned);
 
     // A rejected SendObject response leaves the transaction stream aligned,
     // allowing the caller to remove the object created by SendObjectInfo.
