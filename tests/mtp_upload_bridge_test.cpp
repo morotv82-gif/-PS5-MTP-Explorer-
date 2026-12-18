@@ -92,10 +92,11 @@ int main() {
     auto progress = [](void* p, std::uint64_t done, std::uint64_t) {
         *static_cast<std::uint64_t*>(p) = done;
     };
-    assert(upload_file_to_mtp(success_session, success_reader, metadata, handle,
-                              nullptr, nullptr, progress, &last_progress).ok());
+    const Status upload_result = upload_file_to_mtp(
+        success_session, success_reader, metadata, handle,
+        nullptr, nullptr, progress, &last_progress);
+    assert(upload_result.ok() && upload_result.side_effect_committed);
     assert(handle == 0x77);
-    assert(upload_file_to_mtp);
     assert(success_reader.offset == payload.size());
     assert(last_progress == payload.size());
     assert(!success_session.is_poisoned());
@@ -178,7 +179,8 @@ int main() {
     assert(manager.enqueue("ps5:/backup.bin", "mtp:/backup.bin", payload.size(),
                            execute_mtp_upload_task, &managed_task, managed_id).ok());
     TransferId executed_id = 0;
-    assert(manager.run_next(executed_id).ok());
+    const Status managed_result = manager.run_next(executed_id);
+    assert(managed_result.ok() && managed_result.side_effect_committed);
     assert(executed_id == managed_id);
     assert(manager.queue().find(managed_id)->job.state() == TransferState::Completed);
     assert(manager.queue().find(managed_id)->job.transferred_bytes() == payload.size());
