@@ -404,11 +404,12 @@ Status MtpWireFileSystemProvider::list_directory(const std::string& root_id,
             entry.path = relative_path.empty()
                 ? entry.name : relative_path + "/" + entry.name;
             entry.object_id = std::to_string(page[i].handle);
-            entry.kind = page[i].is_directory ? EntryKind::Directory : EntryKind::File;
+            entry.kind = !page[i].metadata_valid ? EntryKind::Unknown :
+                (page[i].is_directory ? EntryKind::Directory : EntryKind::File);
             entry.size_bytes = page[i].size_bytes;
-            entry.size_known = !page[i].is_directory;
-            entry.readable = true;
-            entry.writable = writable;
+            entry.size_known = page[i].metadata_valid && !page[i].is_directory;
+            entry.readable = page[i].metadata_valid && !page[i].is_directory;
+            entry.writable = page[i].metadata_valid && writable;
             next.push_back(std::move(entry));
         }
     }
