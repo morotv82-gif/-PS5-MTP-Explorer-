@@ -21,9 +21,9 @@ struct PendingUploadJournalEntry {
     std::string device_serial;
 };
 
-// Append-only journal rooted at an already-open, trusted directory descriptor.
-// It deliberately never removes or rewrites records: a torn tail is detected
-// and treated as an error rather than risking stale cleanup against a new object.
+// Crash-safe journal rooted at an already-open, trusted directory descriptor.
+// Pending records are appended and synced. After a durable clear marker is
+// appended, history is atomically compacted to that single checksummed snapshot.
 class PendingUploadJournal {
 public:
     explicit PendingUploadJournal(int trusted_directory_fd,
