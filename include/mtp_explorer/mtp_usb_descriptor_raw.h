@@ -10,6 +10,7 @@ extern "C" {
 typedef struct MtpUsbInterfaceRaw {
     uint8_t configuration_value;
     uint8_t interface_number;
+    uint8_t interface_index;
     uint8_t alternate_setting;
     uint8_t bulk_in_endpoint;
     uint8_t bulk_out_endpoint;
