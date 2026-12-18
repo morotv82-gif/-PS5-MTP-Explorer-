@@ -476,3 +476,22 @@ claimed as integrated with this wire-provider bridge. The adapter is a host
 STL layer and is not included in the no-STL PS5 SDK probe. A fake-wire test
 covers storage enumeration, root listing, folder navigation, and parent return
 through the actual `FileBrowserModel`.
+
+
+## Host FileBrowserModel provider bridge validation (2026-12-18)
+
+The STL-side `MtpWireFileSystemProvider` now bridges the low-level
+`MtpWireBrowser` into the existing `FileSystemProvider` contract. This lets
+the existing `FileBrowserModel` enumerate MTP storage roots, list a directory,
+navigate into a folder, and return to its parent. Folder path lookup uses
+single-entry metadata reads to stop as soon as the requested folder is found.
+The adapter reports storage writability from MTP StorageInfo access capability.
+
+The fake-wire integration test exercises the actual FileBrowserModel through
+this provider. Host CI passed 33/33 tests, and the separate PS5Dev SDK probe
+successfully compiled and linked the allocation-free low-level browser
+components. The STL provider adapter is intentionally excluded from the
+no-STL SDK probe. Its `open_read` and `create_atomic_writer` operations
+currently return NotImplemented, so this is browsing integration only, not
+end-to-end file transfer integration. Physical PS5 runtime validation remains
+outstanding.
