@@ -239,14 +239,14 @@ Do not mark the project release-ready until the physical-console acceptance chec
 - Appends use `openat` with `O_NOFOLLOW`, `O_APPEND`, and restrictive creation permissions; the file is synchronized with `fsync`, and the containing directory is synchronized when the journal file is first created. Records are never rewritten or removed. Truncated or invalid records fail closed.
 - After a valid `SendObjectInfo` response, the provider persists the pending object handle before sending the object payload. If persistence fails, it attempts to delete the remote placeholder and does not proceed with the payload.
 - A successful payload transfer or confirmed remote cleanup appends a cleared-state record. If the cleared marker cannot be persisted, the provider retains a manual-review state rather than automatically deleting the object after reconnect.
-- Journal records restored by a newly created provider always require explicit user review, even when the device serial matches. The PS5 UI states that the Cross action deletes the remote object; Circle skips cleanup and keeps new uploads blocked while the pending handle remains.
+- Journal records restored by a newly created provider, and live handles invalidated by transport reconnect, always require manual destination review. Cross acknowledges the review without sending DeleteObject; Circle defers acknowledgement and keeps new uploads blocked.
 - If no writable durable `/data` root is available, the PS5 GUI disables phone-to-PS5 uploads rather than silently falling back to volatile recovery state.
 
 ### Test coverage
 
 - `pending_upload_journal_test`: journal load across object recreation, sequence advancement, cleared-state append, and fail-closed handling of a truncated/corrupt tail.
 - `mtp_wire_file_system_provider_test`: a successful upload writes a pending record then a cleared marker; an interrupted upload retains its storage ID, object handle, and serial; confirmed cleanup appends a cleared marker; a newly created provider restores a pending record, preserves manual confirmation across identity-cache reset, and sends no `DeleteObject` automatically.
-- The existing MTP provider tests continue to cover in-memory same-device identity checks and mismatched-device confirmation behavior.
+- The provider tests cover reconnect invalidation and stale-handle non-reuse; serial identity is not treated as proof that a pre-reconnect object handle remains valid.
 
 ### Known limitations
 
