@@ -91,10 +91,11 @@ int main() {
     append_data(fake,0x1008,6,malformed_info,sizeof(malformed_info));
     append_response(fake,6); // Malformed metadata for one object must not hide its siblings.
     append_data(fake,0x1008,7,unknown_size_info,file_size);append_response(fake,7);
-    append_data(fake,0x1008,8,folder_info,folder_size);append_response(fake,8);
-    append_data(fake,0x1007,9,empty_handles,sizeof(empty_handles));append_response(fake,9);
-    append_data(fake,0x1007,10,root_handles,sizeof(root_handles));append_response(fake,10);
-    append_response(fake,11); // CloseSession
+    append_response_code(fake,8,0x2009); // The device rejects a second metadata lookup.
+    append_data(fake,0x1008,9,folder_info,folder_size);append_response(fake,9);
+    append_data(fake,0x1007,10,empty_handles,sizeof(empty_handles));append_response(fake,10);
+    append_data(fake,0x1007,11,root_handles,sizeof(root_handles));append_response(fake,11);
+    append_response(fake,12); // CloseSession
 
     MtpWireSession session{};
     mtp_wire_session_init(&session,{&fake,fake_write,fake_read});
@@ -124,6 +125,9 @@ int main() {
     size_t unknown_written=0;
     assert(mtp_wire_browser_get_page(&browser,1,page+1,1,&unknown_written).ok());
     assert(unknown_written==1 && page[1].handle==8 && page[1].size_known==0);
+    size_t rejected_written=0;
+    assert(mtp_wire_browser_get_page(&browser,1,page+1,1,&rejected_written).ok());
+    assert(rejected_written==1 && page[1].handle==8 && page[1].metadata_valid==0);
 
     assert(mtp_wire_browser_enter_directory(&browser,7).ok());
     assert(browser.depth==1 && browser.object_count==0);
