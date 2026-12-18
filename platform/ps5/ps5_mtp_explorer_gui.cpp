@@ -259,31 +259,6 @@ bool copy_cancel_check(void* opaque) {
     return state->cancelled;
 }
 
-void copy_progress(void* opaque, std::uint64_t transferred,
-                   std::uint64_t total) {
-    auto* state = static_cast<CopyUiContext*>(opaque);
-    if (!state || !state->renderer) return;
-    state->transferred = transferred;
-    state->total = total;
-    const int bar_width = total
-        ? static_cast<int>((transferred * 1200u) / total) : 1200;
-    const SDL_Color background{12, 18, 30, 255};
-    const SDL_Color panel{23, 33, 49, 255};
-    const SDL_Color accent{45, 155, 220, 255};
-    const SDL_Color white{235, 242, 250, 255};
-    fill_rect(state->renderer, 0, 0, kScreenWidth, kScreenHeight, background);
-    fill_rect(state->renderer, 300, 390, 1320, 300, panel);
-    draw_text(state->renderer, 390, 440, "COPYING FILE - HOLD CIRCLE TO CANCEL",
-              3, white, 70);
-    draw_text(state->renderer, 390, 520,
-              std::to_string(transferred) + " / " + std::to_string(total) + " BYTES",
-              2, white, 80);
-    fill_rect(state->renderer, 390, 590, 1200, 24, background);
-    fill_rect(state->renderer, 390, 590, std::max(0, std::min(1200, bar_width)),
-              24, accent);
-    SDL_RenderPresent(state->renderer);
-}
-
 std::uint64_t transfer_clock_ms(void*) {
     return static_cast<std::uint64_t>(SDL_GetTicks());
 }
@@ -538,48 +513,6 @@ bool next_writable_destination(const std::vector<mtp_explorer::StorageRoot>& roo
         }
     }
     return false;
-}
-
-mtp_explorer::Status execute_ui_copy(
-    mtp_explorer::CompositeFileSystemProvider& provider,
-    const std::string& source_root,
-    const mtp_explorer::FileEntry& source_entry,
-    const mtp_explorer::StorageRoot& destination_root,
-    SDL_Renderer* renderer, SDL_Joystick* joystick,
-    mtp_explorer::FileCopyResult& result,
-    CopyUiContext& progress_state) {
-    if (source_root.empty() || source_entry.kind != mtp_explorer::EntryKind::File ||
-        !source_entry.size_known || !source_entry.readable)
-        return mtp_explorer::Status::failure(
-            mtp_explorer::ErrorCode::InvalidArgument,
-            "Selected source is not a readable file with a known size");
-    if (!destination_root.writable)
-        return mtp_explorer::Status::failure(
-            mtp_explorer::ErrorCode::PermissionDenied,
-            "Selected destination root is read-only");
-    if (source_root == destination_root.id)
-        return mtp_explorer::Status::failure(
-            mtp_explorer::ErrorCode::InvalidArgument,
-            "Choose a different destination root");
-
-    std::vector<mtp_explorer::FileEntry> destination_entries;
-    mtp_explorer::Status status = provider.list_directory(
-        destination_root.id, "", destination_entries);
-    if (!status.ok()) return status;
-    std::vector<std::string> existing_paths;
-    existing_paths.reserve(destination_entries.size());
-    for (const auto& entry : destination_entries)
-        existing_paths.push_back(entry.path);
-
-    progress_state.renderer = renderer;
-    progress_state.joystick = joystick;
-    progress_state.cancelled = false;
-    return mtp_explorer::copy_file_between_roots(
-        provider, source_root, source_entry.path, source_entry,
-        provider, destination_root.id, destination_root.writable, "",
-        existing_paths, mtp_explorer::CopyConflictPolicy::Rename,
-        result, copy_cancel_check, &progress_state,
-        copy_progress, &progress_state);
 }
 
 void apply_action(
