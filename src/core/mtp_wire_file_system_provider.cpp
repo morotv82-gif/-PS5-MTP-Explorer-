@@ -63,6 +63,37 @@ std::string safe_display_name(const char* source, uint32_t id) {
     return "MTP Storage " + std::to_string(id);
 }
 
+class MtpWireObjectReader final : public FileReader {
+public:
+    explicit MtpWireObjectReader(MtpWireObjectRead state) noexcept : state_(state) {}
+    ~MtpWireObjectReader() override { mtp_wire_object_read_abort(&state_); }
+
+    Status read(std::uint8_t* buffer, std::size_t capacity,
+                std::size_t& bytes_read) override {
+        bytes_read = 0;
+        if (eof_) return Status::success();
+        MtpWireStatus status = mtp_wire_object_read(&state_, buffer, capacity, &bytes_read);
+        if (!status.ok()) return convert_status(status);
+        if (bytes_read == 0) {
+            eof_ = true;
+            return Status::success();
+        }
+        // Consume the MTP response immediately after the final payload bytes.
+        // This keeps the session reusable even when the caller knows the size
+        // and does not issue an additional EOF read.
+        if (state_.remaining_bytes == 0) {
+            status = mtp_wire_object_read_finish(&state_);
+            if (!status.ok()) return convert_status(status);
+            eof_ = true;
+        }
+        return Status::success();
+    }
+
+private:
+    MtpWireObjectRead state_{};
+    bool eof_{false};
+};
+
 Status find_and_enter(MtpWireBrowser& browser, const std::string& folder_name) {
     MtpWireBrowserEntry page[kPathLookupPageSize]{};
     for (size_t offset = 0; offset < browser.object_count; offset += kPathLookupPageSize) {
@@ -148,12 +179,60 @@ Status MtpWireFileSystemProvider::list_directory(const std::string& root_id,
     return Status::success();
 }
 
-Status MtpWireFileSystemProvider::open_read(const std::string&,
-                                             const std::string&,
+Status MtpWireFileSystemProvider::open_read(const std::string& root_id,
+                                             const std::string& relative_path,
                                              std::unique_ptr<FileReader>& reader) {
     reader.reset();
-    return Status::failure(ErrorCode::NotImplemented,
-                           "MTP file streaming adapter is not connected to this provider yet");
+    uint32_t storage_id = 0;
+    if (!parse_storage_id(root_id, storage_id))
+        return Status::failure(ErrorCode::InvalidArgument, "Invalid MTP storage identifier");
+    Status valid = validate_relative_path(relative_path);
+    if (!valid.ok()) return valid;
+
+    MtpWireStatus status = mtp_wire_browser_open_storage(&browser_, storage_id);
+    if (!status.ok()) return convert_status(status);
+
+    const size_t slash = relative_path.find_last_of('/');
+    const std::string parent_path = slash == std::string::npos
+        ? std::string{} : relative_path.substr(0, slash);
+    const std::string filename = slash == std::string::npos
+        ? relative_path : relative_path.substr(slash + 1);
+
+    size_t segment_start = 0;
+    while (segment_start < parent_path.size()) {
+        const size_t next_slash = parent_path.find('/', segment_start);
+        const size_t end = next_slash == std::string::npos
+            ? parent_path.size() : next_slash;
+        Status entered = find_and_enter(browser_,
+            parent_path.substr(segment_start, end - segment_start));
+        if (!entered.ok()) return entered;
+        segment_start = end + 1;
+    }
+
+    MtpWireBrowserEntry entry[1]{};
+    uint32_t object_handle = 0;
+    bool found = false;
+    for (size_t offset = 0; offset < browser_.object_count; ++offset) {
+        size_t written = 0;
+        status = mtp_wire_browser_get_page(&browser_, offset, entry, 1, &written);
+        if (!status.ok()) return convert_status(status);
+        if (written && filename == entry[0].filename) {
+            if (entry[0].is_directory)
+                return Status::failure(ErrorCode::InvalidArgument,
+                                       "The requested MTP object is a directory");
+            object_handle = entry[0].handle;
+            found = true;
+            break;
+        }
+    }
+    if (!found)
+        return Status::failure(ErrorCode::InvalidArgument, "MTP file does not exist");
+
+    MtpWireObjectRead state{};
+    status = mtp_wire_object_read_begin(browser_.session, object_handle, &state);
+    if (!status.ok()) return convert_status(status);
+    reader.reset(new MtpWireObjectReader(state));
+    return Status::success();
 }
 
 Status MtpWireFileSystemProvider::create_atomic_writer(
