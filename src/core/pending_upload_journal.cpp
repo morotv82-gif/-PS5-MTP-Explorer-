@@ -16,8 +16,10 @@ namespace {
 constexpr std::uint32_t kMagic = 0x4a50544du; // "MTPJ" in little endian.
 constexpr std::uint16_t kVersion = 1;
 constexpr std::size_t kHeaderSize = 28;
+constexpr std::size_t kIntentHeaderSize = 40;
 constexpr std::size_t kChecksumSize = 4;
 constexpr std::size_t kMaxSerialSize = 256;
+constexpr std::size_t kMaxFilenameSize = 1024;
 constexpr std::size_t kMaxJournalSize = 1024 * 1024;
 
 void put16(std::uint8_t* p, std::uint16_t v) {
@@ -138,20 +140,27 @@ Status PendingUploadJournal::load(PendingUploadJournalEntry& entry,
         const std::uint32_t storage_id = get32(record + 16);
         const std::uint32_t object_handle = get32(record + 20);
         const std::uint16_t serial_size = get16(record + 24);
-        const std::uint16_t reserved = get16(record + 26);
-        const std::size_t record_size = kHeaderSize + serial_size + kChecksumSize;
-        if (magic != kMagic || version != kVersion || reserved != 0 ||
+        const std::uint16_t extra_size = get16(record + 26);
+        const auto state = static_cast<PendingUploadJournalState>(raw_state);
+        const bool intent = version == 2 && state == PendingUploadJournalState::Intent;
+        const std::size_t header_size = intent ? kIntentHeaderSize : kHeaderSize;
+        const std::size_t variable_size = static_cast<std::size_t>(serial_size) +
+            (intent ? static_cast<std::size_t>(extra_size) : 0u);
+        const std::size_t record_size = header_size + variable_size + kChecksumSize;
+        if (magic != kMagic || (version != kVersion && version != 2) ||
+            (!intent && (version != kVersion || extra_size != 0 ||
+                (raw_state != static_cast<std::uint16_t>(PendingUploadJournalState::Pending) &&
+                 raw_state != static_cast<std::uint16_t>(PendingUploadJournalState::Cleared)))) ||
+            (intent && (serial_size > kMaxSerialSize || extra_size == 0 ||
+                extra_size > kMaxFilenameSize || object_handle != 0 || storage_id == 0)) ||
             serial_size > kMaxSerialSize || record_size > bytes.size() - offset ||
-            sequence == 0 || sequence <= previous_sequence ||
-            (raw_state != static_cast<std::uint16_t>(PendingUploadJournalState::Pending) &&
-             raw_state != static_cast<std::uint16_t>(PendingUploadJournalState::Cleared))) {
+            sequence == 0 || sequence <= previous_sequence) {
             return Status::failure(ErrorCode::ProtocolError, "Upload recovery journal record header is invalid");
         }
-        const std::uint32_t stored_checksum = get32(record + kHeaderSize + serial_size);
-        if (stored_checksum != checksum(record, kHeaderSize + serial_size))
+        const std::uint32_t stored_checksum = get32(record + header_size + variable_size);
+        if (stored_checksum != checksum(record, header_size + variable_size))
             return Status::failure(ErrorCode::ProtocolError, "Upload recovery journal checksum mismatch");
 
-        const auto state = static_cast<PendingUploadJournalState>(raw_state);
         if (state == PendingUploadJournalState::Pending &&
             (storage_id == 0 || object_handle == 0))
             return Status::failure(ErrorCode::ProtocolError, "Upload recovery journal has an invalid pending object");
@@ -159,12 +168,21 @@ Status PendingUploadJournal::load(PendingUploadJournalEntry& entry,
             (storage_id != 0 || object_handle != 0 || serial_size != 0))
             return Status::failure(ErrorCode::ProtocolError, "Upload recovery journal clear marker is invalid");
 
+        entry = {};
         entry.state = state;
         entry.sequence = sequence;
         entry.storage_id = storage_id;
         entry.object_handle = object_handle;
         entry.device_serial.assign(
-            reinterpret_cast<const char*>(record + kHeaderSize), serial_size);
+            reinterpret_cast<const char*>(record + header_size), serial_size);
+        if (intent) {
+            entry.parent_handle = get32(record + 28);
+            entry.expected_size = get64(record + 32);
+            entry.filename.assign(reinterpret_cast<const char*>(
+                record + header_size + serial_size), extra_size);
+            if (entry.filename.empty())
+                return Status::failure(ErrorCode::ProtocolError, "Upload intent filename is empty");
+        }
         found = true;
         previous_sequence = sequence;
         offset += record_size;
@@ -230,6 +248,75 @@ Status PendingUploadJournal::append_record(PendingUploadJournalState state,
     if (written.ok() && created && ::fsync(directory_fd_) != 0)
         written = Status::failure(ErrorCode::IoError, "Syncing upload recovery journal directory failed");
     return written;
+}
+
+Status PendingUploadJournal::append_intent(std::uint32_t storage_id,
+                                           std::uint32_t parent_handle,
+                                           std::uint64_t expected_size,
+                                           const std::string& filename,
+                                           const std::string& device_serial) {
+    if (!available())
+        return Status::failure(ErrorCode::IoError, "Upload recovery journal directory is unavailable");
+    if (storage_id == 0 || filename.empty() || filename.size() > kMaxFilenameSize ||
+        device_serial.size() > kMaxSerialSize)
+        return Status::failure(ErrorCode::InvalidArgument, "Upload intent fields exceed journal limits");
+
+    PendingUploadJournalEntry previous{};
+    bool found = false;
+    Status loaded = load(previous, found);
+    if (!loaded.ok()) return loaded;
+    if (found && previous.sequence == std::numeric_limits<std::uint64_t>::max())
+        return Status::failure(ErrorCode::IoError, "Upload recovery journal sequence is exhausted");
+    const std::uint64_t sequence = found ? previous.sequence + 1 : 1;
+    const std::size_t variable_size = device_serial.size() + filename.size();
+    std::vector<std::uint8_t> record(kIntentHeaderSize + variable_size + kChecksumSize, 0);
+    put32(record.data(), kMagic);
+    put16(record.data() + 4, 2);
+    put16(record.data() + 6, static_cast<std::uint16_t>(PendingUploadJournalState::Intent));
+    put64(record.data() + 8, sequence);
+    put32(record.data() + 16, storage_id);
+    put32(record.data() + 20, 0);
+    put16(record.data() + 24, static_cast<std::uint16_t>(device_serial.size()));
+    put16(record.data() + 26, static_cast<std::uint16_t>(filename.size()));
+    put32(record.data() + 28, parent_handle);
+    put64(record.data() + 32, expected_size);
+    if (!device_serial.empty())
+        std::memcpy(record.data() + kIntentHeaderSize, device_serial.data(), device_serial.size());
+    std::memcpy(record.data() + kIntentHeaderSize + device_serial.size(),
+                filename.data(), filename.size());
+    put32(record.data() + kIntentHeaderSize + variable_size,
+          checksum(record.data(), kIntentHeaderSize + variable_size));
+
+    bool created = false;
+    int fd = ::openat(directory_fd_, file_name_.c_str(),
+        O_WRONLY | O_APPEND | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+    if (fd >= 0) created = true;
+    else if (errno == EEXIST)
+        fd = ::openat(directory_fd_, file_name_.c_str(), O_WRONLY | O_APPEND | O_NOFOLLOW);
+    if (fd < 0)
+        return Status::failure(ErrorCode::IoError, "Opening upload recovery journal for intent append failed");
+    struct stat info{};
+    if (::fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 0 ||
+        static_cast<std::uint64_t>(info.st_size) > kMaxJournalSize - record.size()) {
+        (void)::close(fd);
+        return Status::failure(ErrorCode::ProtocolError, "Upload recovery journal changed or is full");
+    }
+    Status written = write_all(fd, record.data(), record.size());
+    if (written.ok() && ::fsync(fd) != 0)
+        written = Status::failure(ErrorCode::IoError, "Syncing upload intent journal failed");
+    if (::close(fd) != 0 && written.ok())
+        written = Status::failure(ErrorCode::IoError, "Closing upload intent journal failed");
+    if (written.ok() && created && ::fsync(directory_fd_) != 0)
+        written = Status::failure(ErrorCode::IoError, "Syncing upload intent directory failed");
+    return written;
+}
+
+Status PendingUploadJournal::store_intent(std::uint32_t storage_id,
+                                          std::uint32_t parent_handle,
+                                          std::uint64_t expected_size,
+                                          const std::string& filename,
+                                          const std::string& device_serial) {
+    return append_intent(storage_id, parent_handle, expected_size, filename, device_serial);
 }
 
 Status PendingUploadJournal::store_pending(std::uint32_t storage_id,
