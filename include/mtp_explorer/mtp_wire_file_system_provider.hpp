@@ -24,7 +24,11 @@ public:
                                 std::unique_ptr<AtomicFileWriter>& writer) override;
 
 private:
+    Status cleanup_pending_upload();
+
     MtpWireBrowser& browser_;
+    uint32_t pending_upload_storage_id_{0};
+    uint32_t pending_upload_object_handle_{0};
 };
 
 } // namespace mtp_explorer
