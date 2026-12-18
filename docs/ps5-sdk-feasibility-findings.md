@@ -314,3 +314,28 @@ The integration suite now exercises both directions through `TransferManager`:
 upload uses the real MTP upload adapter and verifies the returned object handle;
 download uses the real MTP download adapter and verifies the atomic writer commits
 the expected bytes. Both are host fake-transport integration tests.
+
+
+## Transfer queue presentation model (2026-12-18)
+
+TransferQueueView now supports a manager-backed mode in addition to its
+existing queue-only controller mode. Its snapshot() returns value-owned rows
+for UI rendering, including the destination filename, source and destination,
+state, byte counts, percentage, error text, active/selected flags, and the
+active transfer's average speed and ETA when available. The snapshot does not
+expose pointers into the queue, so a renderer can consume a stable copy for one
+frame/update cycle.
+
+Manager-backed cancellation delegates to TransferManager, preserving its
+active-transfer cancellation request semantics. Since TransferManager::run_next
+is synchronous, the view deliberately refuses to start a manager-backed transfer
+through the generic UI StartNext dispatch action. The platform controller must
+invoke TransferQueueView::run_next from a worker thread, not the rendering or
+input thread. The queue-only legacy mode retains its original StartNext
+behavior.
+
+The expanded host test covers snapshot content, filename extraction from a
+destination path, pending and completed states, progress percentage, manager
+cancellation, and the guard against accidentally running synchronous I/O on the
+UI dispatch path. This remains a presentation model; no specific console UI
+framework or physical PS5 runtime is claimed.
