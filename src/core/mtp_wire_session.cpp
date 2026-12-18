@@ -1,7 +1,6 @@
 #include "mtp_explorer/mtp_wire_session.hpp"
 #include "mtp_explorer/mtp_command.hpp"
 
-#include <limits>
 
 namespace mtp_explorer {
 namespace {
