@@ -189,6 +189,10 @@ if(MTP_EXPLORER_BUILD_TESTS)
     target_link_libraries(mtp_session_test PRIVATE mtp_explorer_core)
     add_test(NAME mtp_session_test COMMAND mtp_session_test)
 
+    add_executable(mtp_transport_io_test tests/mtp_transport_io_test.cpp)
+    target_link_libraries(mtp_transport_io_test PRIVATE mtp_explorer_core)
+    add_test(NAME mtp_transport_io_test COMMAND mtp_transport_io_test)
+
     add_executable(mtp_transport_contract_test tests/mtp_transport_contract_test.cpp)
     target_link_libraries(mtp_transport_contract_test PRIVATE mtp_explorer_core)
     add_test(NAME mtp_transport_contract_test COMMAND mtp_transport_contract_test)
