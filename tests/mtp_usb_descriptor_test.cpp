@@ -63,5 +63,24 @@ int main() {
     zero_packet[22] = 0;
     zero_packet[23] = 0;
     assert(!find_mtp_usb_interface(zero_packet.data(), zero_packet.size(), info).ok());
+
+    auto zero_endpoint = valid;
+    zero_endpoint[20] = 0x80;
+    assert(!find_mtp_usb_interface(zero_endpoint.data(), zero_endpoint.size(), info).ok());
+
+    auto reserved_endpoint_address = valid;
+    reserved_endpoint_address[20] = 0x91;
+    assert(!find_mtp_usb_interface(reserved_endpoint_address.data(),
+                                   reserved_endpoint_address.size(), info).ok());
+
+    auto reserved_bulk_attributes = valid;
+    reserved_bulk_attributes[21] = 0x42;
+    assert(!find_mtp_usb_interface(reserved_bulk_attributes.data(),
+                                   reserved_bulk_attributes.size(), info).ok());
+
+    auto reserved_packet_bits = valid;
+    reserved_packet_bits[23] = 0x08;
+    assert(!find_mtp_usb_interface(reserved_packet_bits.data(),
+                                   reserved_packet_bits.size(), info).ok());
     return 0;
 }
