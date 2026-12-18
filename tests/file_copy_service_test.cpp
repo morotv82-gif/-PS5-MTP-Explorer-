@@ -83,6 +83,18 @@ public:
     WriterState writer_state;
 };
 
+struct ProgressState {
+    std::uint64_t transferred{0};
+    std::uint64_t total{0};
+    std::size_t calls{0};
+};
+static void progress(void* opaque, std::uint64_t transferred, std::uint64_t total) {
+    auto& state = *static_cast<ProgressState*>(opaque);
+    state.transferred = transferred;
+    state.total = total;
+    ++state.calls;
+}
+
 int main() {
     const std::vector<std::uint8_t> bytes(35000, 0x5a);
     FakeProvider source(bytes), destination;
@@ -99,6 +111,24 @@ int main() {
     assert(destination.writer_state.committed);
     assert(destination.writer_state.bytes == bytes);
     assert(!destination.writer_state.replace);
+
+    FileCopyTaskContext task{};
+    task.source_provider = &source;
+    task.source_root_id = "root";
+    task.source_relative_path = "source.bin";
+    task.source_entry = entry;
+    task.destination_provider = &destination;
+    task.destination_root_id = "root";
+    task.destination_root_writable = true;
+    task.destination_directory = "queued";
+    task.conflict_policy = CopyConflictPolicy::Rename;
+    ProgressState progress_state{};
+    assert(execute_file_copy_task(&task, progress, &progress_state,
+                                  nullptr, nullptr).ok());
+    assert(task.result.destination_relative_path == "queued/copy.bin");
+    assert(progress_state.calls >= 2);
+    assert(progress_state.transferred == bytes.size());
+    assert(progress_state.total == bytes.size());
 
     assert(copy_file_between_roots(source, "root", "source.bin", entry,
         destination, "root", true, "backup", existing,
