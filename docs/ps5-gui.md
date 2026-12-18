@@ -1,0 +1,57 @@
+# Interactive PS5 MTP Explorer
+
+## Current GUI scope
+
+The `ps5_mtp_explorer_gui.elf` target is an SDL2-based, full-screen PS5 payload. It uses the pinned PS5 SDL fork at commit `ee4c47dc0d617b3bc8f35108f9956baf228a1322`, including its PS5 video and DualSense joystick backends.
+
+The UI combines two providers:
+
+- Android phone storage over USB MTP.
+- PS5 directory roots discovered at runtime.
+
+It supports browsing storage roots and directories, selecting files, and copying a single file from one root to another. Copying is streamed through the bounded transfer engine, uses a 16 KiB working buffer, selects a non-overwriting renamed destination on conflicts, displays byte progress, and can be cancelled by holding Circle.
+
+Recursive directory copy is not implemented. A selected directory can be opened, but not copied as a tree.
+
+## DualSense controls
+
+- D-pad Up / Down: move selection.
+- Cross: open a root or directory; confirm a destination and start a copy.
+- Circle: go back, cancel destination selection, or cancel an active copy by holding it.
+- Square: start copying the selected file to another storage root.
+- Options: refresh the current view or retry the Android MTP connection.
+
+Keyboard fallback is available in the SDL backend: arrow keys, Enter, Escape, F5, and Space.
+
+## PS5 storage discovery
+
+The platform layer probes these candidate directory roots, exposing only paths that can actually be opened as directories:
+
+- `/data`
+- `/mnt/ext1`
+- `/mnt/ext0`
+- `/mnt/usb0` through `/mnt/usb7`
+
+These are runtime candidates, not guaranteed mount points on every firmware or console configuration. No system or user-install directories are recursively exposed.
+
+A root is marked writable only if access checks pass and a temporary hard-link probe confirms the no-overwrite publication primitive used by the POSIX writer. The probe creates hidden temporary files and removes them immediately. A crash during that short probe could leave a hidden `.mtp-probe-*` file. Roots without the required primitive are kept read-only rather than risking silent overwrite.
+
+## Incomplete MTP upload safety
+
+After SendObjectInfo succeeds, a failed or interrupted SendObject may leave an incomplete object on the phone. The provider retains its object handle during the current app session and retries cleanup after reconnect.
+
+Before deleting that object after reconnect, it compares the MTP DeviceInfo serial number with the serial captured for the original upload. If the serial is missing or different, it does not send DeleteObject automatically. The UI asks the user to verify that the same phone is connected:
+
+- Cross: confirm the same phone and retry deletion.
+- Circle: skip cleanup; the incomplete object stays hidden from listings and new uploads to that phone remain blocked until cleanup is resolved.
+
+This pending handle is held in memory. If the app is terminated before cleanup and the process loses that state, the incomplete object may remain on the phone and require manual deletion.
+
+## Build and verification
+
+The GitHub Actions workflow **PS5 Payload SDK Full C++ Core Build** builds the core, PS5 USB adapter, SDL2 backend, diagnostic ELF, and interactive GUI ELF with the pinned PS5 Payload SDK v0.50. It uploads separate artifacts:
+
+- `ps5-mtp-diagnostic-payload`
+- `ps5-mtp-explorer-gui`
+
+A successful build verifies compile, link, and ELF structure only. It does not prove that the video driver, DualSense input, USB host adapter, mount discovery, or file transfers work on a physical PS5. On-console testing is still required before calling the GUI runtime-ready.
