@@ -35,13 +35,22 @@ Status plan_file_copy(const FileEntry& source,
                       CopyConflictPolicy conflict_policy,
                       FileCopyPlan& plan) {
     plan = {};
+    switch (conflict_policy) {
+    case CopyConflictPolicy::Skip:
+    case CopyConflictPolicy::Rename:
+    case CopyConflictPolicy::Replace:
+        break;
+    default:
+        return Status::failure(ErrorCode::InvalidArgument,
+                               "Unknown copy conflict policy");
+    }
     if (!destination_root_writable) {
         return Status::failure(ErrorCode::PermissionDenied,
                                "Destination storage is not writable");
     }
-    if (source.kind != EntryKind::File || !source.readable) {
+    if (source.kind != EntryKind::File || !source.readable || !source.size_known) {
         return Status::failure(ErrorCode::InvalidArgument,
-                               "Source must be a readable regular file");
+                               "Source must be a readable regular file with a known size");
     }
     if (!destination_directory.empty()) {
         const Status valid_directory = validate_relative_path(destination_directory);
