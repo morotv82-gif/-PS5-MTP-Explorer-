@@ -56,6 +56,7 @@ jobs:
         run: |
           cmake --build build-ps5 \
             --target ps5_sdk_posix_probe ps5_sdk_mtp_container_probe ps5_sdk_mtp_dataset_reader_probe \
+            ps5_sdk_mtp_response_probe \
             --verbose
 
       - name: Verify output formats
@@ -66,6 +67,8 @@ jobs:
           readelf --file-header build-ps5/ps5_sdk_mtp_container_probe
           file build-ps5/ps5_sdk_mtp_dataset_reader_probe
           readelf --file-header build-ps5/ps5_sdk_mtp_dataset_reader_probe
+          file build-ps5/ps5_sdk_mtp_response_probe
+          readelf --file-header build-ps5/ps5_sdk_mtp_response_probe
 
       - name: Upload POSIX probe ELF
         uses: actions/upload-artifact@v4
@@ -79,6 +82,13 @@ jobs:
         with:
           name: ps5-sdk-mtp-container-probe-elf
           path: build-ps5/ps5_sdk_mtp_container_probe
+          if-no-files-found: error
+
+      - name: Upload MTP response probe ELF
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps5-sdk-mtp-response-probe-elf
+          path: build-ps5/ps5_sdk_mtp_response_probe
           if-no-files-found: error
 
       - name: Upload MTP dataset reader probe ELF
