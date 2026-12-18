@@ -309,3 +309,8 @@ atomic-download, and cancellation behavior while receiving queue-level
 progress and completion state. The upload adapter has an integration test
 that exercises the manager, session, fake transport, and streamed file reader
 together; this remains a host-side simulation, not a physical USB test.
+
+The integration suite now exercises both directions through `TransferManager`:
+upload uses the real MTP upload adapter and verifies the returned object handle;
+download uses the real MTP download adapter and verifies the atomic writer commits
+the expected bytes. Both are host fake-transport integration tests.
