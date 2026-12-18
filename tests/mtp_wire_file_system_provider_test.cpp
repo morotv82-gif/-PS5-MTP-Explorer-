@@ -141,6 +141,21 @@ int main(){
     assert(destination.bytes[0]=='D' && destination.bytes[1]=='A' &&
            destination.bytes[2]=='T' && destination.bytes[3]=='A');
     file_reader.reset();
+
+    // The wire-provider upload writer stages data locally before any MTP
+    // transaction. Invalid paths and size overruns must fail safely.
+    std::unique_ptr<AtomicFileWriter> upload_writer;
+    assert(provider.create_atomic_writer("287454020", upload_writer).ok());
+    assert(upload_writer != nullptr);
+    assert(upload_writer->begin("../escape.bin", 4, false).code == ErrorCode::InvalidArgument);
+    assert(upload_writer->begin("upload.bin", 4, false).ok());
+    const std::uint8_t upload_bytes[] = {'U','P','L','D'};
+    std::size_t upload_written = 0;
+    assert(upload_writer->write(upload_bytes, sizeof(upload_bytes), upload_written).ok());
+    assert(upload_written == sizeof(upload_bytes));
+    assert(upload_writer->commit().code == ErrorCode::IoError); // staged count is checked only after MTP resolution
+    upload_writer->abort();
+
     assert(mtp_wire_session_close(&session).ok());
     assert(fake.input_offset==fake.input_size);
     return 0;
