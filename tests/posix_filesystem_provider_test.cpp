@@ -49,6 +49,18 @@ int main() {
     ::close(secret_fd);
     assert(::symlink(outside_path, (std::string(root_path) + "/escape").c_str()) == 0);
 
+    const int link_target_fd = ::open(
+        (std::string(outside_path) + "/link-target.bin").c_str(),
+        O_WRONLY | O_CREAT | O_EXCL, 0600);
+    assert(link_target_fd >= 0);
+    const char link_target_data[] = "must-survive";
+    assert(::write(link_target_fd, link_target_data,
+                   sizeof(link_target_data) - 1) ==
+           static_cast<ssize_t>(sizeof(link_target_data) - 1));
+    ::close(link_target_fd);
+    assert(::symlink((std::string(outside_path) + "/link-target.bin").c_str(),
+                     (std::string(root_path) + "/linked.bin").c_str()) == 0);
+
     std::unique_ptr<PosixFileSystemProvider> provider;
     const std::vector<PosixStorageRootConfig> configs{
         {"internal", "Console Storage", StorageKind::Internal, true, root_fd}
@@ -105,6 +117,21 @@ int main() {
     assert(read_all(*reader) == "new");
     reader.reset();
 
+    // An existing symlink is rejected as a replacement target; its referent
+    // must remain byte-for-byte unchanged.
+    assert(provider->create_atomic_writer("internal", writer).ok());
+    assert(writer->begin("linked.bin", sizeof(payload), true).code ==
+           ErrorCode::InvalidArgument);
+    const int verify_link_target_fd = ::open(
+        (std::string(outside_path) + "/link-target.bin").c_str(), O_RDONLY);
+    assert(verify_link_target_fd >= 0);
+    char link_target_verify[32]{};
+    assert(::read(verify_link_target_fd, link_target_verify,
+                  sizeof(link_target_verify)) ==
+           static_cast<ssize_t>(sizeof(link_target_data) - 1));
+    ::close(verify_link_target_fd);
+    assert(std::string(link_target_verify) == "must-survive");
+
     // A short write cannot publish over the existing destination.
     assert(provider->create_atomic_writer("internal", writer).ok());
     assert(writer->begin("existing.bin", 4, true).ok());
@@ -136,6 +163,28 @@ int main() {
     for (const auto& entry : entries)
         assert(entry.name.find(".mtp-upload-") != 0);
 
+    // If a symlink is raced into the destination after begin(), renameat()
+    // must replace the link itself, never write through it to the external file.
+    assert(provider->create_atomic_writer("internal", writer).ok());
+    assert(writer->begin("raced-link.bin", sizeof(payload), true).ok());
+    assert(writer->write(payload, sizeof(payload), written).ok());
+    assert(::symlink((std::string(outside_path) + "/link-target.bin").c_str(),
+                     (std::string(root_path) + "/raced-link.bin").c_str()) == 0);
+    assert(writer->commit().ok());
+    struct stat raced_link_info{};
+    assert(::lstat((std::string(root_path) + "/raced-link.bin").c_str(),
+                   &raced_link_info) == 0);
+    assert(S_ISREG(raced_link_info.st_mode));
+    const int verify_after_race_fd = ::open(
+        (std::string(outside_path) + "/link-target.bin").c_str(), O_RDONLY);
+    assert(verify_after_race_fd >= 0);
+    std::memset(link_target_verify, 0, sizeof(link_target_verify));
+    assert(::read(verify_after_race_fd, link_target_verify,
+                  sizeof(link_target_verify)) ==
+           static_cast<ssize_t>(sizeof(link_target_data) - 1));
+    ::close(verify_after_race_fd);
+    assert(std::string(link_target_verify) == "must-survive");
+
     assert(!provider->open_read("internal", "../outside/data.bin", reader).ok());
     assert(!provider->open_read("internal", "escape/secret/data.bin", reader).ok());
     assert(!provider->list_directory("internal", "escape", entries).ok());
@@ -161,7 +210,10 @@ int main() {
     ::rmdir((std::string(root_path) + "/new").c_str());
     ::unlink((std::string(root_path) + "/existing.bin").c_str());
     ::unlink((std::string(root_path) + "/escape").c_str());
+    ::unlink((std::string(root_path) + "/linked.bin").c_str());
+    ::unlink((std::string(root_path) + "/raced-link.bin").c_str());
     ::rmdir(root_path);
+    ::unlink((std::string(outside_path) + "/link-target.bin").c_str());
     ::unlink((std::string(outside_path) + "/secret/data.bin").c_str());
     ::rmdir((std::string(outside_path) + "/secret").c_str());
     ::rmdir(outside_path);
