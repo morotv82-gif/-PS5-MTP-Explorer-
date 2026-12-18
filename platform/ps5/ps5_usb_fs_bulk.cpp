@@ -72,6 +72,18 @@ static int transfer(Ps5UsbFsBulkDevice* device, int index, void* buffer,
             device->poisoned = 1;
             return errno ? errno : EIO;
         }
+        if (rc > 0 &&
+            (descriptor.revents & (POLLERR | POLLHUP | POLLNVAL))) {
+            // A disconnected or invalid descriptor must not spin through
+            // USB_FS_COMPLETE/POLL on a permanently asserted HUP condition.
+            // Poison the endpoint pair so reconnect creates fresh pipes.
+            device->poisoned = 1;
+            return ENODEV;
+        }
+        if (rc > 0 && !(descriptor.revents & POLLIN)) {
+            device->poisoned = 1;
+            return EIO;
+        }
     }
 
     if (complete.ep_index != (uint8_t)index ||
