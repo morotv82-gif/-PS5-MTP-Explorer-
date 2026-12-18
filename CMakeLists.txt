@@ -2,7 +2,8 @@ cmake_minimum_required(VERSION 3.16)
 project(ps5_mtp_explorer_core VERSION 0.1.0 LANGUAGES CXX)
 
 option(MTP_EXPLORER_BUILD_TESTS "Build platform-independent tests" ON)
-option(MTP_EXPLORER_BUILD_PS5_POSIX_PROBE "Build the PS5 SDK POSIX API compile/link probe (requires the PS5 toolchain)" OFF)
+option(MTP_EXPLORER_BUILD_PS5_POSIX_PROBE "Build the PS5Dev SDK POSIX API compile/link probe (requires the PS5Dev toolchain)" OFF)
+option(MTP_EXPLORER_BUILD_PS5_PAYLOAD_CORE "Build and link the complete C++ core with ps5-payload-dev SDK/libc++" OFF)
 
 # Host suite covers provider-neutral file operations, conflict planning, and streaming copy integration.
 
@@ -45,6 +46,19 @@ target_include_directories(mtp_explorer_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 target_compile_features(mtp_explorer_core PUBLIC cxx_std_17)
+
+if(MTP_EXPLORER_BUILD_PS5_PAYLOAD_CORE)
+    add_executable(ps5_payload_core_link_probe
+        tests/ps5_payload_core_link_probe.cpp
+    )
+    # Force every core translation unit into the final ELF so this validates
+    # both C++ STL linking and the POSIX/stdio symbols used by the providers.
+    target_link_libraries(ps5_payload_core_link_probe PRIVATE
+        "-Wl,--whole-archive"
+        mtp_explorer_core
+        "-Wl,--no-whole-archive"
+    )
+endif()
 
 if(MTP_EXPLORER_BUILD_PS5_POSIX_PROBE)
     if(NOT DEFINED ENV{PS5SDK})
