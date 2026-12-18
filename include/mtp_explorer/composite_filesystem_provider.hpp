@@ -30,7 +30,7 @@ private:
     };
 
     const Binding* find_binding(const std::string& root_id,
-                                std::string& provider_root_id) const noexcept;
+                                std::string& provider_root_id) const;
     std::vector<Binding> providers_;
 };
 
