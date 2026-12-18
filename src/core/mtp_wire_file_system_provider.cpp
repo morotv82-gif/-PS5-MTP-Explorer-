@@ -1,6 +1,7 @@
 #include "mtp_explorer/mtp_wire_file_system_provider.hpp"
 
 #include "mtp_explorer/mtp_object_info_upload.hpp"
+#include "mtp_explorer/mtp_device_info.hpp"
 #include "mtp_explorer/safe_path.hpp"
 
 #include <cstdio>
@@ -15,7 +16,9 @@ namespace {
 constexpr size_t kPageSize = 8;
 constexpr size_t kPathLookupPageSize = 1;
 constexpr uint16_t kMtpResponseOk = 0x2001;
+constexpr uint16_t kMtpGetDeviceInfo = 0x1001;
 constexpr uint16_t kMtpSendObjectInfo = 0x100c;
+constexpr size_t kMaxDeviceInfoDataset = 64 * 1024;
 
 bool storage_is_writable(uint16_t access_capability) noexcept {
     // MTP: 0 = read/write, 1 = read-only, 2 = read/write with delete.
@@ -44,6 +47,38 @@ Status convert_status(MtpWireStatus status) {
     case MtpWireError::None:
         break;
     }
+    return Status::success();
+}
+
+struct DeviceInfoSink {
+    std::vector<std::uint8_t>* bytes{nullptr};
+};
+
+int append_device_info(void* opaque, const std::uint8_t* data, std::size_t size) {
+    auto* sink = static_cast<DeviceInfoSink*>(opaque);
+    if (!sink || !sink->bytes || (size && !data) ||
+        size > kMaxDeviceInfoDataset - sink->bytes->size())
+        return 1;
+    sink->bytes->insert(sink->bytes->end(), data, data + size);
+    return 0;
+}
+
+Status read_device_serial(MtpWireSession* session, std::string& serial) {
+    serial.clear();
+    std::vector<std::uint8_t> dataset;
+    DeviceInfoSink sink{&dataset};
+    MtpWireDataResponse response{};
+    const MtpWireStatus wire = mtp_wire_get_data(
+        session, kMtpGetDeviceInfo, nullptr, 0,
+        append_device_info, &sink, &response);
+    if (!wire.ok()) return convert_status(wire);
+    if (response.code != kMtpResponseOk || response.parameter_count != 0)
+        return Status::failure(ErrorCode::ProtocolError,
+                               "GetDeviceInfo returned an invalid response");
+    MtpDeviceInfo info{};
+    const Status parsed = parse_mtp_device_info(dataset.data(), dataset.size(), info);
+    if (!parsed.ok()) return parsed;
+    serial = info.serial_number;
     return Status::success();
 }
 
@@ -123,10 +158,18 @@ class MtpWireUploadWriter final : public AtomicFileWriter {
 public:
     MtpWireUploadWriter(MtpWireBrowser& browser, uint32_t storage_id,
                         uint32_t& pending_storage_id,
-                        uint32_t& pending_object_handle) noexcept
+                        uint32_t& pending_object_handle,
+                        std::string& current_device_serial,
+                        std::string& pending_device_serial,
+                        bool& pending_cleanup_confirmation_required,
+                        bool& pending_cleanup_authorized) noexcept
         : browser_(browser), storage_id_(storage_id),
           pending_storage_id_(pending_storage_id),
-          pending_object_handle_(pending_object_handle) {}
+          pending_object_handle_(pending_object_handle),
+          current_device_serial_(current_device_serial),
+          pending_device_serial_(pending_device_serial),
+          pending_cleanup_confirmation_required_(pending_cleanup_confirmation_required),
+          pending_cleanup_authorized_(pending_cleanup_authorized) {}
     ~MtpWireUploadWriter() override { abort(); }
 
     Status begin(const std::string& relative_path, std::uint64_t expected_size,
@@ -195,6 +238,11 @@ public:
             return Status::failure(ErrorCode::IoError, "Flushing upload spool failed");
         std::rewind(spool_);
 
+        if (current_device_serial_.empty()) {
+            std::string serial;
+            if (read_device_serial(browser_.session, serial).ok())
+                current_device_serial_ = std::move(serial);
+        }
         Status status = resolve_destination();
         if (!status.ok()) return status;
 
@@ -229,6 +277,11 @@ public:
             return (*produced == 0 && std::ferror(input->file)) ? 1 : 0;
         };
         const uint32_t created_object_handle = response.parameters[2];
+        pending_storage_id_ = storage_id_;
+        pending_object_handle_ = created_object_handle;
+        pending_device_serial_ = current_device_serial_;
+        pending_cleanup_confirmation_required_ = false;
+        pending_cleanup_authorized_ = false;
         wire = mtp_wire_send_object_stream(browser_.session, expected_size_,
             read_spool, &source, &MtpWireUploadWriter::cancel_callback, this,
             progress_callback_, progress_context_);
@@ -246,6 +299,9 @@ public:
                 if (cleanup.ok()) {
                     pending_storage_id_ = 0;
                     pending_object_handle_ = 0;
+                    pending_device_serial_.clear();
+                    pending_cleanup_confirmation_required_ = false;
+                    pending_cleanup_authorized_ = false;
                     return transfer_failure;
                 }
                 transfer_failure.message +=
@@ -259,6 +315,11 @@ public:
         pending_storage_id_ = 0;
         pending_object_handle_ = 0;
 
+        pending_storage_id_ = 0;
+        pending_object_handle_ = 0;
+        pending_device_serial_.clear();
+        pending_cleanup_confirmation_required_ = false;
+        pending_cleanup_authorized_ = false;
         std::fclose(spool_);
         spool_ = nullptr;
         begun_ = false;
