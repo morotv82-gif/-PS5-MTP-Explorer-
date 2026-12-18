@@ -1,4 +1,5 @@
 #include "mtp_explorer/mtp_file_transfer.hpp"
+#include "mtp_explorer/transfer_manager.hpp"
 
 #include <algorithm>
 #include <array>
@@ -156,4 +157,30 @@ int main() {
     assert(upload_file_to_mtp(empty_session, empty_reader, empty_metadata, handle).ok());
     assert(handle == 0x7b);
     assert(empty_reader.offset == 0);
+
+    // TransferManager invokes the real MTP upload adapter and receives byte
+    // progress from the existing bounded-memory upload path.
+    FakeUsb managed_usb;
+    append_response(managed_usb, 0);
+    append_response(managed_usb, 1, {0x10001, 0, 0x7c});
+    append_response(managed_usb, 2);
+    auto managed_session = make_session(managed_usb);
+    assert(managed_session.open().ok());
+    Reader managed_reader(payload, 257);
+    MtpUploadTaskContext managed_task{&managed_session, &managed_reader, metadata, 0};
+    struct ManagedClock { std::uint64_t now{500}; } managed_clock;
+    auto monotonic_tick = [](void* p) -> std::uint64_t {
+        return ++static_cast<ManagedClock*>(p)->now;
+    };
+    TransferManager manager(monotonic_tick, &managed_clock);
+    TransferId managed_id = 0;
+    assert(manager.enqueue("ps5:/backup.bin", "mtp:/backup.bin", payload.size(),
+                           execute_mtp_upload_task, &managed_task, managed_id).ok());
+    TransferId executed_id = 0;
+    assert(manager.run_next(executed_id).ok());
+    assert(executed_id == managed_id);
+    assert(manager.queue().find(managed_id)->job.state() == TransferState::Completed);
+    assert(manager.queue().find(managed_id)->job.transferred_bytes() == payload.size());
+    assert(managed_task.created_object_handle == 0x7c);
+    assert(managed_reader.offset == payload.size());
 }
