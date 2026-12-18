@@ -103,8 +103,13 @@ int main() {
     append_response(fake, 1);
     append_data(fake, 0x1009, 2, object_payload, sizeof(object_payload));
     append_response(fake, 2);
-    append_response(fake, 3);
+    append_header(fake, 16, MtpContainerType::Response, 0x2001, 3);
+    fake.input[fake.input_size++] = 0x78;
+    fake.input[fake.input_size++] = 0x56;
+    fake.input[fake.input_size++] = 0x34;
+    fake.input[fake.input_size++] = 0x12;
     append_response(fake, 4);
+    append_response(fake, 5);
 
     MtpWireSession session{};
     mtp_wire_session_init(&session, {&fake, fake_write, fake_read});
@@ -122,6 +127,14 @@ int main() {
     assert(mtp_wire_get_object_stream(&session, 0x1234, collect, &object).ok());
     assert(object.size == sizeof(object_payload));
     for (std::size_t i = 0; i < object.size; ++i) assert(object.bytes[i] == object_payload[i]);
+
+    const std::uint32_t send_parameters[] = {7, 0};
+    const std::uint8_t metadata[] = {0xaa, 0xbb, 0xcc};
+    MtpWireDataResponse send_response{};
+    assert(mtp_wire_send_data(&session, 0x100c, send_parameters, 2,
+                              metadata, sizeof(metadata), &send_response).ok());
+    assert(send_response.code == 0x2001 && send_response.parameter_count == 1);
+    assert(send_response.parameters[0] == 0x12345678);
 
     const std::uint8_t upload[] = {4, 3, 2, 1, 0};
     Source source{upload, sizeof(upload), 0};
