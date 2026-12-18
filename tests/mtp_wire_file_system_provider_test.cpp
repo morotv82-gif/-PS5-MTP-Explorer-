@@ -362,6 +362,11 @@ int main(){
         }
     }
     assert(!mismatched_payload_seen);
+    // The malformed SendObjectInfo tuple leaves a durable intent without a
+    // trustworthy handle. The fake device has no created object, so simulate
+    // the required manual review acknowledgement before continuing this test.
+    assert(provider.pending_upload_intent_unresolved());
+    assert(provider.acknowledge_pending_upload_intent_reviewed().ok());
     assert(mtp_wire_session_close(&session).ok());
     assert(reconnected_fake.input_offset==reconnected_fake.input_size);
 
