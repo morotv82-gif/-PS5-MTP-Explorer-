@@ -87,6 +87,29 @@ int main() {
         assert(recovered.mark_cleared().ok());
     }
 
+    // Intent records must reject traversal, absolute paths, empty path
+    // components, embedded NULs, and sizes outside one MTP container.
+    {
+        PendingUploadJournal validation(directory_fd);
+        assert(validation.store_intent(0x11223344u, 0xffffffffu, 1,
+                                       "../escape.bin", "SERIAL-A").code ==
+               ErrorCode::InvalidArgument);
+        assert(validation.store_intent(0x11223344u, 0xffffffffu, 1,
+                                       "/absolute.bin", "SERIAL-A").code ==
+               ErrorCode::InvalidArgument);
+        assert(validation.store_intent(0x11223344u, 0xffffffffu, 1,
+                                       "folder//file.bin", "SERIAL-A").code ==
+               ErrorCode::InvalidArgument);
+        const std::string nul_name("bad\0name.bin", 12);
+        assert(validation.store_intent(0x11223344u, 0xffffffffu, 1,
+                                       nul_name, "SERIAL-A").code ==
+               ErrorCode::InvalidArgument);
+        assert(validation.store_intent(0x11223344u, 0xffffffffu,
+                                       0xffffffffu, "oversized.bin",
+                                       "SERIAL-A").code ==
+               ErrorCode::InvalidArgument);
+    }
+
     // A torn/corrupt tail must fail closed; it must never be interpreted as a
     // valid pending object or silently erase the last durable state.
     const int journal_fd = ::openat(directory_fd, ".ps5-mtp-upload-journal",
