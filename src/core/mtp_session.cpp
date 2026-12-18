@@ -1,5 +1,6 @@
 #include "mtp_explorer/mtp_session.hpp"
 #include "mtp_explorer/mtp_object_info.hpp"
+#include "mtp_explorer/mtp_object_info_upload.hpp"
 
 #include <array>
 #include <limits>
@@ -358,6 +359,41 @@ Status MtpSession::send_object_info_data(std::uint32_t storage_id,
     if (!s.ok()) { poisoned_ = true; return s; }
     if (response != kMtpResponseOk)
         return protocol_error("Android device rejected SendObjectInfo");
+    return Status::success();
+}
+
+
+Status MtpSession::upload_object(const MtpObjectInfoUpload& upload,
+                                 MtpDataSource source, void* source_context,
+                                 std::uint32_t& object_handle,
+                                 MtpCancelCheck is_cancelled,
+                                 void* cancel_context) {
+    if (!open_)
+        return Status::failure(ErrorCode::InvalidArgument, "Open the MTP session first");
+    if (!source)
+        return Status::failure(ErrorCode::InvalidArgument, "MTP upload source is missing");
+
+    std::vector<std::uint8_t> dataset;
+    Status s = build_mtp_object_info_dataset(upload, dataset);
+    if (!s.ok()) return s;
+
+    std::vector<std::uint32_t> parameters;
+    s = send_object_info_data(upload.storage_id, upload.parent_object,
+                              dataset.data(), dataset.size(), parameters);
+    if (!s.ok()) return s;
+    if (parameters.size() != 3 ||
+        parameters[0] != upload.storage_id ||
+        parameters[1] != upload.parent_object ||
+        parameters[2] == 0 ||
+        parameters[2] == std::numeric_limits<std::uint32_t>::max()) {
+        poisoned_ = true;
+        return protocol_error("SendObjectInfo returned invalid storage, parent, or object handle");
+    }
+
+    object_handle = parameters[2];
+    s = send_object_stream(upload.size_bytes, source, source_context,
+                           is_cancelled, cancel_context);
+    if (!s.ok()) return s;
     return Status::success();
 }
 
