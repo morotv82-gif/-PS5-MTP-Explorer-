@@ -1,0 +1,39 @@
+#include <dev/usb/usb_ioctl.h>
+
+#include <cstddef>
+
+static_assert(USB_TEMP_MTP == 2, "Expected MTP USB template constant");
+static_assert(USB_FS_MAX_BUFSIZE == (1U << 18), "Unexpected USB FS buffer limit");
+static_assert(sizeof(usb_device_info) > 0, "USB device info ABI is missing");
+static_assert(sizeof(usb_fs_endpoint) > 0, "USB endpoint ABI is missing");
+static_assert(sizeof(usb_fs_init) > 0, "USB FS init ABI is missing");
+static_assert(sizeof(usb_fs_open) > 0, "USB FS open ABI is missing");
+
+static volatile unsigned long usb_ioctl_requests[] = {
+    USB_DISCOVER,
+    USB_DEVICEINFO,
+    USB_GET_DEVICE_DESC,
+    USB_GET_CONFIG_DESC,
+    USB_CLAIM_INTERFACE,
+    USB_RELEASE_INTERFACE,
+    USB_FS_INIT,
+    USB_FS_UNINIT,
+    USB_FS_OPEN,
+    USB_FS_CLOSE,
+    USB_FS_START,
+    USB_FS_STOP,
+    USB_FS_COMPLETE
+};
+
+int main() {
+    usb_device_info device_info{};
+    usb_fs_endpoint endpoint{};
+    usb_fs_init init{};
+    usb_fs_open open{};
+    usb_fs_start start{};
+    usb_fs_complete complete{};
+
+    const std::size_t abi_size = sizeof(device_info) + sizeof(endpoint) +
+        sizeof(init) + sizeof(open) + sizeof(start) + sizeof(complete);
+    return (abi_size == 0 || usb_ioctl_requests[0] == 0) ? 1 : 0;
+}
