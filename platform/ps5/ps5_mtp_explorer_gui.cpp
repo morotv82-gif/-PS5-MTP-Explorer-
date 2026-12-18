@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -188,6 +189,48 @@ bool connect_mtp(
         : "CONNECTED - " + std::to_string(model.roots().size()) +
           " COMBINED STORAGE ROOTS";
     return true;
+}
+
+void best_effort_cleanup_before_exit(
+    Ps5UsbMtpConnection& connection,
+    mtp_explorer::MtpWireFileSystemProvider* phone_provider) {
+    if (!phone_provider || !phone_provider->has_pending_upload_cleanup())
+        return;
+
+    if (connection.connected && connection.session.poisoned)
+        (void)ps5_usb_mtp_connection_lost(&connection);
+
+    if (!connection.connected) {
+        const int error = ps5_usb_mtp_connection_open(
+            &connection, 8, 16, 64 * 1024, 16 * 1024 * 1024);
+        if (error != 0) {
+            std::printf("Pending MTP cleanup deferred; reconnect errno=%d\n", error);
+            return;
+        }
+        const mtp_explorer::MtpWireStatus wire =
+            mtp_explorer::mtp_wire_browser_init(
+                &browser, &connection.session,
+                storage_ids, kStorageCapacity,
+                object_handles, kObjectCapacity,
+                dataset_memory, kDatasetCapacity);
+        if (!wire.ok()) {
+            std::printf("Pending MTP cleanup deferred; browser init failed=%u\n",
+                        static_cast<unsigned>(wire.error));
+            (void)ps5_usb_mtp_connection_close(&connection);
+            return;
+        }
+        phone_provider->reset_device_identity_cache();
+    }
+
+    const mtp_explorer::Status cleanup =
+        phone_provider->retry_pending_upload_cleanup();
+    if (!cleanup.ok()) {
+        std::printf("Pending MTP cleanup remains: %s\n", cleanup.message.c_str());
+    } else if (phone_provider->has_pending_upload_cleanup()) {
+        std::printf("Pending MTP object was not deleted because device identity needs confirmation.\n");
+    } else {
+        std::printf("Incomplete MTP object cleanup completed before exit.\n");
+    }
 }
 
 struct CopyUiContext {
@@ -691,6 +734,7 @@ int main(int, char**) {
         SDL_Delay(16);
     }
 
+    best_effort_cleanup_before_exit(connection, phone_provider.get());
     composite.reset();
     phone_provider.reset();
     if (connection.connected)
