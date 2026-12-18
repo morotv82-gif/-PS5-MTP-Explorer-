@@ -20,28 +20,25 @@ The Android phone-to-PS5 USB Host connection is treated as available for protoco
 
 ## Current implementation
 
-- Provider-neutral file and transfer models.
-- MTP container-header encode/decode with bounded length validation.
-- Callback-based bulk transport contract and MTP session transaction handling.
-- DeviceInfo, StorageIDs, StorageInfo, ObjectHandles, and ObjectInfo parsers with bounded lengths and UTF-16LE validation.
-- Transactional directory listing using GetObjectHandles followed by GetObjectInfo.
-- MTP GetObject data-in streaming and SendObjectInfo / SendObject data-out streaming APIs, using fixed 16 KiB buffers.
-- MTP ObjectInfo upload dataset builder with strict UTF-8 validation, UTF-16LE encoding, and safe filename checks.
-- High-level upload orchestration validates the SendObjectInfo response tuple before streaming SendObject.
-- Platform-neutral file streaming interfaces with partial-read/partial-write handling, cancellation, progress callbacks, exact-size checks, and temporary-write/commit/abort semantics.
-- MTP-to-file and file-to-MTP transfer bridges: `download_mtp_object` writes streamed Android objects through an atomic writer; `upload_file_to_mtp` streams a PS5-side reader into the MTP upload sequence.
-- A provider-neutral `FileSystemProvider` contract for enumerating PS5 storage roots, listing directories, opening readers, and creating atomic writers; storage roots are represented by opaque IDs rather than assumed filesystem paths.
-- Root-relative path validation rejects traversal components, absolute paths, malformed UTF-8, control characters, and platform-specific separators.
-- Host-side fake-transport and in-memory transfer tests are registered in CMake; GitHub Actions successfully built the project and passed all 11 CTest tests (18 Dec 2026).
+- Provider-neutral file, storage-root, browser, and transfer models.
+- MTP container parsing, bounded dataset validation, USB bulk transport contracts, session handling, and storage/object enumeration.
+- Streamed MTP downloads and uploads with fixed-size buffers, partial-I/O handling, progress, cancellation, and exact-size checks.
+- Upload response validation, safe UTF-8/UTF-16LE ObjectInfo handling, same-device cleanup checks, and fail-closed handling for malformed or mismatched responses.
+- A rooted POSIX filesystem provider with descriptor-relative traversal, symlink protections, temporary writes, and no-overwrite atomic publication.
+- A PS5 USB host adapter, runtime storage-root registry, and SDL2/DualSense GUI payload.
+- Cross-provider browsing and file transfers between Android MTP storage and discovered PS5 storage roots.
+- A provider-neutral transfer queue with progress, average speed, ETA, cancellation, and partial-result reporting.
+- Bounded recursive directory-copy planning and execution, including nested and empty folders, existing-directory reuse, conflict renaming, and configurable depth/entry/job limits.
+- Host CI currently passes all 38 CTest targets. The PS5 SDK probe workflow and full Payload SDK build have also passed compilation/link and ELF checks. These results do not replace physical-console testing.
 
-## Still pending
+## Remaining work
 
-- Host CMake build and all 11 CTest tests pass in GitHub Actions; rerun after subsequent code changes.
-- Add robust large-directory limits and per-entry error policy; no unsupported pagination is assumed.
-- Implement the concrete PS5 USB Host adapter against a verified runtime API.
-- Implement the PS5 filesystem adapter, including root confinement, symlink/reparse-point handling, temporary files, and atomic publication where supported.
-- Build the controller UI and package the PS5 payload.
-- Perform PS5 SDK compilation and real-console testing.
+- Run the diagnostic and GUI payloads on the physical PS5 and record actual firmware/runtime observations.
+- Verify Android USB discovery, interface claim/release, bulk endpoints, MTP session, storage listing, reconnect, and clean shutdown on-console.
+- Exercise Android-to-PS5 and PS5-to-Android transfers, including nested/empty folders, conflicts, non-ASCII names, zero-byte and large files, cancellation, and destination-full behavior.
+- Verify actual internal/external mount visibility, permissions, free-space reporting, temporary-spool capacity, DualSense mappings, rendering, and input polling.
+- Add persistent recovery metadata for interrupted MTP uploads; current pending-object cleanup state is held in memory and can be lost if the process terminates.
+- Do not mark the project release-ready until physical-console acceptance checks pass.
 
 ## Important filesystem safety boundary
 
