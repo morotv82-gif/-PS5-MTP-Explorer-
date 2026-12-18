@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <cstring>
 
+using namespace mtp_explorer;
+
 struct FakeWire {
     uint8_t input[2048]{}; size_t input_size{0}; size_t input_offset{0};
     uint8_t output[512]{}; size_t output_size{0}; size_t max_chunk{7};
@@ -32,8 +34,6 @@ static int fake_write(void* ctx,const uint8_t* in,uint32_t size,uint32_t* actual
     for(size_t i=0;i<n;++i)f.output[f.output_size+i]=in[i];
     f.output_size+=n; *actual=static_cast<uint32_t>(n); return 0;
 }
-
-using namespace mtp_explorer;
 
 int main() {
     const uint8_t ids_wire[]={2,0,0,0, 0x11,0x22,0x33,0x44, 0xaa,0xbb,0xcc,0xdd};
