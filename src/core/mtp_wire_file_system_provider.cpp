@@ -162,9 +162,21 @@ public:
         return Status::success();
     }
 
+    bool reports_commit_progress() const noexcept override { return true; }
+
+    void set_transfer_callbacks(CancelCheck cancel_check, void* cancel_context,
+                                TransferProgress progress, void* progress_context) noexcept override {
+        cancel_check_ = cancel_check;
+        cancel_context_ = cancel_context;
+        progress_callback_ = progress;
+        progress_context_ = progress_context;
+    }
+
     Status commit() override {
         if (!begun_ || !spool_)
             return Status::failure(ErrorCode::InvalidArgument, "MTP upload writer is not active");
+        if (cancel_requested())
+            return Status::failure(ErrorCode::Cancelled, "MTP upload cancelled before remote object creation");
         if (written_ != expected_size_)
             return Status::failure(ErrorCode::IoError, "Upload byte count differs from declared file size");
         if (std::fflush(spool_) != 0)
@@ -205,7 +217,8 @@ public:
             return (*produced == 0 && std::ferror(input->file)) ? 1 : 0;
         };
         wire = mtp_wire_send_object_stream(browser_.session, expected_size_,
-            read_spool, &source, nullptr, nullptr);
+            read_spool, &source, &MtpWireUploadWriter::cancel_callback, this,
+            progress_callback_, progress_context_);
         if (!wire.ok()) return convert_status(wire);
 
         std::fclose(spool_);
@@ -225,6 +238,15 @@ public:
     }
 
 private:
+    bool cancel_requested() const noexcept {
+        return cancel_check_ && cancel_check_(cancel_context_);
+    }
+
+    static int cancel_callback(void* opaque) noexcept {
+        auto* self = static_cast<MtpWireUploadWriter*>(opaque);
+        return self && self->cancel_requested() ? 1 : 0;
+    }
+
     Status resolve_destination() {
         MtpWireStatus wire = mtp_wire_browser_open_storage(&browser_, storage_id_);
         if (!wire.ok()) return convert_status(wire);
@@ -263,6 +285,10 @@ private:
     uint64_t written_{0};
     uint32_t parent_handle_{0};
     bool begun_{false};
+    CancelCheck cancel_check_{nullptr};
+    void* cancel_context_{nullptr};
+    TransferProgress progress_callback_{nullptr};
+    void* progress_context_{nullptr};
 };
 }
 
