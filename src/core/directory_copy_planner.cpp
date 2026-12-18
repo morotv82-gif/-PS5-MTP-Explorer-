@@ -136,6 +136,10 @@ Status plan_directory_copy(
             const auto da = depth(a), db = depth(b);
             return da == db ? a < b : da < db;
         });
+    std::sort(plan.files.begin(), plan.files.end(),
+        [](const DirectoryCopyFile& a, const DirectoryCopyFile& b) {
+            return a.source_relative_path < b.source_relative_path;
+        });
     return Status::success();
 }
 } // namespace mtp_explorer
