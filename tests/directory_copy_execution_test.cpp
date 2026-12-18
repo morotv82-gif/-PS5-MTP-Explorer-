@@ -135,6 +135,7 @@ int main() {
     const std::vector<std::uint8_t> nested={9,8,7};
     source.add_dir("alpha"); source.add_dir("alpha/nested"); source.add_dir("empty");
     source.add_file("alpha/a.txt",a);
+    source.add_file("alpha/zero.bin",{});
     source.add_file("alpha/nested/deep.txt",nested);
     source.add_file("root.txt",{5,6});
     destination.add_file("root.txt",{99});
@@ -143,7 +144,7 @@ int main() {
     assert(plan_directory_copy(source,"root","",destination,
         "root",true,"",limits,plan).ok());
     assert(plan.destination_directories.size()==3);
-    assert(plan.files.size()==3);
+    assert(plan.files.size()==4);
     auto root_job=std::find_if(plan.files.begin(),plan.files.end(),
         [](const DirectoryCopyFile& f){return f.source_relative_path=="root.txt";});
     assert(root_job!=plan.files.end());
@@ -172,10 +173,12 @@ int main() {
 
     DirectoryCopyExecutionResult result;
     assert(execute_directory_copy_plan(source,"root",destination,"root",plan,result).ok());
-    assert(result.completed_files==3 && result.created_directories==3 && !result.partial);
+    assert(result.completed_files==4 && result.created_directories==3 && !result.partial);
     assert(destination.dirs.count("alpha/nested")==1);
     assert(destination.dirs.count("empty")==1);
     assert(destination.files["alpha/a.txt"]==a);
+    assert(destination.files.count("alpha/zero.bin")==1);
+    assert(destination.files["alpha/zero.bin"].empty());
     assert(destination.files["alpha/nested/deep.txt"]==nested);
     assert(destination.files["root.txt"]==std::vector<std::uint8_t>({99}));
     assert(destination.files["root (1).txt"]==std::vector<std::uint8_t>({5,6}));
