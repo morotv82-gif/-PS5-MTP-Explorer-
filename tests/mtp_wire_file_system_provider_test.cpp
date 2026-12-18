@@ -314,15 +314,16 @@ int main(){
     response(reconnected_fake,1);
     data(reconnected_fake,0x1005,2,storage_info,sizeof(storage_info));
     response(reconnected_fake,2);
-    // A later upload receives a malformed SendObjectInfo tuple. The provider
-    // must reject it before sending any object payload.
-    data(reconnected_fake,0x1005,3,storage_info,sizeof(storage_info));response(reconnected_fake,3);
-    data(reconnected_fake,0x1007,4,root_handles,sizeof(root_handles));response(reconnected_fake,4);
-    data(reconnected_fake,0x1008,5,folder,folder_n);response(reconnected_fake,5);
-    data(reconnected_fake,0x1008,6,file,file_n);response(reconnected_fake,6);
+    // The next upload refreshes the device serial, then receives a malformed
+    // SendObjectInfo tuple. It must retain the intent and send no payload.
+    data(reconnected_fake,0x1001,3,device_info_data,device_info_size);response(reconnected_fake,3);
+    data(reconnected_fake,0x1005,4,storage_info,sizeof(storage_info));response(reconnected_fake,4);
+    data(reconnected_fake,0x1007,5,root_handles,sizeof(root_handles));response(reconnected_fake,5);
+    data(reconnected_fake,0x1008,6,folder,folder_n);response(reconnected_fake,6);
+    data(reconnected_fake,0x1008,7,file,file_n);response(reconnected_fake,7);
     const uint32_t mismatched_send_info_params[]={0x11223344u,7u,12u};
-    response_params(reconnected_fake,7,mismatched_send_info_params,3);
-    response(reconnected_fake,8); // CloseSession
+    response_params(reconnected_fake,8,mismatched_send_info_params,3);
+    response(reconnected_fake,9); // CloseSession
     mtp_wire_session_init(&session,{&reconnected_fake,write_wire,read_wire});
     assert(mtp_wire_session_open(&session).ok());
     assert(provider.has_pending_upload_cleanup());
@@ -338,13 +339,7 @@ int main(){
     assert(provider.pending_upload_device_serial()=="SERIAL-A");
     assert(provider.current_device_serial().empty());
     assert(provider.pending_upload_intent_unresolved());
-    std::fprintf(stderr, "after reconnect enumerate output=%zu unresolved=%d pending=%d\\n",
-        reconnected_fake.output_size, provider.pending_upload_intent_unresolved() ? 1 : 0,
-        provider.has_pending_upload_cleanup() ? 1 : 0);
     assert(provider.acknowledge_pending_upload_intent_reviewed().ok());
-    std::fprintf(stderr, "after acknowledge output=%zu unresolved=%d pending=%d\\n",
-        reconnected_fake.output_size, provider.pending_upload_intent_unresolved() ? 1 : 0,
-        provider.has_pending_upload_cleanup() ? 1 : 0);
     assert(!provider.has_pending_upload_cleanup());
     PendingUploadJournalEntry cleaned_record{};
     bool cleaned_record_found = false;
@@ -354,7 +349,6 @@ int main(){
 
     std::unique_ptr<AtomicFileWriter> mismatched_writer;
     assert(provider.create_atomic_writer("287454020",mismatched_writer).ok());
-    std::fprintf(stderr, "after create writer output=%zu\\n", reconnected_fake.output_size);
     MemoryReader mismatched_source(upload_bytes);
     const Status mismatched_status=copy_stream(
         mismatched_source,*mismatched_writer,"bad-parent.bin",upload_bytes.size(),false);
@@ -364,25 +358,6 @@ int main(){
     bool malformed_intent_found = false;
     assert(active_journal.load(malformed_intent_record, malformed_intent_found).ok());
     assert(malformed_intent_found);
-    std::fprintf(stderr, "mismatched upload: %s; journal state=%u; unresolved=%d\\n",
-        mismatched_status.message.c_str(),
-        static_cast<unsigned>(malformed_intent_record.state),
-        provider.pending_upload_intent_unresolved() ? 1 : 0);
-    for (size_t offset = 0; offset + 12 <= reconnected_fake.output_size;) {
-        const uint32_t length = static_cast<uint32_t>(reconnected_fake.output[offset]) |
-            (static_cast<uint32_t>(reconnected_fake.output[offset + 1]) << 8) |
-            (static_cast<uint32_t>(reconnected_fake.output[offset + 2]) << 16) |
-            (static_cast<uint32_t>(reconnected_fake.output[offset + 3]) << 24);
-        if (length < 12 || length > reconnected_fake.output_size - offset) break;
-        const uint16_t code = static_cast<uint16_t>(reconnected_fake.output[offset + 6]) |
-            (static_cast<uint16_t>(reconnected_fake.output[offset + 7]) << 8);
-        const uint32_t tx = static_cast<uint32_t>(reconnected_fake.output[offset + 8]) |
-            (static_cast<uint32_t>(reconnected_fake.output[offset + 9]) << 8) |
-            (static_cast<uint32_t>(reconnected_fake.output[offset + 10]) << 16) |
-            (static_cast<uint32_t>(reconnected_fake.output[offset + 11]) << 24);
-        std::fprintf(stderr, "MTP OUT code=%04x tx=%u len=%u\\n", code, tx, length);
-        offset += length;
-    }
     assert(malformed_intent_record.state == PendingUploadJournalState::Intent);
     bool mismatched_payload_seen=false;
     for(size_t i=0;i+upload_bytes.size()<=reconnected_fake.output_size;++i) {
