@@ -37,12 +37,13 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - Generic file streaming with bounded buffers, partial I/O, cancellation, progress, exact-size checks, and temporary-write/commit/abort semantics.
 - MTP-to-filesystem and filesystem-to-MTP bridge functions, plus a provider-neutral PS5 storage-root/filesystem adapter contract.
 - Path validation and bridge tests for streamed download, size mismatch, and traversal rejection.
+- File-to-MTP upload bridge tests for partial source reads, progress, cancellation, metadata-response mismatch, source failure, and zero-byte files.
 - Architecture and roadmap explicitly target PS5 homebrew.
 
 Still pending:
 - Execute the complete host CMake/CTest suite and resolve any failures; current CI run status has not been confirmed.
 - Safe large-directory limits and robust per-entry error policy; GetObjectHandles returns one dataset and no unsupported pagination is assumed.
-- Add fake-transport tests for the file-to-MTP upload bridge and more failure/cancellation cases.
+- Expand fake-transport coverage for upload bridge edge cases and malformed device responses.
 - Implement the concrete PS5 USB Host adapter against a verified runtime API.
 - Implement the PS5 filesystem adapter, including root confinement, symlink/reparse-point handling, temporary files, and atomic publication where supported.
 - Verify internal/external storage visibility and write permissions on the actual console.
