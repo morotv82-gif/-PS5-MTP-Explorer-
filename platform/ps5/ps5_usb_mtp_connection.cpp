@@ -4,6 +4,20 @@
 
 namespace {
 
+constexpr uint16_t kMtpBulkTimeoutMs = 5000;
+
+int wire_bulk_read(void* context, uint8_t* buffer, uint32_t capacity,
+                   uint32_t* transferred) {
+    return ps5_usb_mtp_bulk_read(context, buffer, capacity,
+                                 kMtpBulkTimeoutMs, transferred);
+}
+
+int wire_bulk_write(void* context, const uint8_t* buffer, uint32_t size,
+                    uint32_t* transferred) {
+    return ps5_usb_mtp_bulk_write(context, buffer, size,
+                                  kMtpBulkTimeoutMs, transferred);
+}
+
 int to_errno(const mtp_explorer::MtpWireStatus& status) {
     if (status.system_error) return status.system_error;
     switch (status.error) {
@@ -40,7 +54,7 @@ int ps5_usb_mtp_connection_open(Ps5UsbMtpConnection* connection,
     if (device_error) return device_error;
 
     const mtp_explorer::MtpWireTransport transport{
-        &connection->device, ps5_usb_mtp_bulk_write, ps5_usb_mtp_bulk_read
+        &connection->device, wire_bulk_write, wire_bulk_read
     };
     mtp_explorer::mtp_wire_session_init(
         &connection->session, transport, max_container_size);
