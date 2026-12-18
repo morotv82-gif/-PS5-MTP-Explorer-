@@ -24,7 +24,6 @@ Status find_mtp_usb_interface(const std::uint8_t* data, std::size_t size,
 
     bool in_candidate = false;
     MtpUsbInterface candidate{};
-    bool found = false;
     std::size_t offset = 0;
     while (offset < total) {
         if (total - offset < 2)
@@ -38,6 +37,11 @@ Status find_mtp_usb_interface(const std::uint8_t* data, std::size_t size,
 
         const std::uint8_t* d = data + offset;
         if (type == kUsbDescriptorInterface) {
+            if (in_candidate && candidate.bulk_in_endpoint && candidate.bulk_out_endpoint) {
+                output = candidate;
+                return Status::success();
+            }
+            in_candidate = false;
             if (length < 9)
                 return Status::failure(ErrorCode::ProtocolError,
                                        "Truncated USB interface descriptor");
@@ -79,15 +83,6 @@ Status find_mtp_usb_interface(const std::uint8_t* data, std::size_t size,
         offset += length;
     }
 
-    // A configuration may contain multiple alternate settings. Select the
-    // first complete matching interface; incomplete matches do not mask later ones.
-    // Keep malformed duplicates within a candidate rejected above.
-    (void)found;
-    if (candidate.interface_number || candidate.bulk_in_endpoint ||
-        candidate.bulk_out_endpoint) {
-        // Candidate is only accepted if the currently active matching interface
-        // has both required bulk directions.
-    }
     if (in_candidate && candidate.bulk_in_endpoint && candidate.bulk_out_endpoint) {
         output = candidate;
         return Status::success();
