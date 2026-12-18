@@ -1,4 +1,4 @@
-name: PS5 SDK POSIX and MTP codec probes
+name: PS5 SDK POSIX and MTP probes
 
 on:
   push:
@@ -55,7 +55,7 @@ jobs:
       - name: Compile and link POSIX and MTP codec probes
         run: |
           cmake --build build-ps5 \
-            --target ps5_sdk_posix_probe ps5_sdk_mtp_container_probe \
+            --target ps5_sdk_posix_probe ps5_sdk_mtp_container_probe ps5_sdk_mtp_dataset_reader_probe \
             --verbose
 
       - name: Verify output formats
@@ -64,6 +64,8 @@ jobs:
           file build-ps5/ps5_sdk_mtp_container_probe
           readelf --file-header build-ps5/ps5_sdk_posix_probe
           readelf --file-header build-ps5/ps5_sdk_mtp_container_probe
+          file build-ps5/ps5_sdk_mtp_dataset_reader_probe
+          readelf --file-header build-ps5/ps5_sdk_mtp_dataset_reader_probe
 
       - name: Upload POSIX probe ELF
         uses: actions/upload-artifact@v4
@@ -77,4 +79,11 @@ jobs:
         with:
           name: ps5-sdk-mtp-container-probe-elf
           path: build-ps5/ps5_sdk_mtp_container_probe
+          if-no-files-found: error
+
+      - name: Upload MTP dataset reader probe ELF
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps5-sdk-mtp-dataset-reader-probe-elf
+          path: build-ps5/ps5_sdk_mtp_dataset_reader_probe
           if-no-files-found: error
