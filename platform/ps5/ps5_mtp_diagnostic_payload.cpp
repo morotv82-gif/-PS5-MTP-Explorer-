@@ -4,6 +4,7 @@
 #include "mtp_explorer/mtp_wire_file_system_provider.hpp"
 
 #include <cstdio>
+#include <cstdint>
 #include <cstdlib>
 #include <vector>
 
