@@ -7,17 +7,54 @@
 #endif
 #include <poll.h>
 #include <stddef.h>
+#include <stdint.h>
+#include <limits.h>
+#include <time.h>
 #include <sys/ioctl.h>
 
 #define PS5_USB_IN_INDEX 0
 #define PS5_USB_OUT_INDEX 1
+
+static int remaining_poll_timeout(const struct timespec* deadline,
+                                  int* timeout_ms) {
+    struct timespec now;
+    int64_t seconds;
+    int64_t nanoseconds;
+    uint64_t remaining_ns;
+    uint64_t rounded_ms;
+
+    if (!deadline || !timeout_ms) return EINVAL;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) < 0)
+        return errno ? errno : EIO;
+
+    seconds = (int64_t)deadline->tv_sec - (int64_t)now.tv_sec;
+    nanoseconds = (int64_t)deadline->tv_nsec - (int64_t)now.tv_nsec;
+    if (nanoseconds < 0) {
+        --seconds;
+        nanoseconds += 1000000000LL;
+    }
+    if (seconds < 0 || (seconds == 0 && nanoseconds <= 0)) {
+        *timeout_ms = 0;
+        return 0;
+    }
+
+    remaining_ns = (uint64_t)seconds * 1000000000ULL +
+                   (uint64_t)nanoseconds;
+    rounded_ms = (remaining_ns + 999999ULL) / 1000000ULL;
+    *timeout_ms = rounded_ms > (uint64_t)INT_MAX
+        ? INT_MAX : (int)rounded_ms;
+    return 0;
+}
 
 static int transfer(Ps5UsbFsBulkDevice* device, int index, void* buffer,
                     uint32_t size, uint16_t timeout_ms, uint32_t* transferred) {
     struct usb_fs_start start;
     struct usb_fs_complete complete;
     struct pollfd descriptor;
+    struct timespec deadline;
     int rc;
+    int poll_timeout;
+    int error;
     uint32_t actual;
 
     if (transferred) *transferred = 0;
@@ -47,6 +84,16 @@ static int transfer(Ps5UsbFsBulkDevice* device, int index, void* buffer,
     descriptor.fd = device->fd;
     descriptor.events = POLLIN;
     descriptor.revents = 0;
+    if (clock_gettime(CLOCK_MONOTONIC, &deadline) < 0) {
+        device->poisoned = 1;
+        return errno ? errno : EIO;
+    }
+    deadline.tv_sec += timeout_ms / 1000;
+    deadline.tv_nsec += (long)(timeout_ms % 1000) * 1000000L;
+    if (deadline.tv_nsec >= 1000000000L) {
+        ++deadline.tv_sec;
+        deadline.tv_nsec -= 1000000000L;
+    }
 
     for (;;) {
         complete = {};
@@ -59,7 +106,12 @@ static int transfer(Ps5UsbFsBulkDevice* device, int index, void* buffer,
         if (errno == EINTR) continue;
 
         descriptor.revents = 0;
-        rc = poll(&descriptor, 1, timeout_ms);
+        error = remaining_poll_timeout(&deadline, &poll_timeout);
+        if (error != 0) {
+            device->poisoned = 1;
+            return error;
+        }
+        rc = poll(&descriptor, 1, poll_timeout);
         if (rc == 0) {
             struct usb_fs_stop stop;
             stop = {};
