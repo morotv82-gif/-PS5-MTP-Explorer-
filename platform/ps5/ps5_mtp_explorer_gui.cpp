@@ -303,7 +303,7 @@ void queued_copy_progress(void* opaque, std::uint64_t transferred,
     const SDL_Color white{235, 242, 250, 255};
     const SDL_Color muted{145, 164, 185, 255};
     fill_rect(ui->renderer, 0, 0, kScreenWidth, kScreenHeight, background);
-    fill_rect(ui->renderer, 250, 330, 1420, 420, panel);
+    fill_rect(ui->renderer, 250, 280, 1420, 650, panel);
     draw_text(ui->renderer, 330, 370, "TRANSFER QUEUE - HOLD CIRCLE TO CANCEL",
               3, white, 80);
     draw_text(ui->renderer, 330, 440,
@@ -338,6 +338,18 @@ void queued_copy_progress(void* opaque, std::uint64_t transferred,
     draw_text(ui->renderer, 330, 665,
               speed + eta + " LEFT " + std::to_string(queue_remaining) + " B",
               2, muted, 105);
+    draw_text(ui->renderer, 330, 715, "WAITING IN QUEUE:", 2, white, 50);
+    std::size_t waiting_rows = 0;
+    for (const auto& item : operation.manager->queue().items()) {
+        if (item.job.state() != mtp_explorer::TransferState::Pending) continue;
+        draw_text(ui->renderer, 350, 750 + static_cast<int>(waiting_rows) * 30,
+                  std::to_string(waiting_rows + 1) + ". " +
+                  clipped(item.job.destination(), 76),
+                  1, muted, 105);
+        if (++waiting_rows == 5) break;
+    }
+    if (waiting_rows == 0)
+        draw_text(ui->renderer, 350, 750, "NO MORE PENDING JOBS", 1, muted, 55);
     SDL_RenderPresent(ui->renderer);
 }
 
