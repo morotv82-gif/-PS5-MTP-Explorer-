@@ -1,6 +1,9 @@
 name: PS5 SDK POSIX link probe
 
 on:
+  push:
+    branches:
+      - ci/ps5-sdk-posix-link-probe
   workflow_dispatch:
 
 permissions:
