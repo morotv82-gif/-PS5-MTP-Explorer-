@@ -26,7 +26,7 @@ int main() {
     assert(::mkdir((std::string(root_path) + "/safe").c_str(), 0700) == 0);
     assert(::mkdir((std::string(outside_path) + "/secret").c_str(), 0700) == 0);
     assert(::symlink(outside_path, (std::string(root_path) + "/escape").c_str()) == 0);
-    assert(::symlink((std::string(outside_path) + "/secret"),
+    assert(::symlink((std::string(outside_path) + "/secret").c_str(),
                      (std::string(root_path) + "/safe/link").c_str()) == 0);
 
     int fd = -1;
