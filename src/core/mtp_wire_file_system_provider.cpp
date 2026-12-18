@@ -10,7 +10,8 @@
 
 namespace mtp_explorer {
 namespace {
-constexpr size_t kPageSize = 8;\nconstexpr size_t kPathLookupPageSize = 1;
+constexpr size_t kPageSize = 8;
+constexpr size_t kPathLookupPageSize = 1;
 
 Status convert_status(MtpWireStatus status) {
     if (status.ok()) return Status::success();
