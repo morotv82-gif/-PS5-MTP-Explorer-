@@ -45,8 +45,8 @@ int main() {
     assert(!find_mtp_usb_interface(bad_endpoint.data(), bad_endpoint.size(), info).ok());
 
     auto zero_packet = valid;
+    zero_packet[22] = 0;
     zero_packet[23] = 0;
-    zero_packet[24] = 0;
     assert(!find_mtp_usb_interface(zero_packet.data(), zero_packet.size(), info).ok());
     return 0;
 }
