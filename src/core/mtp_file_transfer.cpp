@@ -98,7 +98,8 @@ Status download_mtp_object(MtpSession& session, std::uint32_t object_handle,
         destination.abort();
         return s;
     }
-    return Status::success();
+    s.side_effect_committed = true;
+    return s;
 }
 
 Status upload_file_to_mtp(MtpSession& session, FileReader& source,
@@ -120,12 +121,14 @@ Status upload_file_to_mtp(MtpSession& session, FileReader& source,
         created_object_handle = 0;
         return s;
     }
+    // SendObject has completed and the device returned an object handle. Keep
+    // the publication fact even if local accounting detects a mismatch.
+    s.side_effect_committed = true;
     if (context.transferred != upload.size_bytes) {
-        created_object_handle = 0;
-        return Status::failure(ErrorCode::IoError,
-                               "Uploaded byte count differs from declared object size");
+        return Status::completed_with_warning(
+            "Remote object was created, but uploaded byte accounting differs from declared size");
     }
-    return Status::success();
+    return s;
 }
 
 
