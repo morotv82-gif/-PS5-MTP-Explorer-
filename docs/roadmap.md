@@ -219,11 +219,25 @@ The MTP operation is covered at the ObjectInfo dataset level; a full fake-transp
 - Reuses the planner-selected destination basename and relies on the destination atomic writer to reject a race-time collision rather than overwrite.
 - Host tests cover directory creation order, cancellation before mutation, and failure reporting. Full file execution still needs integration coverage with a destination provider that supports directory creation and atomic writes.
 
-### Remaining recursive execution requirements
+### PS5 GUI recursive folder-copy integration
 
-- Integrate the sequential executor with the GUI TransferManager/progress screen without introducing background-thread races.
+- The GUI now routes selected folders through the bounded recursive planner instead of the previous flat direct-child batch.
+- GUI limits are 32 directory levels, 4,096 total entries, and 256 file jobs per batch.
+- New destination directories are created parent-first before file jobs are queued; existing destination directories are reused.
+- Each planned file retains its source-relative path and destination subdirectory. Planner-selected renamed basenames are passed into the existing TransferManager-compatible file-copy task.
+- File jobs run serially through the existing FIFO TransferManager and progress screen. Hold Circle cancellation is polled during directory creation and file streaming; a poisoned MTP session stops the remaining batch.
+- Unsupported/unreadable/unknown-size entries are counted as skipped. Completed files and created directories are not rolled back after cancellation or a later failure.
+- The selected folder's contents are copied into the chosen destination root; nested subdirectories are preserved, while the selected folder itself is not added as an extra wrapper directory.
+
+Validation:
+- Host Tests run #561 passed all 37 CTest targets, including `directory_copy_planner_test`: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50354705988
+- PS5 SDK POSIX and MTP probes run #414 passed: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50354705832
+- PS5 Payload SDK Full C++ Core Build run #85 passed: all 286 build steps completed, GUI and diagnostic ELF files passed ELF64/x86-64 checks, and both payload artifacts uploaded: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50354705836
+
+Still required:
 - Add end-to-end executor tests for nested file payloads, failure after one completed file, and cancellation during a file transfer.
-- Integrate recursive mode into the GUI only after execution tests and a full PS5 SDK build pass.
+- Verify directory creation, MTP folder semantics, nested file transfers, and cancellation on the physical PS5 with a real Android phone.
+- Confirm storage capacity and large-tree performance on-console; host/SDK builds do not prove runtime behavior or firmware 13.60 compatibility.
 - Skip unsupported entry kinds and unreadable files with a visible per-entry reason; do not silently count them as copied.
 - On cancellation or provider failure, stop scheduling new work, retain already completed files, and report the exact partial result. Do not attempt unsafe rollback of completed files.
 - Keep bounded memory: store a bounded traversal/queue plan and stream file contents through the existing copy service.
