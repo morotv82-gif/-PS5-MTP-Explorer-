@@ -34,15 +34,18 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - Fake-transport tests covering partial reads/writes, data phase, malformed operation codes, and a 35,000-byte streamed upload.
 - MTP ObjectInfo upload dataset builder with strict UTF-8 validation and UTF-16LE encoding.
 - High-level upload orchestration validates the SendObjectInfo response tuple before streaming SendObject.
+- Generic file streaming with bounded buffers, partial I/O, cancellation, progress, exact-size checks, and temporary-write/commit/abort semantics.
+- MTP-to-filesystem and filesystem-to-MTP bridge functions, plus a provider-neutral PS5 storage-root/filesystem adapter contract.
+- Path validation and bridge tests for streamed download, size mismatch, and traversal rejection.
 - Architecture and roadmap explicitly target PS5 homebrew.
 
 Still pending:
-- Execute the complete host CMake/CTest suite and resolve any failures.
+- Execute the complete host CMake/CTest suite and resolve any failures; current CI run status has not been confirmed.
 - Safe large-directory limits and robust per-entry error policy; GetObjectHandles returns one dataset and no unsupported pagination is assumed.
-- MTP GetObject data-in streaming API (16 KiB bounded buffer; fake-transport tests added, not yet executed).
-- MTP data-out phase (SendObjectInfo / SendObject) for uploads.
-- PS5 USB adapter binding to the selected PS5 runtime.
-- PS5 filesystem adapter and safe destination-path handling.
+- Add fake-transport tests for the file-to-MTP upload bridge and more failure/cancellation cases.
+- Implement the concrete PS5 USB Host adapter against a verified runtime API.
+- Implement the PS5 filesystem adapter, including root confinement, symlink/reparse-point handling, temporary files, and atomic publication where supported.
+- Verify internal/external storage visibility and write permissions on the actual console.
 - PS5 controller UI and packaging.
 - On-console build and testing.
 
