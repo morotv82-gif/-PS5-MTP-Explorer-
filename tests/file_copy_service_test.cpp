@@ -152,6 +152,34 @@ int main() {
         destination, "root", false, "", {}, CopyConflictPolicy::Skip,
         result).ok());
 
+    // Source metadata is not trusted as proof of the actual byte count.
+    // A short source must abort the staged destination instead of publishing it.
+    FakeProvider short_source(bytes), short_destination;
+    FileEntry short_entry = entry;
+    short_entry.size_bytes = bytes.size() + 1;
+    const Status short_result = copy_file_between_roots(
+        short_source, "root", "source.bin", short_entry,
+        short_destination, "root", true, "", {}, CopyConflictPolicy::Rename,
+        result);
+    assert(!short_result.ok());
+    assert(short_result.code == ErrorCode::IoError);
+    assert(short_destination.writer_state.aborted);
+    assert(!short_destination.writer_state.committed);
+
+    // A source larger than its advertised metadata must also be rejected;
+    // the extra-byte probe happens before AtomicFileWriter::commit().
+    FakeProvider oversized_source(bytes), oversized_destination;
+    FileEntry oversized_entry = entry;
+    oversized_entry.size_bytes = bytes.size() - 1;
+    const Status oversized_result = copy_file_between_roots(
+        oversized_source, "root", "source.bin", oversized_entry,
+        oversized_destination, "root", true, "", {}, CopyConflictPolicy::Rename,
+        result);
+    assert(!oversized_result.ok());
+    assert(oversized_result.code == ErrorCode::IoError);
+    assert(oversized_destination.writer_state.aborted);
+    assert(!oversized_destination.writer_state.committed);
+
     // Provider-neutral copy must reject directories before opening a reader.
     FileEntry directory_entry = entry;
     directory_entry.kind = EntryKind::Directory;
