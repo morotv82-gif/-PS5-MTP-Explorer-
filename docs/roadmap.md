@@ -52,6 +52,7 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 ## Verification status
 
 - GitHub Actions run 50193983259 (run #128) passed configure, build, and all 19 CTest targets after adding failure-injection coverage.
+- GitHub Actions run 50194879473 (run #132) passed configure, build, and all 20 CTest targets after adding the dedicated safe-relative-path validation suite; `safe_path_test` passed.
 - The expanded file-transfer tests now cover cancellation after the final data byte, source read failure, destination begin/write failure, and commit failure; every failure after a successful begin must abort the temporary destination.
 
 Still pending:
