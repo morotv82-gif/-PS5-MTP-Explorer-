@@ -107,6 +107,20 @@ static size_t mtp_string(uint8_t* p,const char* value){
     for(size_t i=0;i<n;++i){p[1+i*2]=static_cast<uint8_t>(value[i]);p[2+i*2]=0;}
     p[1+n*2]=0;p[2+n*2]=0;return 3+n*2;
 }
+static size_t device_info_dataset(uint8_t* p,const char* serial){
+    size_t offset=0;
+    u16(p+offset,100);offset+=2;
+    u32(p+offset,0);offset+=4;
+    u16(p+offset,100);offset+=2;
+    offset+=mtp_string(p+offset,"");
+    u16(p+offset,0);offset+=2;
+    for(size_t i=0;i<5;++i){u32(p+offset,0);offset+=4;}
+    offset+=mtp_string(p+offset,"Test Manufacturer");
+    offset+=mtp_string(p+offset,"Test Phone");
+    offset+=mtp_string(p+offset,"1.0");
+    offset+=mtp_string(p+offset,serial);
+    return offset;
+}
 static size_t object_info(uint8_t* p,bool folder,const char* name){
     for(size_t i=0;i<52;++i)p[i]=0;
     u32(p,0x11223344u);u16(p+4,folder?0x3001:0x3000);
@@ -146,29 +160,32 @@ int main(){
     data(fake,0x1008,19,file,file_n);response(fake,19);
     const uint8_t file_payload[]={'D','A','T','A'};
     data(fake,0x1009,20,file_payload,sizeof(file_payload));response(fake,20);
-    data(fake,0x1005,21,storage_info,sizeof(storage_info));response(fake,21);
-    data(fake,0x1007,22,root_handles,sizeof(root_handles));response(fake,22);
-    data(fake,0x1008,23,folder,folder_n);response(fake,23);
-    data(fake,0x1008,24,file,file_n);response(fake,24);
+    uint8_t device_info_data[256]{};
+    const size_t device_info_size=device_info_dataset(device_info_data,"SERIAL-A");
+    data(fake,0x1001,21,device_info_data,device_info_size);response(fake,21);
+    data(fake,0x1005,22,storage_info,sizeof(storage_info));response(fake,22);
+    data(fake,0x1007,23,root_handles,sizeof(root_handles));response(fake,23);
+    data(fake,0x1008,24,folder,folder_n);response(fake,24);
+    data(fake,0x1008,25,file,file_n);response(fake,25);
     const uint32_t send_info_params[]={0x11223344u,kMtpWireRootParent,9u};
-    response_params(fake,25,send_info_params,3);
-    response(fake,26);
+    response_params(fake,26,send_info_params,3);
+    response(fake,27);
     // A second upload is rejected by the device after its payload is sent.
     // The provider must issue DeleteObject before returning the failure.
-    data(fake,0x1005,27,storage_info,sizeof(storage_info));response(fake,27);
-    data(fake,0x1007,28,root_handles,sizeof(root_handles));response(fake,28);
-    data(fake,0x1008,29,folder,folder_n);response(fake,29);
-    data(fake,0x1008,30,file,file_n);response(fake,30);
+    data(fake,0x1005,28,storage_info,sizeof(storage_info));response(fake,28);
+    data(fake,0x1007,29,root_handles,sizeof(root_handles));response(fake,29);
+    data(fake,0x1008,30,folder,folder_n);response(fake,30);
+    data(fake,0x1008,31,file,file_n);response(fake,31);
     const uint32_t failed_send_info_params[]={0x11223344u,kMtpWireRootParent,10u};
-    response_params(fake,31,failed_send_info_params,3);
-    response_code(fake,32,0x2009);
-    response(fake,33); // DeleteObject cleanup
-    data(fake,0x1005,34,storage_info,sizeof(storage_info));response(fake,34);
-    data(fake,0x1007,35,root_handles,sizeof(root_handles));response(fake,35);
-    data(fake,0x1008,36,folder,folder_n);response(fake,36);
-    data(fake,0x1008,37,file,file_n);response(fake,37);
+    response_params(fake,32,failed_send_info_params,3);
+    response_code(fake,33,0x2009);
+    response(fake,34); // DeleteObject cleanup
+    data(fake,0x1005,35,storage_info,sizeof(storage_info));response(fake,35);
+    data(fake,0x1007,36,root_handles,sizeof(root_handles));response(fake,36);
+    data(fake,0x1008,37,folder,folder_n);response(fake,37);
+    data(fake,0x1008,38,file,file_n);response(fake,38);
     const uint32_t interrupted_send_info_params[]={0x11223344u,kMtpWireRootParent,11u};
-    response_params(fake,38,interrupted_send_info_params,3);
+    response_params(fake,39,interrupted_send_info_params,3);
 
 
     MtpWireSession session{};
@@ -268,12 +285,14 @@ int main(){
     mtp_wire_session_transport_lost(&session);
     FakeWire reconnected_fake{};
     response(reconnected_fake,0); // OpenSession
-    response(reconnected_fake,1); // DeleteObject for pending handle 11
-    data(reconnected_fake,0x1004,2,storage_ids,sizeof(storage_ids));
-    response(reconnected_fake,2);
-    data(reconnected_fake,0x1005,3,storage_info,sizeof(storage_info));
+    data(reconnected_fake,0x1001,1,device_info_data,device_info_size);
+    response(reconnected_fake,1); // Same phone serial verifies cleanup target.
+    response(reconnected_fake,2); // DeleteObject for pending handle 11
+    data(reconnected_fake,0x1004,3,storage_ids,sizeof(storage_ids));
     response(reconnected_fake,3);
-    response(reconnected_fake,4); // CloseSession
+    data(reconnected_fake,0x1005,4,storage_info,sizeof(storage_info));
+    response(reconnected_fake,4);
+    response(reconnected_fake,5); // CloseSession
     mtp_wire_session_init(&session,{&reconnected_fake,write_wire,read_wire});
     assert(mtp_wire_session_open(&session).ok());
     std::vector<StorageRoot> recovered_roots;
