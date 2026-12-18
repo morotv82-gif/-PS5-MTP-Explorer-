@@ -40,6 +40,13 @@ Status copy_file_between_roots(
         result.skipped = true;
         return Status::success();
     }
+    // Prevent a same-provider, same-root copy from replacing its own source.
+    if (&source_provider == &destination_provider &&
+        source_root_id == destination_root_id &&
+        source_relative_path == plan.destination_relative_path) {
+        return Status::failure(ErrorCode::InvalidArgument,
+                               "Source and destination refer to the same file");
+    }
 
     std::unique_ptr<FileReader> reader;
     status = source_provider.open_read(source_root_id, source_relative_path,
