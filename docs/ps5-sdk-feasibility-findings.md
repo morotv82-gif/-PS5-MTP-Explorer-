@@ -495,3 +495,28 @@ no-STL SDK probe. Its `open_read` and `create_atomic_writer` operations
 currently return NotImplemented, so this is browsing integration only, not
 end-to-end file transfer integration. Physical PS5 runtime validation remains
 outstanding.
+
+
+## Pull-based MTP object reads and provider download path (2026-12-18)
+
+Added `MtpWireObjectRead` and the begin/read/finish/abort API to
+`mtp_wire_session.hpp/.cpp`. It reads GetObject payloads incrementally into
+caller-provided buffers, validates the final transaction response, handles
+short USB transfers through the exact-read loop, and poisons the session if
+an active data phase is abandoned. A valid device rejection response is fully
+consumed and does not poison the synchronized session.
+
+The host-side `MtpWireFileSystemProvider::open_read` now resolves a relative
+file path through the MTP browser and returns a `FileReader` backed by this
+pull-based object reader. This enables the existing stream-copy service to
+read MTP objects into a caller-provided destination writer without buffering
+the entire file. The provider's `create_atomic_writer` remains
+NotImplemented; MTP upload through this provider is not claimed. Existing
+MTP upload tasks remain a separate integration path.
+
+The provider integration test now exercises root enumeration, directory
+navigation, opening a file, reading it in short chunks, consuming the final
+response, and EOF. Host CI passed 33/33 tests; the PS5Dev SDK compile/link
+probe also passed with the allocation-free session reader included. These
+are simulated transport and compile/link checks, not physical PS5 runtime
+validation.
