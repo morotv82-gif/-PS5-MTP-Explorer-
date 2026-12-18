@@ -44,7 +44,7 @@ int main() {
 
     MtpDeviceInfo info;
     assert(parse_mtp_device_info(bytes.data(), bytes.size(), info).ok());
-    assert(info.manufacturer == "G\\xc3\\xa9");
+    assert(info.manufacturer == "G\xc3\xa9");
     assert(info.model == "Test Phone");
     assert(info.operations_supported.size() == 2);
     assert(info.operations_supported[0] == 0x1001);
