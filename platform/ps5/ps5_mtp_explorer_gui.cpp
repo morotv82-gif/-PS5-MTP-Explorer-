@@ -585,14 +585,18 @@ int main(int, char**) {
     mtp_explorer::FileBrowserModel model;
     if (composite) (void)model.load_roots(*composite);
     bool root_view = true;
+    bool copy_mode = false;
     std::size_t root_selection = 0;
+    std::size_t copy_destination_index = 0;
+    std::string copy_source_root;
+    mtp_explorer::FileEntry copy_source_entry{};
     bool running = true;
 
     (void)connect_mtp(connection, phone_provider, ps5_provider.get(),
                       composite, model, status_message);
     if (!local_status_message.empty())
         status_message += " | " + local_status_message;
-    const mtp_explorer::BrowserButtonBindings bindings{1u, 2u, 4u, 8u, 16u};
+    const mtp_explorer::BrowserButtonBindings bindings{1u, 2u, 4u, 8u, 16u, 32u};
     std::uint32_t previous_buttons = 0;
 
     while (running) {
@@ -617,6 +621,7 @@ int main(int, char**) {
             if (SDL_JoystickNumButtons(joystick) > 12 && SDL_JoystickGetButton(joystick, 12)) current_buttons |= 2u;
             if (SDL_JoystickNumButtons(joystick) > 0 && SDL_JoystickGetButton(joystick, 0)) current_buttons |= 4u;
             if (SDL_JoystickNumButtons(joystick) > 1 && SDL_JoystickGetButton(joystick, 1)) current_buttons |= 8u;
+            if (SDL_JoystickNumButtons(joystick) > 2 && SDL_JoystickGetButton(joystick, 2)) current_buttons |= 32u;
             if (SDL_JoystickNumButtons(joystick) > 6 && SDL_JoystickGetButton(joystick, 6)) current_buttons |= 16u;
         }
         if (keys) {
@@ -625,19 +630,24 @@ int main(int, char**) {
             if (keys[SDL_SCANCODE_RETURN]) current_buttons |= 4u;
             if (keys[SDL_SCANCODE_ESCAPE]) current_buttons |= 8u;
             if (keys[SDL_SCANCODE_F5]) current_buttons |= 16u;
+            if (keys[SDL_SCANCODE_SPACE]) current_buttons |= 32u;
         }
 
         mtp_explorer::BrowserAction action{};
         if (mtp_explorer::map_browser_button_press(
                 current_buttons, previous_buttons, bindings, action)) {
-            apply_action(action, root_view, root_selection, model,
+            apply_action(action, root_view, copy_mode,
+                         root_selection, copy_destination_index,
+                         copy_source_root, copy_source_entry, model,
                          composite.get(), connection, phone_provider,
-                         ps5_provider.get(), composite,
+                         ps5_provider.get(), composite, renderer, joystick,
                          status_message, running);
         }
         previous_buttons = current_buttons;
 
-        render_ui(renderer, model, root_view, root_selection,
+        render_ui(renderer, model, root_view, copy_mode,
+                  root_selection, copy_destination_index,
+                  copy_source_root, copy_source_entry.name,
                   status_message, controller_connected);
         SDL_Delay(16);
     }
