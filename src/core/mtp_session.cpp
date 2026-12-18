@@ -343,6 +343,12 @@ Status MtpSession::upload_object(const MtpObjectInfoUpload& upload,
         return Status::failure(ErrorCode::InvalidArgument, "Open the MTP session first");
     if (!source)
         return Status::failure(ErrorCode::InvalidArgument, "MTP upload source is missing");
+    // Validate the complete Data container size before SendObjectInfo creates
+    // a remote placeholder. The 12-byte MTP header counts toward uint32 length.
+    if (upload.size_bytes > static_cast<std::uint64_t>(
+            std::numeric_limits<std::uint32_t>::max()) - kMtpContainerHeaderSize)
+        return Status::failure(ErrorCode::InvalidArgument,
+                               "Object exceeds standard MTP container limit");
 
     std::vector<std::uint8_t> dataset;
     Status s = build_mtp_object_info_dataset(upload, dataset);
