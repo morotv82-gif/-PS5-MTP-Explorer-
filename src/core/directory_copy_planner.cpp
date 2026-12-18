@@ -143,4 +143,56 @@ Status plan_directory_copy(
         });
     return Status::success();
 }
+
+Status execute_directory_copy_plan(
+    FileSystemProvider& source_provider, const std::string& source_root_id,
+    FileSystemProvider& destination_provider, const std::string& destination_root_id,
+    const DirectoryCopyPlan& plan, DirectoryCopyExecutionResult& result,
+    CancelCheck cancel_check, void* cancel_context,
+    TransferProgress progress, void* progress_context) {
+    result = {};
+    if (source_root_id.empty() || destination_root_id.empty())
+        return Status::failure(ErrorCode::InvalidArgument, "Copy roots are required");
+    const auto fail = [&result](const std::string& path, Status status) {
+        result.failed_path = path;
+        result.partial = result.created_directories != 0 || result.completed_files != 0;
+        return status;
+    };
+    for (const auto& directory : plan.destination_directories) {
+        if (cancel_check && cancel_check(cancel_context))
+            return fail(directory, Status::failure(ErrorCode::Cancelled,
+                                                   "Directory copy cancelled before directory creation"));
+        Status status = destination_provider.create_directory(destination_root_id, directory);
+        if (!status.ok()) return fail(directory, status);
+        ++result.created_directories;
+    }
+    for (const auto& file : plan.files) {
+        if (cancel_check && cancel_check(cancel_context))
+            return fail(file.destination_relative_path,
+                        Status::failure(ErrorCode::Cancelled,
+                                        "Directory copy cancelled before file transfer"));
+        const std::size_t slash = file.destination_relative_path.find_last_of('/');
+        const std::string parent = slash == std::string::npos
+            ? std::string{} : file.destination_relative_path.substr(0, slash);
+        const std::string name = slash == std::string::npos
+            ? file.destination_relative_path : file.destination_relative_path.substr(slash + 1);
+        FileEntry destination_entry = file.source_entry;
+        destination_entry.name = name;
+        FileCopyResult copy_result;
+        Status status = copy_file_between_roots(
+            source_provider, source_root_id, file.source_relative_path,
+            destination_entry, destination_provider, destination_root_id,
+            true, parent, {}, CopyConflictPolicy::Rename, copy_result,
+            cancel_check, cancel_context, progress, progress_context);
+        if (!status.ok()) return fail(file.destination_relative_path, status);
+        if (copy_result.skipped)
+            return fail(file.destination_relative_path,
+                        Status::failure(ErrorCode::IoError,
+                                        "Planned file was unexpectedly skipped"));
+        ++result.completed_files;
+    }
+    result.partial = false;
+    return Status::success();
+}
+
 } // namespace mtp_explorer
