@@ -16,6 +16,28 @@ void copy_name(char* destination, const char* source) noexcept {
     }
     destination[i] = 0;
 }
+void make_unavailable_entry(MtpWireBrowserEntry& entry,
+                            uint32_t handle) noexcept {
+    entry.handle = handle;
+    entry.metadata_valid = 0;
+    const char prefix[] = "Unavailable object #";
+    size_t name_offset = 0;
+    while (name_offset + 1 < sizeof(entry.filename) &&
+           name_offset < sizeof(prefix) - 1) {
+        entry.filename[name_offset] = prefix[name_offset];
+        ++name_offset;
+    }
+    char digits[10]{};
+    size_t digit_count = 0;
+    uint32_t value = handle;
+    do {
+        digits[digit_count++] = static_cast<char>('0' + value % 10);
+        value /= 10;
+    } while (value && digit_count < sizeof(digits));
+    while (digit_count && name_offset + 1 < sizeof(entry.filename))
+        entry.filename[name_offset++] = digits[--digit_count];
+    entry.filename[name_offset] = 0;
+}
 }
 
 MtpWireStatus mtp_wire_browser_init(MtpWireBrowser* browser, MtpWireSession* session,
@@ -133,24 +155,16 @@ MtpWireStatus mtp_wire_browser_get_page(MtpWireBrowser* browser, size_t page_off
                  status.error != MtpWireError::MalformedDataset &&
                  status.error != MtpWireError::OutputTooSmall))
                 return status;
-            entry.metadata_valid = 0;
-            const char prefix[] = "Unavailable object #";
-            size_t name_offset = 0;
-            while (name_offset + 1 < sizeof(entry.filename) &&
-                   name_offset < sizeof(prefix) - 1) {
-                entry.filename[name_offset] = prefix[name_offset];
-                ++name_offset;
-            }
-            char digits[10]{};
-            size_t digit_count = 0;
-            uint32_t value = handle;
-            do {
-                digits[digit_count++] = static_cast<char>('0' + value % 10);
-                value /= 10;
-            } while (value && digit_count < sizeof(digits));
-            while (digit_count && name_offset + 1 < sizeof(entry.filename))
-                entry.filename[name_offset++] = digits[--digit_count];
-            entry.filename[name_offset] = 0;
+            make_unavailable_entry(entry, handle);
+            entries[i] = entry;
+            ++*entries_written;
+            continue;
+        }
+        const uint32_t expected_parent = browser->depth
+            ? browser->directory_stack[browser->depth - 1] : kMtpWireRootParent;
+        if (info.storage_id != browser->current_storage_id ||
+            info.parent_object != expected_parent) {
+            make_unavailable_entry(entry, handle);
             entries[i] = entry;
             ++*entries_written;
             continue;
@@ -160,6 +174,7 @@ MtpWireStatus mtp_wire_browser_get_page(MtpWireBrowser* browser, size_t page_off
         entry.object_format = info.object_format;
         entry.association_type = info.association_type;
         entry.is_directory = is_directory(info) ? 1 : 0;
+        entry.size_known = !entry.is_directory && info.compressed_size != 0xffffffffu;
         copy_name(entry.filename, info.filename);
         entries[i] = entry;
         ++*entries_written;
