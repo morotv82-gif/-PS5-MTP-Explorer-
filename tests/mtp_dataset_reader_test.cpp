@@ -22,6 +22,13 @@ int main() {
         assert(mtp_dataset_read_u64(bytes, sizeof(bytes), &offset, &c) == MtpDatasetReadResult::TruncatedInput);
         assert(offset == 6 && c == 0);
     }
+    {
+        const uint8_t bytes[] = {0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01};
+        size_t offset = 0;
+        uint64_t value = 0;
+        assert(mtp_dataset_read_u64(bytes, sizeof(bytes), &offset, &value) == MtpDatasetReadResult::Ok);
+        assert(value == UINT64_C(0x0102030405060708) && offset == sizeof(bytes));
+    }
 
     {
         const uint8_t empty[] = {0};
