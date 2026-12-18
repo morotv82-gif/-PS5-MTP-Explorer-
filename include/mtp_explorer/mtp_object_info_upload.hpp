@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mtp_explorer/result.hpp"
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
