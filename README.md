@@ -37,7 +37,7 @@ The Android phone-to-PS5 USB Host connection is treated as available for protoco
 - Verify Android USB discovery, interface claim/release, bulk endpoints, MTP session, storage listing, reconnect, and clean shutdown on-console.
 - Exercise Android-to-PS5 and PS5-to-Android transfers, including nested/empty folders, conflicts, non-ASCII names, zero-byte and large files, cancellation, and destination-full behavior.
 - Verify actual internal/external mount visibility, permissions, free-space reporting, temporary-spool capacity, DualSense mappings, rendering, and input polling.
-- Harden persistent interrupted-upload recovery against crash windows and journal-write failures; the current append-only journal persists pending object handles, but recovery still has unresolved edge cases that require additional state modeling and fault-injection tests.
+- Persist a version-2 pre-creation upload intent (storage, parent, expected size, filename, and device serial) before SendObjectInfo, then append the existing version-1 pending-handle record after the device returns a handle. The journal reader remains backward-compatible with version-1 pending/cleared records. If restart recovery finds an intent without a handle, it blocks further uploads and requires manual destination review; it never guesses a handle or sends DeleteObject automatically. Crash-window and journal-I/O fault injection remain outstanding.
 - Do not mark the project release-ready until physical-console acceptance checks pass.
 
 ## Important filesystem safety boundary
