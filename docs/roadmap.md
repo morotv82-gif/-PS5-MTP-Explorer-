@@ -61,7 +61,8 @@ Still pending:
 - Safe large-directory limits and robust per-entry error policy; GetObjectHandles returns one dataset and no unsupported pagination is assumed.
 - Expand fake-transport coverage for upload bridge edge cases and malformed device responses.
 - Implement the concrete PS5 USB Host adapter against a verified runtime API.
-- The inspected PS5SDK `include/sys/fcntl.h` declares `openat` and defines `O_NOFOLLOW` / `O_DIRECTORY` under BSD visibility guards; this is header-level evidence only. Verify the build feature macros, linker symbols, and runtime behavior on the target before adapting the rooted-filesystem helper. Do not assume host compatibility implies console compatibility.
+- The inspected PS5SDK `include/sys/fcntl.h` declares `openat` when BSD or POSIX.1-2008 visibility is enabled, while `O_NOFOLLOW` and `O_DIRECTORY` are guarded by `__BSD_VISIBLE`. Added an opt-in `ps5_sdk_posix_probe` target (`-DMTP_EXPLORER_BUILD_PS5_POSIX_PROBE=ON`) that checks those flags and forces link references to `openat`, `dup`, and `close`; it must be built with the actual PS5 SDK toolchain. Header inspection alone is not a successful compatibility test. Runtime behavior still requires target verification.
+- Run the optional POSIX probe with the actual PS5 SDK toolchain; resolve feature-visibility or missing-symbol failures before enabling the rooted helper in a console build.
 - Implement the concrete PS5 filesystem adapter with trusted root-FD acquisition, storage-specific permission checks, and safe temporary-file creation/atomic publication where supported. The current helper does not yet implement atomic publication.
 - Verify internal/external storage visibility and write permissions on the actual console.
 - PS5 controller UI and packaging.
