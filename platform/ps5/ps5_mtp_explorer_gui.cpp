@@ -5,6 +5,7 @@
 #include "mtp_explorer/composite_filesystem_provider.hpp"
 #include "mtp_explorer/file_browser_model.hpp"
 #include "mtp_explorer/file_copy_service.hpp"
+#include "mtp_explorer/directory_copy_planner.hpp"
 #include "mtp_explorer/mtp_wire_browser.hpp"
 #include "mtp_explorer/mtp_wire_file_system_provider.hpp"
 #include "mtp_explorer/posix_filesystem_provider.hpp"
@@ -391,9 +392,11 @@ mtp_explorer::Status execute_ui_copy_queue(
     Ps5UsbMtpConnection& connection,
     SDL_Renderer* renderer, SDL_Joystick* joystick,
     CopyUiContext& progress_state,
-    std::size_t& completed_jobs, std::size_t& failed_jobs) {
+    std::size_t& completed_jobs, std::size_t& failed_jobs,
+    std::size_t& skipped_jobs) {
     completed_jobs = 0;
     failed_jobs = 0;
+    skipped_jobs = 0;
     if (source_root.empty() || !destination_root.writable ||
         source_root == destination_root.id) {
         return mtp_explorer::Status::failure(
@@ -401,81 +404,103 @@ mtp_explorer::Status execute_ui_copy_queue(
             "Invalid source or destination root");
     }
 
-    std::vector<mtp_explorer::FileEntry> sources;
+    struct UiCopySpec {
+        mtp_explorer::FileEntry source_entry;
+        std::string source_path;
+        std::string destination_directory;
+        std::string destination_name;
+    };
+    std::vector<UiCopySpec> specs;
+    std::vector<std::string> directories_to_create;
+
     if (source_entry.kind == mtp_explorer::EntryKind::File) {
         if (!source_entry.size_known || !source_entry.readable)
             return mtp_explorer::Status::failure(
                 mtp_explorer::ErrorCode::InvalidArgument,
                 "Selected source file is unreadable or has unknown size");
-        sources.push_back(source_entry);
-    } else if (source_entry.kind == mtp_explorer::EntryKind::Directory) {
+        std::vector<mtp_explorer::FileEntry> destination_entries;
         mtp_explorer::Status listed = provider.list_directory(
-            source_root, source_entry.path, sources);
+            destination_root.id, "", destination_entries);
         if (!listed.ok()) return listed;
+        std::vector<std::string> existing_paths;
+        existing_paths.reserve(destination_entries.size());
+        for (const auto& entry : destination_entries)
+            existing_paths.push_back(entry.path);
+        mtp_explorer::FileCopyPlan plan;
+        mtp_explorer::Status planned = mtp_explorer::plan_file_copy(
+            source_entry, destination_root.writable, "", existing_paths,
+            mtp_explorer::CopyConflictPolicy::Rename, plan);
+        if (!planned.ok()) return planned;
+        specs.push_back({source_entry, source_entry.path, "",
+                         plan.destination_relative_path});
+    } else if (source_entry.kind == mtp_explorer::EntryKind::Directory) {
+        mtp_explorer::DirectoryCopyLimits limits;
+        limits.maximum_depth = 32;
+        limits.maximum_entries = 4096;
+        limits.maximum_file_jobs = 256;
+        mtp_explorer::DirectoryCopyPlan plan;
+        mtp_explorer::Status planned = mtp_explorer::plan_directory_copy(
+            provider, source_root, source_entry.path,
+            provider, destination_root.id, destination_root.writable,
+            "", limits, plan);
+        if (!planned.ok()) return planned;
+        skipped_jobs = plan.skipped_entries;
+        directories_to_create = plan.destination_directories;
+        specs.reserve(plan.files.size());
+        for (const auto& file : plan.files) {
+            const std::size_t slash = file.destination_relative_path.find_last_of('/');
+            const std::string parent = slash == std::string::npos
+                ? std::string{} : file.destination_relative_path.substr(0, slash);
+            const std::string name = slash == std::string::npos
+                ? file.destination_relative_path
+                : file.destination_relative_path.substr(slash + 1);
+            specs.push_back({file.source_entry, file.source_relative_path,
+                             parent, name});
+        }
     } else {
         return mtp_explorer::Status::failure(
             mtp_explorer::ErrorCode::InvalidArgument,
-            "Only files or directories can be queued for copying");
+            "Only files or directories can be copied");
     }
 
-    std::vector<mtp_explorer::FileEntry> eligible;
-    eligible.reserve(sources.size());
-    for (const auto& entry : sources) {
-        if (entry.kind == mtp_explorer::EntryKind::File &&
-            entry.readable && entry.size_known)
-            eligible.push_back(entry);
+    // The complete tree and all file names are preflighted before mutation.
+    // Create parent-first directories before any file job can target them.
+    for (const auto& directory : directories_to_create) {
+        if (copy_cancel_check(&progress_state))
+            return mtp_explorer::Status::failure(
+                mtp_explorer::ErrorCode::Cancelled,
+                "Folder copy cancelled during destination directory creation");
+        const mtp_explorer::Status created =
+            provider.create_directory(destination_root.id, directory);
+        if (!created.ok()) {
+            ++failed_jobs;
+            return created;
+        }
     }
-    constexpr std::size_t kMaximumQueuedFiles = 256;
-    if (eligible.size() > kMaximumQueuedFiles)
-        return mtp_explorer::Status::failure(
-            mtp_explorer::ErrorCode::InvalidArgument,
-            "Folder contains more than 256 files; split the copy into smaller batches");
-    if (eligible.empty())
-        return mtp_explorer::Status::failure(
-            mtp_explorer::ErrorCode::InvalidArgument,
-            "No readable files with known sizes were found");
-
-    std::vector<mtp_explorer::FileEntry> destination_entries;
-    mtp_explorer::Status status = provider.list_directory(
-        destination_root.id, "", destination_entries);
-    if (!status.ok()) return status;
-    std::vector<std::string> reserved_paths;
-    reserved_paths.reserve(destination_entries.size() + eligible.size());
-    for (const auto& entry : destination_entries)
-        reserved_paths.push_back(entry.path);
-
-    std::vector<mtp_explorer::FileCopyTaskContext> tasks;
-    tasks.reserve(eligible.size());
-    for (const auto& entry : eligible) {
-        mtp_explorer::FileCopyPlan plan;
-        status = mtp_explorer::plan_file_copy(
-            entry, destination_root.writable, "", reserved_paths,
-            mtp_explorer::CopyConflictPolicy::Rename, plan);
-        if (!status.ok()) return status;
-        if (plan.action != mtp_explorer::CopyPlanAction::Copy) continue;
-
-        mtp_explorer::FileCopyTaskContext task;
-        task.source_provider = &provider;
-        task.source_root_id = source_root;
-        task.source_relative_path = entry.path;
-        task.source_entry = entry;
-        task.destination_provider = &provider;
-        task.destination_root_id = destination_root.id;
-        task.destination_root_writable = destination_root.writable;
-        task.destination_directory = "";
-        task.existing_relative_paths = reserved_paths;
-        task.conflict_policy = mtp_explorer::CopyConflictPolicy::Rename;
-        tasks.push_back(std::move(task));
-        reserved_paths.push_back(plan.destination_relative_path);
-    }
-    if (tasks.empty())
-        return mtp_explorer::Status::failure(
-            mtp_explorer::ErrorCode::InvalidArgument,
-            "No copy operations could be planned");
+    if (specs.empty()) return mtp_explorer::Status::success();
 
     progress_state.renderer = renderer;
     progress_state.joystick = joystick;
     progress_state.cancelled = false;
+
+    std::vector<mtp_explorer::FileCopyTaskContext> tasks;
+    tasks.reserve(specs.size());
+    for (const auto& spec : specs) {
+        mtp_explorer::FileCopyTaskContext task;
+        task.source_provider = &provider;
+        task.source_root_id = source_root;
+        task.source_relative_path = spec.source_path;
+        task.source_entry = spec.source_entry;
+        // The planner-selected name is now the task's destination basename.
+        // The atomic writer still rejects any race-time collision.
+        task.source_entry.name = spec.destination_name;
+        task.destination_provider = &provider;
+        task.destination_root_id = destination_root.id;
+        task.destination_root_writable = destination_root.writable;
+        task.destination_directory = spec.destination_directory;
+        task.conflict_policy = mtp_explorer::CopyConflictPolicy::Rename;
+        tasks.push_back(std::move(task));
+    }
 
     mtp_explorer::TransferManager manager(transfer_clock_ms);
     std::vector<QueuedCopyOperationContext> operations;
@@ -493,18 +518,20 @@ mtp_explorer::Status execute_ui_copy_queue(
 
     for (std::size_t i = 0; i < tasks.size(); ++i) {
         const std::string source = source_root + ":" + tasks[i].source_relative_path;
-        const std::string destination =
-            destination_root.id + ":" + tasks[i].source_entry.name;
+        const std::string destination = destination_root.id + ":" +
+            (tasks[i].destination_directory.empty()
+                ? tasks[i].source_entry.name
+                : tasks[i].destination_directory + "/" + tasks[i].source_entry.name);
         mtp_explorer::TransferId id = 0;
-        status = manager.enqueue(source, destination,
-            tasks[i].source_entry.size_bytes, execute_queued_file_copy,
-            &operations[i], id);
-        if (!status.ok()) return status;
+        mtp_explorer::Status queued = manager.enqueue(
+            source, destination, tasks[i].source_entry.size_bytes,
+            execute_queued_file_copy, &operations[i], id);
+        if (!queued.ok()) return queued;
     }
 
     while (manager.queue().pending_count() != 0) {
         mtp_explorer::TransferId id = 0;
-        status = manager.run_next(id);
+        mtp_explorer::Status status = manager.run_next(id);
         if (status.ok()) {
             ++completed_jobs;
         } else if (status.code == mtp_explorer::ErrorCode::Cancelled) {
@@ -657,7 +684,7 @@ void apply_action(
             return;
         }
         status_message = selected->kind == mtp_explorer::EntryKind::Directory
-            ? "FOLDER QUEUE: DIRECT FILES ONLY - SELECT DESTINATION"
+            ? "RECURSIVE FOLDER COPY - SELECT DESTINATION"
             : "SELECT DESTINATION - CROSS COPY - CIRCLE CANCEL";
         return;
     }
@@ -691,10 +718,11 @@ void apply_action(
             CopyUiContext progress_state{};
             std::size_t completed_jobs = 0;
             std::size_t failed_jobs = 0;
+            std::size_t skipped_jobs = 0;
             const mtp_explorer::Status status = execute_ui_copy_queue(
                 *provider, copy_source_root, copy_source_entry, destination,
                 connection, renderer, joystick, progress_state,
-                completed_jobs, failed_jobs);
+                completed_jobs, failed_jobs, skipped_jobs);
             copy_mode = false;
             if (!status.ok()) {
                 if (connection.session.poisoned) {
@@ -712,8 +740,9 @@ void apply_action(
                 }
                 return;
             }
-            status_message = "QUEUE COMPLETE - " +
-                std::to_string(completed_jobs) + " COPIED / " +
+            status_message = "COPY COMPLETE - " +
+                std::to_string(completed_jobs) + " FILES / " +
+                std::to_string(skipped_jobs) + " SKIPPED / " +
                 std::to_string(failed_jobs) + " FAILED TO " +
                 destination.display_name;
             (void)model.refresh(*provider);
