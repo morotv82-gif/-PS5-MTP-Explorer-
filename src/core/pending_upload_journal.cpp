@@ -193,6 +193,12 @@ Status PendingUploadJournal::load(PendingUploadJournalEntry& entry,
         const std::uint32_t stored_checksum = get32(record + header_size + variable_size);
         if (stored_checksum != checksum(record, header_size + variable_size))
             return Status::failure(ErrorCode::ProtocolError, "Upload recovery journal checksum mismatch");
+        // Device identities are consumed by recovery matching. Reject embedded
+        // NUL bytes when reading persisted data just as we do on append.
+        if (serial_size != 0 &&
+            std::memchr(record + header_size, '\\0', serial_size) != nullptr)
+            return Status::failure(ErrorCode::ProtocolError,
+                "Upload recovery journal device identity contains a NUL byte");
 
         if (state == PendingUploadJournalState::Pending &&
             (storage_id == 0 || object_handle == 0))
