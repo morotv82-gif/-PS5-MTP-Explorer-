@@ -22,6 +22,7 @@ Status FileBrowserModel::load_roots(FileSystemProvider& provider) {
             entries_.clear();
             selected_root_id_.clear();
             selected_object_id_.clear();
+            parent_selection_stack_.clear();
             selected_index_ = 0;
         }
     }
@@ -40,6 +41,7 @@ Status FileBrowserModel::open_root(FileSystemProvider& provider,
     const std::string previous_selected_root = selected_root_id_;
     const std::string previous_path = current_path_;
     const std::string previous_object = selected_object_id_;
+    const auto previous_stack = parent_selection_stack_;
     root_id_ = root_id;
     selected_root_id_ = root_id;
     current_path_.clear();
@@ -49,8 +51,10 @@ Status FileBrowserModel::open_root(FileSystemProvider& provider,
         selected_root_id_ = previous_selected_root;
         current_path_ = previous_path;
         selected_object_id_ = previous_object;
+        parent_selection_stack_ = previous_stack;
         return status;
     }
+    parent_selection_stack_.clear();
     return Status::success();
 }
 
@@ -71,7 +75,10 @@ Status FileBrowserModel::enter_selected_directory(FileSystemProvider& provider) 
     }
     const Status valid = validate_relative_path(next_path);
     if (!valid.ok()) return valid;
-    return load_directory(provider, next_path, {});
+    const std::string parent_selection = selected_object_id_;
+    Status status = load_directory(provider, next_path, {});
+    if (status.ok()) parent_selection_stack_.push_back(parent_selection);
+    return status;
 }
 
 Status FileBrowserModel::go_up(FileSystemProvider& provider) {
@@ -82,7 +89,12 @@ Status FileBrowserModel::go_up(FileSystemProvider& provider) {
     const auto slash = current_path_.find_last_of('/');
     const std::string parent = slash == std::string::npos
         ? std::string{} : current_path_.substr(0, slash);
-    return load_directory(provider, parent, {});
+    const std::string restore_object = parent_selection_stack_.empty()
+        ? std::string{} : parent_selection_stack_.back();
+    Status status = load_directory(provider, parent, restore_object);
+    if (status.ok() && !parent_selection_stack_.empty())
+        parent_selection_stack_.pop_back();
+    return status;
 }
 
 bool FileBrowserModel::move_selection(int delta) noexcept {
