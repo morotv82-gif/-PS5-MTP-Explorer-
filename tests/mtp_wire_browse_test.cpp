@@ -6,7 +6,7 @@
 using namespace mtp_explorer;
 
 struct FakeWire {
-    uint8_t input[2048]{}; size_t input_size{0}; size_t input_offset{0};
+    uint8_t input[32768]{}; size_t input_size{0}; size_t input_offset{0};
     uint8_t output[512]{}; size_t output_size{0}; size_t max_chunk{7};
 };
 static void append_container(FakeWire& f, uint32_t length, MtpContainerType type,
@@ -118,6 +118,67 @@ int main() {
         assert(got_object.filename[0]==0);
         assert(mtp_wire_session_close(&session).ok());
         assert(fake.input_offset==fake.input_size);
+    }
+
+    // A 5,000-entry directory exceeds the old 16 KiB scratch dataset buffer.
+    // The wire parser must stream handles directly into caller-owned storage.
+    {
+        FakeWire fake{};
+        constexpr size_t kLargeCount = 5000;
+        uint8_t payload[4 + kLargeCount * 4]{};
+        payload[0] = static_cast<uint8_t>(kLargeCount);
+        payload[1] = static_cast<uint8_t>(kLargeCount >> 8);
+        payload[2] = static_cast<uint8_t>(kLargeCount >> 16);
+        payload[3] = static_cast<uint8_t>(kLargeCount >> 24);
+        for (size_t i = 0; i < kLargeCount; ++i) {
+            const uint32_t handle = static_cast<uint32_t>(i + 1);
+            const size_t offset = 4 + i * 4;
+            payload[offset] = static_cast<uint8_t>(handle);
+            payload[offset + 1] = static_cast<uint8_t>(handle >> 8);
+            payload[offset + 2] = static_cast<uint8_t>(handle >> 16);
+            payload[offset + 3] = static_cast<uint8_t>(handle >> 24);
+        }
+        append_response(fake, 0);
+        append_data(fake, 0x1007, 1, payload, sizeof(payload));
+        append_response(fake, 1);
+        append_response(fake, 2);
+        MtpWireSession session{};
+        mtp_wire_session_init(&session, {&fake, fake_write, fake_read});
+        assert(mtp_wire_session_open(&session).ok());
+        uint32_t large_handles[kLargeCount]{};
+        uint8_t tiny_scratch[16]{};
+        MtpWireDatasetBuffer tiny_buffer{tiny_scratch, sizeof(tiny_scratch), 0};
+        size_t large_count = 0;
+        assert(mtp_wire_get_object_handles_into(&session, 0x11223344u, 0, 0,
+            &tiny_buffer, large_handles, kLargeCount, &large_count).ok());
+        assert(large_count == kLargeCount);
+        assert(large_handles[0] == 1 && large_handles[kLargeCount - 1] == kLargeCount);
+        assert(mtp_wire_session_close(&session).ok());
+        assert(fake.input_offset == fake.input_size);
+    }
+
+    // Capacity overflow is reported only after draining the data container,
+    // preserving synchronization for the next MTP command.
+    {
+        FakeWire fake{};
+        const uint8_t payload[] = {2,0,0,0, 7,0,0,0, 8,0,0,0};
+        append_response(fake, 0);
+        append_data(fake, 0x1007, 1, payload, sizeof(payload));
+        append_response(fake, 1);
+        append_response(fake, 2);
+        MtpWireSession session{};
+        mtp_wire_session_init(&session, {&fake, fake_write, fake_read});
+        assert(mtp_wire_session_open(&session).ok());
+        uint32_t one_handle[1]{};
+        uint8_t scratch[16]{};
+        MtpWireDatasetBuffer buffer{scratch, sizeof(scratch), 0};
+        size_t found_count = 0;
+        const MtpWireStatus too_small = mtp_wire_get_object_handles_into(
+            &session, 1, 0, 0, &buffer, one_handle, 1, &found_count);
+        assert(!too_small.ok() && too_small.error == MtpWireError::OutputTooSmall);
+        assert(!session.poisoned);
+        assert(mtp_wire_session_close(&session).ok());
+        assert(fake.input_offset == fake.input_size);
     }
     return 0;
 }
