@@ -77,10 +77,17 @@ Status TransferManager::run_next(TransferId& id) {
     if (cancellation_won) {
         task->state.store(Task::State::Finishing, std::memory_order_release);
     }
-    // Also honor external cancellation and executors that return success
-    // without polling after a cancellation request.
-    if (status.ok() && (cancellation_won || check_cancelled(task.get()))) {
+    // Honor late cancellation only while no externally visible effect has
+    // been committed. Once published, reporting Cancelled could trigger an
+    // unsafe retry that overwrites or duplicates the completed destination.
+    const bool cancellation_requested = cancellation_won || check_cancelled(task.get());
+    if (status.ok() && cancellation_requested && !status.side_effect_committed) {
         status = Status::failure(ErrorCode::Cancelled, "Transfer cancelled");
+    } else if (status.ok() && cancellation_requested &&
+               status.side_effect_committed &&
+               status.code == ErrorCode::None) {
+        status = Status::completed_with_warning(
+            "Transfer was published before the cancellation request could take effect");
     }
 
     if (status.code == ErrorCode::Cancelled) {
