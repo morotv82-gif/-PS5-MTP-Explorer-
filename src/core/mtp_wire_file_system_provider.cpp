@@ -601,6 +601,87 @@ Status MtpWireFileSystemProvider::open_read(const std::string& root_id,
     return Status::success();
 }
 
+
+Status MtpWireFileSystemProvider::create_directory(
+    const std::string& root_id, const std::string& relative_path) {
+    Status cleanup = cleanup_pending_upload();
+    if (!cleanup.ok()) return cleanup;
+    if (pending_upload_object_handle_ != 0 &&
+        pending_cleanup_confirmation_required_)
+        return Status::failure(ErrorCode::PermissionDenied,
+            "A previous incomplete upload needs same-device confirmation before creating directories");
+
+    uint32_t storage_id = 0;
+    if (!parse_storage_id(root_id, storage_id))
+        return Status::failure(ErrorCode::InvalidArgument, "Invalid MTP storage identifier");
+    const Status valid = validate_relative_path(relative_path);
+    if (!valid.ok()) return valid;
+
+    MtpWireStatus wire = mtp_wire_browser_open_storage(&browser_, storage_id);
+    if (!wire.ok()) return convert_status(wire);
+    if (!storage_is_writable(browser_.storage_info.access_capability))
+        return Status::failure(ErrorCode::PermissionDenied, "MTP storage is read-only");
+
+    const std::size_t separator = relative_path.find_last_of('/');
+    const std::string parent_path = separator == std::string::npos
+        ? std::string{} : relative_path.substr(0, separator);
+    const std::string folder_name = separator == std::string::npos
+        ? relative_path : relative_path.substr(separator + 1);
+    if (folder_name.empty())
+        return Status::failure(ErrorCode::InvalidArgument, "Directory name is empty");
+
+    size_t start = 0;
+    while (start < parent_path.size()) {
+        const size_t slash = parent_path.find('/', start);
+        const size_t end = slash == std::string::npos ? parent_path.size() : slash;
+        Status entered = find_and_enter(browser_, parent_path.substr(start, end - start));
+        if (!entered.ok()) return entered;
+        start = end + 1;
+    }
+
+    MtpWireBrowserEntry entry[1]{};
+    for (size_t offset = 0; offset < browser_.object_count; ++offset) {
+        size_t count = 0;
+        wire = mtp_wire_browser_get_page(&browser_, offset, entry, 1, &count);
+        if (!wire.ok()) return convert_status(wire);
+        if (!count) continue;
+        if (!entry[0].metadata_valid)
+            return Status::failure(ErrorCode::ProtocolError,
+                "Cannot verify directory-name conflicts because an existing MTP object's metadata is unavailable");
+        if (folder_name == entry[0].filename) {
+            if (entry[0].is_directory) return Status::success();
+            return Status::failure(ErrorCode::IoError,
+                "Destination exists and is not a directory");
+        }
+    }
+
+    MtpObjectInfoUpload info{};
+    info.filename = folder_name;
+    info.size_bytes = 0;
+    info.storage_id = storage_id;
+    info.parent_object = browser_.depth
+        ? browser_.directory_stack[browser_.depth - 1] : kMtpWireRootParent;
+    info.object_format = kMtpFormatAssociation;
+    info.association_type = kMtpAssociationGenericFolder;
+
+    std::vector<std::uint8_t> dataset;
+    Status built = build_mtp_object_info_dataset(info, dataset);
+    if (!built.ok()) return built;
+    const uint32_t parameters[] = {storage_id, info.parent_object};
+    MtpWireDataResponse response{};
+    wire = mtp_wire_send_data(browser_.session, kMtpSendObjectInfo,
+        parameters, 2, dataset.data(), dataset.size(), &response);
+    if (!wire.ok()) return convert_status(wire);
+    if (response.code != kMtpResponseOk || response.parameter_count != 3 ||
+        response.parameters[0] != storage_id ||
+        response.parameters[1] != info.parent_object ||
+        response.parameters[2] == 0) {
+        return Status::failure(ErrorCode::ProtocolError,
+            "SendObjectInfo returned invalid storage, parent, or folder handle");
+    }
+    return Status::success();
+}
+
 Status MtpWireFileSystemProvider::create_atomic_writer(
     const std::string& root_id, std::unique_ptr<AtomicFileWriter>& writer) {
     writer.reset();
