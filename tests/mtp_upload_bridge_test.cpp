@@ -112,7 +112,9 @@ int main() {
     const auto cancelled = upload_file_to_mtp(cancel_session, cancel_reader, metadata,
                                                handle, cancel_now, nullptr);
     assert(cancelled.code == ErrorCode::Cancelled);
-    assert(handle == 0);
+    // SendObjectInfo already created a remote placeholder before cancellation.
+    assert(handle == 0x78);
+    assert(cancelled.side_effect_committed);
     assert(cancel_session.is_poisoned());
 
     // A mismatched SendObjectInfo tuple must not consume the source.
@@ -142,7 +144,9 @@ int main() {
     const auto source_error = upload_file_to_mtp(source_error_session, source_error_reader,
                                                   metadata, handle);
     assert(!source_error.ok());
-    assert(handle == 0);
+    // Preserve the remote placeholder handle so recovery can journal it.
+    assert(handle == 0x7a);
+    assert(source_error.side_effect_committed);
     assert(source_error_session.is_poisoned());
 
     // Zero-byte files are valid MTP objects and require no source reads.
@@ -184,7 +188,6 @@ int main() {
     assert(executed_id == managed_id);
     assert(manager.queue().find(managed_id)->job.state() == TransferState::Completed);
     assert(manager.queue().find(managed_id)->job.transferred_bytes() == payload.size());
-    assert(managed_task.created_object_handle == 0x7c);
     assert(managed_task.created_object_handle == 0x7c);
     assert(managed_reader.offset == payload.size());
 }
