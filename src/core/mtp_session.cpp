@@ -3,6 +3,7 @@
 #include "mtp_explorer/mtp_object_info_upload.hpp"
 #include "mtp_explorer/mtp_response.hpp"
 #include "mtp_explorer/mtp_command.hpp"
+#include "mtp_explorer/mtp_transport_io.hpp"
 
 #include <array>
 #include <limits>
@@ -28,39 +29,11 @@ MtpSession::MtpSession(MtpTransport transport,
     : transport_(transport), max_container_size_(max_container_size) {}
 
 Status MtpSession::write_all(const std::uint8_t* data, std::size_t size) {
-    if (!transport_.bulk_write) {
-        return Status::failure(ErrorCode::NotConnected, "MTP bulk OUT callback is missing");
-    }
-    std::size_t offset = 0;
-    while (offset < size) {
-        std::size_t done = 0;
-        Status s = transport_.bulk_write(transport_.context, data + offset,
-                                         size - offset, done);
-        if (!s.ok()) return s;
-        if (done == 0 || done > size - offset) {
-            return Status::failure(ErrorCode::IoError, "MTP bulk OUT made invalid progress");
-        }
-        offset += done;
-    }
-    return Status::success();
+    return MtpTransportIO(transport_).write_all(data, size);
 }
 
 Status MtpSession::read_all(std::uint8_t* data, std::size_t size) {
-    if (!transport_.bulk_read) {
-        return Status::failure(ErrorCode::NotConnected, "MTP bulk IN callback is missing");
-    }
-    std::size_t offset = 0;
-    while (offset < size) {
-        std::size_t done = 0;
-        Status s = transport_.bulk_read(transport_.context, data + offset,
-                                        size - offset, done);
-        if (!s.ok()) return s;
-        if (done == 0 || done > size - offset) {
-            return Status::failure(ErrorCode::IoError, "MTP bulk IN made invalid progress");
-        }
-        offset += done;
-    }
-    return Status::success();
+    return MtpTransportIO(transport_).read_all(data, size);
 }
 
 Status MtpSession::transact(std::uint16_t operation,
