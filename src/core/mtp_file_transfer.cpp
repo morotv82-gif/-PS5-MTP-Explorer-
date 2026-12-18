@@ -1,4 +1,5 @@
 #include "mtp_explorer/mtp_file_transfer.hpp"
+#include "mtp_explorer/safe_path.hpp"
 
 #include <limits>
 
@@ -17,6 +18,8 @@ struct DownloadContext {
 
 Status mtp_to_writer(void* opaque, const std::uint8_t* data, std::size_t size) {
     auto& ctx = *static_cast<DownloadContext*>(opaque);
+    if (size > ctx.total - ctx.transferred)
+        return Status::failure(ErrorCode::IoError, "MTP object exceeds expected metadata size");
     std::size_t offset = 0;
     while (offset < size) {
         if (ctx.cancel && ctx.cancel(ctx.cancel_context))
