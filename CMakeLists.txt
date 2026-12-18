@@ -71,6 +71,7 @@ if(MTP_EXPLORER_BUILD_PS5_PAYLOAD_CORE)
         platform/ps5/ps5_usb_mtp_device.cpp
         platform/ps5/ps5_usb_mtp_connection.cpp
     )
+    set_target_properties(ps5_mtp_diagnostic_payload PROPERTIES SUFFIX ".elf")
     target_include_directories(ps5_mtp_diagnostic_payload PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/platform/ps5
     )
