@@ -274,6 +274,10 @@ if(MTP_EXPLORER_BUILD_TESTS)
     target_link_libraries(directory_copy_planner_test PRIVATE mtp_explorer_core)
     add_test(NAME directory_copy_planner_test COMMAND directory_copy_planner_test)
 
+    add_executable(directory_copy_execution_test tests/directory_copy_execution_test.cpp)
+    target_link_libraries(directory_copy_execution_test PRIVATE mtp_explorer_core)
+    add_test(NAME directory_copy_execution_test COMMAND directory_copy_execution_test)
+
     add_executable(mtp_file_transfer_test tests/mtp_file_transfer_test.cpp)
     target_link_libraries(mtp_file_transfer_test PRIVATE mtp_explorer_core)
     add_test(NAME mtp_file_transfer_test COMMAND mtp_file_transfer_test)
