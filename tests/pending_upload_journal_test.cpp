@@ -78,6 +78,36 @@ int main() {
     }
 
     (void)::unlinkat(directory_fd, ".ps5-mtp-upload-journal", 0);
+
+    // A journal path replaced by a symlink must fail closed. In particular,
+    // an unsuccessful journal open must never truncate or append to its target.
+    const int target_fd = ::openat(directory_fd, "journal-target.bin",
+                                   O_WRONLY | O_CREAT | O_EXCL, 0600);
+    assert(target_fd >= 0);
+    const char target_data[] = "preserve-this-target";
+    assert(::write(target_fd, target_data, sizeof(target_data) - 1) ==
+           static_cast<ssize_t>(sizeof(target_data) - 1));
+    assert(::fsync(target_fd) == 0);
+    assert(::close(target_fd) == 0);
+    assert(::symlinkat("journal-target.bin", directory_fd,
+                       ".ps5-mtp-upload-journal") == 0);
+    {
+        PendingUploadJournal symlinked_journal(directory_fd);
+        assert(symlinked_journal.available());
+        const Status failed = symlinked_journal.store_pending(
+            0x11223344u, 88u, "SERIAL-B");
+        assert(!failed.ok());
+    }
+    const int verify_fd = ::openat(directory_fd, "journal-target.bin", O_RDONLY);
+    assert(verify_fd >= 0);
+    char verify_data[64]{};
+    assert(::read(verify_fd, verify_data, sizeof(verify_data)) ==
+           static_cast<ssize_t>(sizeof(target_data) - 1));
+    assert(::close(verify_fd) == 0);
+    assert(std::string(verify_data) == "preserve-this-target");
+
+    (void)::unlinkat(directory_fd, ".ps5-mtp-upload-journal", 0);
+    (void)::unlinkat(directory_fd, "journal-target.bin", 0);
     (void)::close(directory_fd);
     (void)::rmdir(directory);
     return 0;
