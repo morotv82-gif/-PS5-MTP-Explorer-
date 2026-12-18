@@ -160,24 +160,13 @@ The evaluator and temporary-spool probe are covered by the new `runtime_compatib
 - GitHub Actions PS5 SDK POSIX and MTP probes run #371 passed after the CMake/core changes. Run: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50346714621
 
 
-## PS5 GUI transfer queue integration (new)
+## PS5 GUI transfer queue integration (initial milestone; superseded)
 
-The interactive GUI now uses the existing provider-neutral `TransferManager` as its execution queue:
+The initial queue integration used a flat batch of direct child files. That behavior was superseded by the recursive directory-copy milestone below. Do not use the original flat-copy description as the current implementation.
 
-- Square on a regular file enqueues one file-copy job.
-- Square on a directory enumerates its direct children and enqueues up to 256 readable, size-known regular files.
-- Folder batches currently copy direct child files flat into the selected destination root. Nested folders are skipped; recursive tree copy and folder structure preservation are not implemented.
-- Destination names are planned with the non-overwriting Rename policy and reserved across the batch before any job runs.
-- Jobs execute serially. The progress screen shows the current job index/name, per-file byte progress, average bytes/second, remaining queued bytes, a rough queue ETA, and up to five pending destination paths.
-- Holding Circle cancels the active operation; remaining pending jobs are cancelled. A poisoned MTP session stops the batch rather than attempting further transfers.
-- The queue currently runs synchronously on the GUI thread. The progress screen continues to render and poll cancellation, but browsing and adding more jobs are unavailable until the batch completes.
+The current implementation and its limits are documented in **Recursive directory-copy milestone**: nested and empty directories are preserved, traversal is bounded to 32 levels and 4,096 entries, and at most 256 file jobs are planned. Jobs remain sequential on the GUI thread, with progress, speed, ETA, pending destinations, cancellation, and partial-result reporting.
 
-Validation for the queue-enabled GUI source:
-- Host Tests run #527 passed all 36 CTest targets: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50348773104
-- PS5 SDK POSIX and MTP probes run #380 passed: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50348773366
-- PS5 Payload SDK Full C++ Core Build run #67 passed compilation, linking, ELF verification, and artifact upload: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50348773312
-
-The generated GUI and diagnostic ELF files are ELF64 PIE x86-64 payloads. This is build verification only; USB enumeration, rendering, controller input, storage access, and transfers still need physical-console testing.
+The original queue-integration CI runs (#527, #380, and #67) validate that historical milestone only. Current verification is recorded in the latest-verification section of the recursive milestone. All CI checks remain build/host verification; physical-console behavior is a separate acceptance requirement.
 
 
 ## Recursive directory-copy milestone (implemented; physical validation pending)
