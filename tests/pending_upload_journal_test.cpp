@@ -56,6 +56,30 @@ int main() {
         assert(entry.storage_id == 0);
         assert(entry.object_handle == 0);
         assert(entry.device_serial.empty());
+
+        struct stat journal_info{};
+        assert(::fstatat(directory_fd, ".ps5-mtp-upload-journal",
+                         &journal_info, AT_SYMLINK_NOFOLLOW) == 0);
+        assert(journal_info.st_size == 32); // One compacted clear snapshot.
+    }
+
+    // Repeated completed uploads must not grow the durable journal without bound.
+    {
+        PendingUploadJournal journal(directory_fd);
+        for (std::uint32_t i = 0; i < 100; ++i) {
+            assert(journal.store_pending(0x11223344u, 100u + i, "SERIAL-A").ok());
+            assert(journal.mark_cleared().ok());
+        }
+        PendingUploadJournalEntry entry{};
+        bool found = false;
+        assert(journal.load(entry, found).ok());
+        assert(found);
+        assert(entry.state == PendingUploadJournalState::Cleared);
+        assert(entry.sequence == 202);
+        struct stat journal_info{};
+        assert(::fstatat(directory_fd, ".ps5-mtp-upload-journal",
+                         &journal_info, AT_SYMLINK_NOFOLLOW) == 0);
+        assert(journal_info.st_size == 32);
     }
 
     // A torn/corrupt tail must fail closed; it must never be interpreted as a
