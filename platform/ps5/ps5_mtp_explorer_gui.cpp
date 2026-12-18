@@ -193,7 +193,7 @@ bool connect_mtp(
     pending_cleanup_confirmation =
         phone_provider && phone_provider->pending_cleanup_confirmation_required();
     status_message = pending_cleanup_confirmation
-        ? "UPLOAD RECOVERY RECORD NEEDS REVIEW - VERIFY PHONE AND OBJECT; CROSS TO CLEAN, CIRCLE TO SKIP"
+        ? "UPLOAD RECOVERY RECORD NEEDS REVIEW - VERIFY DEVICE; CROSS TO DELETE, CIRCLE TO SKIP"
         : (!phone_provider->upload_recovery_available()
             ? "CONNECTED - UPLOADS DISABLED: DURABLE RECOVERY STORAGE UNAVAILABLE"
             : "CONNECTED - " + std::to_string(model.roots().size()) +
@@ -599,7 +599,7 @@ void apply_action(
     if (action == mtp_explorer::BrowserAction::Refresh) {
         if (phone_provider && phone_provider->pending_cleanup_confirmation_required()) {
             pending_cleanup_confirmation = true;
-            status_message = "UPLOAD RECOVERY RECORD NEEDS REVIEW - VERIFY PHONE AND OBJECT; CROSS TO CLEAN, CIRCLE TO SKIP";
+            status_message = "UPLOAD RECOVERY RECORD NEEDS REVIEW - VERIFY DEVICE; CROSS TO DELETE, CIRCLE TO SKIP";
             return;
         }
         if (copy_mode) {
