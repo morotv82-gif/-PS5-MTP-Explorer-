@@ -4,6 +4,7 @@
 #include "mtp_explorer/controller_browser.hpp"
 #include "mtp_explorer/composite_filesystem_provider.hpp"
 #include "mtp_explorer/file_browser_model.hpp"
+#include "mtp_explorer/file_copy_service.hpp"
 #include "mtp_explorer/mtp_wire_browser.hpp"
 #include "mtp_explorer/mtp_wire_file_system_provider.hpp"
 #include "mtp_explorer/posix_filesystem_provider.hpp"
@@ -180,16 +181,134 @@ bool connect_mtp(
     return true;
 }
 
-void apply_action(mtp_explorer::BrowserAction action,
-                  bool& root_view, std::size_t& root_selection,
-                  mtp_explorer::FileBrowserModel& model,
-                  mtp_explorer::CompositeFileSystemProvider* provider,
-                  Ps5UsbMtpConnection& connection,
-                  std::unique_ptr<mtp_explorer::MtpWireFileSystemProvider>& phone_provider,
-                  mtp_explorer::PosixFileSystemProvider* ps5_provider,
-                  std::unique_ptr<mtp_explorer::CompositeFileSystemProvider>& composite,
-                  std::string& status_message, bool& running) {
+struct CopyUiContext {
+    SDL_Renderer* renderer{nullptr};
+    SDL_Joystick* joystick{nullptr};
+    bool cancelled{false};
+    std::uint64_t transferred{0};
+    std::uint64_t total{0};
+};
+
+int copy_cancel_check(void* opaque) {
+    auto* state = static_cast<CopyUiContext*>(opaque);
+    if (!state) return 1;
+    SDL_PumpEvents();
+    SDL_Event event;
+    while (SDL_PollEvent(&event)) {
+        if (event.type == SDL_QUIT) state->cancelled = true;
+    }
+    SDL_JoystickUpdate();
+    if (state->joystick && SDL_JoystickGetButton(state->joystick, 1))
+        state->cancelled = true;
+    const Uint8* keys = SDL_GetKeyboardState(nullptr);
+    if (keys && keys[SDL_SCANCODE_ESCAPE]) state->cancelled = true;
+    return state->cancelled ? 1 : 0;
+}
+
+void copy_progress(void* opaque, std::uint64_t transferred,
+                   std::uint64_t total) {
+    auto* state = static_cast<CopyUiContext*>(opaque);
+    if (!state || !state->renderer) return;
+    state->transferred = transferred;
+    state->total = total;
+    const int bar_width = total
+        ? static_cast<int>((transferred * 1200u) / total) : 1200;
+    const SDL_Color background{12, 18, 30, 255};
+    const SDL_Color panel{23, 33, 49, 255};
+    const SDL_Color accent{45, 155, 220, 255};
+    const SDL_Color white{235, 242, 250, 255};
+    fill_rect(state->renderer, 0, 0, kScreenWidth, kScreenHeight, background);
+    fill_rect(state->renderer, 300, 390, 1320, 300, panel);
+    draw_text(state->renderer, 390, 440, "COPYING FILE - HOLD CIRCLE TO CANCEL",
+              3, white, 70);
+    draw_text(state->renderer, 390, 520,
+              std::to_string(transferred) + " / " + std::to_string(total) + " BYTES",
+              2, white, 80);
+    fill_rect(state->renderer, 390, 590, 1200, 24, background);
+    fill_rect(state->renderer, 390, 590, std::max(0, std::min(1200, bar_width)),
+              24, accent);
+    SDL_RenderPresent(state->renderer);
+}
+
+bool next_writable_destination(const std::vector<mtp_explorer::StorageRoot>& roots,
+                               const std::string& source_root,
+                               std::size_t current, int direction,
+                               std::size_t& selected) {
+    if (roots.empty()) return false;
+    for (std::size_t step = 0; step < roots.size(); ++step) {
+        const std::size_t candidate = direction < 0
+            ? (current + roots.size() - ((step + 1) % roots.size())) % roots.size()
+            : (current + step + 1) % roots.size();
+        if (roots[candidate].id != source_root && roots[candidate].writable) {
+            selected = candidate;
+            return true;
+        }
+    }
+    return false;
+}
+
+mtp_explorer::Status execute_ui_copy(
+    mtp_explorer::CompositeFileSystemProvider& provider,
+    const std::string& source_root,
+    const mtp_explorer::FileEntry& source_entry,
+    const mtp_explorer::StorageRoot& destination_root,
+    SDL_Renderer* renderer, SDL_Joystick* joystick,
+    mtp_explorer::FileCopyResult& result,
+    CopyUiContext& progress_state) {
+    if (source_root.empty() || source_entry.kind != mtp_explorer::EntryKind::File ||
+        !source_entry.size_known || !source_entry.readable)
+        return mtp_explorer::Status::failure(
+            mtp_explorer::ErrorCode::InvalidArgument,
+            "Selected source is not a readable file with a known size");
+    if (!destination_root.writable)
+        return mtp_explorer::Status::failure(
+            mtp_explorer::ErrorCode::PermissionDenied,
+            "Selected destination root is read-only");
+    if (source_root == destination_root.id)
+        return mtp_explorer::Status::failure(
+            mtp_explorer::ErrorCode::InvalidArgument,
+            "Choose a different destination root");
+
+    std::vector<mtp_explorer::FileEntry> destination_entries;
+    mtp_explorer::Status status = provider.list_directory(
+        destination_root.id, "", destination_entries);
+    if (!status.ok()) return status;
+    std::vector<std::string> existing_paths;
+    existing_paths.reserve(destination_entries.size());
+    for (const auto& entry : destination_entries)
+        existing_paths.push_back(entry.path);
+
+    progress_state.renderer = renderer;
+    progress_state.joystick = joystick;
+    progress_state.cancelled = false;
+    return mtp_explorer::copy_file_between_roots(
+        provider, source_root, source_entry.path, source_entry,
+        provider, destination_root.id, destination_root.writable, "",
+        existing_paths, mtp_explorer::CopyConflictPolicy::Rename,
+        result, copy_cancel_check, &progress_state,
+        copy_progress, &progress_state);
+}
+
+void apply_action(
+    mtp_explorer::BrowserAction action,
+    bool& root_view, bool& copy_mode,
+    std::size_t& root_selection, std::size_t& copy_destination_index,
+    std::string& copy_source_root,
+    mtp_explorer::FileEntry& copy_source_entry,
+    mtp_explorer::FileBrowserModel& model,
+    mtp_explorer::CompositeFileSystemProvider* provider,
+    Ps5UsbMtpConnection& connection,
+    std::unique_ptr<mtp_explorer::MtpWireFileSystemProvider>& phone_provider,
+    mtp_explorer::PosixFileSystemProvider* ps5_provider,
+    std::unique_ptr<mtp_explorer::CompositeFileSystemProvider>& composite,
+    SDL_Renderer* renderer, SDL_Joystick* joystick,
+    std::string& status_message, bool& running) {
     if (action == mtp_explorer::BrowserAction::Refresh) {
+        if (copy_mode) {
+            copy_mode = false;
+            status_message = "COPY CANCELLED";
+            return;
+        }
         if (!provider || !connection.connected) {
             (void)connect_mtp(connection, phone_provider, ps5_provider,
                               composite, model, status_message);
@@ -204,6 +323,11 @@ void apply_action(mtp_explorer::BrowserAction action,
     }
 
     if (action == mtp_explorer::BrowserAction::Back) {
+        if (copy_mode) {
+            copy_mode = false;
+            status_message = "COPY CANCELLED";
+            return;
+        }
         if (root_view) {
             running = false;
             return;
@@ -227,7 +351,13 @@ void apply_action(mtp_explorer::BrowserAction action,
     if (action == mtp_explorer::BrowserAction::MoveUp ||
         action == mtp_explorer::BrowserAction::MoveDown) {
         const int delta = action == mtp_explorer::BrowserAction::MoveUp ? -1 : 1;
-        if (root_view) {
+        if (copy_mode) {
+            std::size_t next = copy_destination_index;
+            if (provider && next_writable_destination(
+                    model.roots(), copy_source_root, copy_destination_index,
+                    delta, next))
+                copy_destination_index = next;
+        } else if (root_view) {
             const std::size_t count = model.roots().size();
             if (count) {
                 if (delta < 0 && root_selection > 0) --root_selection;
@@ -239,9 +369,64 @@ void apply_action(mtp_explorer::BrowserAction action,
         return;
     }
 
+    if (action == mtp_explorer::BrowserAction::Copy) {
+        if (copy_mode || root_view || !provider) return;
+        const mtp_explorer::FileEntry* selected = model.selected_entry();
+        if (!selected) return;
+        if (selected->kind != mtp_explorer::EntryKind::File) {
+            status_message = "ONLY FILES CAN BE COPIED IN THIS BUILD";
+            return;
+        }
+        copy_source_root = model.current_root_id();
+        copy_source_entry = *selected;
+        copy_mode = true;
+        if (!next_writable_destination(model.roots(), copy_source_root,
+                                       model.roots().empty() ? 0 : model.roots().size() - 1,
+                                       1, copy_destination_index)) {
+            copy_mode = false;
+            status_message = "NO WRITABLE DESTINATION ROOT IS AVAILABLE";
+            return;
+        }
+        status_message = "SELECT DESTINATION - CROSS COPY - CIRCLE CANCEL";
+        return;
+    }
+
     if (action == mtp_explorer::BrowserAction::Confirm) {
         if (!provider) {
-            status_message = "NO MTP DEVICE - PRESS OPTIONS TO RETRY";
+            status_message = "NO STORAGE PROVIDER AVAILABLE";
+            return;
+        }
+        if (copy_mode) {
+            if (copy_destination_index >= model.roots().size()) {
+                status_message = "NO DESTINATION SELECTED";
+                copy_mode = false;
+                return;
+            }
+            const auto destination = model.roots()[copy_destination_index];
+            mtp_explorer::FileCopyResult result{};
+            CopyUiContext progress_state{};
+            const mtp_explorer::Status status = execute_ui_copy(
+                *provider, copy_source_root, copy_source_entry, destination,
+                renderer, joystick, result, progress_state);
+            copy_mode = false;
+            if (!status.ok()) {
+                if (connection.session.poisoned) {
+                    ps5_usb_mtp_connection_lost(&connection);
+                    rebuild_composite_provider(nullptr, ps5_provider, composite);
+                    model = mtp_explorer::FileBrowserModel{};
+                    if (composite) (void)model.load_roots(*composite);
+                    root_view = true;
+                    root_selection = 0;
+                    status_message = "MTP SESSION INTERRUPTED - PRESS OPTIONS TO RECONNECT; INCOMPLETE UPLOAD CLEANUP WILL BE RETRIED";
+                } else {
+                    status_message = status.code == mtp_explorer::ErrorCode::Cancelled
+                        ? "COPY CANCELLED" : "COPY FAILED - " + status.message;
+                }
+                return;
+            }
+            status_message = "COPY COMPLETE - " + destination.display_name +
+                             " / " + result.destination_relative_path;
+            (void)model.refresh(*provider);
             return;
         }
         if (root_view) {
@@ -260,7 +445,7 @@ void apply_action(mtp_explorer::BrowserAction action,
             status_message = status.ok() ? "OPENED DIRECTORY"
                                          : "OPEN FAILED - " + status.message;
         } else if (selected->kind == mtp_explorer::EntryKind::File) {
-            status_message = "FILE SELECTED - COPY ACTION IS THE NEXT UI MILESTONE";
+            status_message = "FILE SELECTED - PRESS SQUARE TO COPY TO ANOTHER STORAGE";
         } else {
             status_message = "METADATA UNAVAILABLE - ITEM CANNOT BE OPENED";
         }
