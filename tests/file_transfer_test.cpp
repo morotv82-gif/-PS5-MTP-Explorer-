@@ -114,6 +114,7 @@ int main() {
         MemoryWriter writer;
         assert(copy_stream(reader, writer, "backup/data.bin", 35000, false).ok());
         assert(writer.committed && !writer.aborted);
+        assert(result.side_effect_committed);
         assert(writer.temporary.size() == 35000);
     }
     {
@@ -124,7 +125,6 @@ int main() {
         assert(result.ok());
         assert(result.code == ErrorCode::CompletedWithWarning);
         assert(result.message == "published; durability warning");
-        assert(result.side_effect_committed);
         assert(result.side_effect_committed);
         assert(writer.committed && !writer.aborted);
     }
