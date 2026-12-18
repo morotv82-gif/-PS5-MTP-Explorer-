@@ -6,7 +6,7 @@ A PS5 homebrew file manager and bidirectional file-transfer project for browsing
 
 **The target is a PS5 homebrew ELF/payload**, not a desktop program, Android app, or PS4 port. A host build exists only for platform-independent unit tests.
 
-The Android phone-to-PS5 USB Host connection is treated as available for protocol development. The MTP protocol uses a bulk-transfer callback interface; its final adapter must be connected to the PS5 runtime's actual USB API. No PS4 USB ABI is assumed.
+The Android phone-to-PS5 USB Host connection is treated as available for protocol development. An experimental PS5 adapter now connects the MTP bulk-transfer callbacks to the SDK's USB FS ioctl interface and `/dev/ugen*` device discovery. Its device-node, interface-claim, endpoint-I/O, and runtime behavior still require physical-console validation. No PS4 USB ABI is assumed.
 
 ## Planned features
 
