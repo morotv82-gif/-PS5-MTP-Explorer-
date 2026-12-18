@@ -304,30 +304,24 @@ int main(){
     assert(interrupted_record.object_handle == 11u);
     assert(interrupted_record.device_serial == "SERIAL-A");
 
-    // Reinitialize the transport/session in place, as the PS5 adapter does
-    // after a physical reconnect. The first provider operation retries cleanup.
+    // Reinitialize the transport/session in place. A recovered object handle
+    // is never reused: the user must inspect the destination and acknowledge.
     mtp_wire_session_transport_lost(&session);
     FakeWire reconnected_fake{};
     response(reconnected_fake,0); // OpenSession
-    uint8_t different_device_info[256]{};
-    const size_t different_device_info_size =
-        device_info_dataset(different_device_info,"SERIAL-B");
-    data(reconnected_fake,0x1001,1,different_device_info,different_device_info_size);
-    response(reconnected_fake,1); // Different serial must not be deleted automatically.
-    data(reconnected_fake,0x1004,2,storage_ids,sizeof(storage_ids));
+    data(reconnected_fake,0x1004,1,storage_ids,sizeof(storage_ids));
+    response(reconnected_fake,1);
+    data(reconnected_fake,0x1005,2,storage_info,sizeof(storage_info));
     response(reconnected_fake,2);
-    data(reconnected_fake,0x1005,3,storage_info,sizeof(storage_info));
-    response(reconnected_fake,3);
-    response(reconnected_fake,4); // DeleteObject only after explicit confirmation.
     // A later upload receives a malformed SendObjectInfo tuple. The provider
     // must reject it before sending any object payload.
-    data(reconnected_fake,0x1005,5,storage_info,sizeof(storage_info));response(reconnected_fake,5);
-    data(reconnected_fake,0x1007,6,root_handles,sizeof(root_handles));response(reconnected_fake,6);
-    data(reconnected_fake,0x1008,7,folder,folder_n);response(reconnected_fake,7);
-    data(reconnected_fake,0x1008,8,file,file_n);response(reconnected_fake,8);
+    data(reconnected_fake,0x1005,3,storage_info,sizeof(storage_info));response(reconnected_fake,3);
+    data(reconnected_fake,0x1007,4,root_handles,sizeof(root_handles));response(reconnected_fake,4);
+    data(reconnected_fake,0x1008,5,folder,folder_n);response(reconnected_fake,5);
+    data(reconnected_fake,0x1008,6,file,file_n);response(reconnected_fake,6);
     const uint32_t mismatched_send_info_params[]={0x11223344u,7u,12u};
-    response_params(reconnected_fake,9,mismatched_send_info_params,3);
-    response(reconnected_fake,10); // CloseSession
+    response_params(reconnected_fake,7,mismatched_send_info_params,3);
+    response(reconnected_fake,8); // CloseSession
     mtp_wire_session_init(&session,{&reconnected_fake,write_wire,read_wire});
     assert(mtp_wire_session_open(&session).ok());
     provider.reset_device_identity_cache();
@@ -339,8 +333,8 @@ int main(){
     assert(provider.pending_cleanup_confirmation_required());
     assert(provider.pending_upload_device_serial()=="SERIAL-A");
     assert(provider.current_device_serial()=="SERIAL-B");
-    provider.authorize_pending_upload_cleanup();
-    assert(provider.retry_pending_upload_cleanup().ok());
+    assert(provider.pending_upload_intent_unresolved());
+    assert(provider.acknowledge_pending_upload_intent_reviewed().ok());
     assert(!provider.has_pending_upload_cleanup());
     PendingUploadJournalEntry cleaned_record{};
     bool cleaned_record_found = false;
