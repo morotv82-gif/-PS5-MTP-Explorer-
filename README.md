@@ -32,11 +32,11 @@ The Android phone-to-PS5 USB Host connection is treated as available for protoco
 - MTP-to-file and file-to-MTP transfer bridges: `download_mtp_object` writes streamed Android objects through an atomic writer; `upload_file_to_mtp` streams a PS5-side reader into the MTP upload sequence.
 - A provider-neutral `FileSystemProvider` contract for enumerating PS5 storage roots, listing directories, opening readers, and creating atomic writers; storage roots are represented by opaque IDs rather than assumed filesystem paths.
 - Root-relative path validation rejects traversal components, absolute paths, malformed UTF-8, control characters, and platform-specific separators.
-- Host-side fake-transport and in-memory transfer tests are registered in CMake.
+- Host-side fake-transport and in-memory transfer tests are registered in CMake; GitHub Actions successfully built the project and passed all 11 CTest tests (18 Dec 2026).
 
 ## Still pending
 
-- Execute the complete host CMake/CTest suite and resolve any failures.
+- Host CMake build and all 11 CTest tests pass in GitHub Actions; rerun after subsequent code changes.
 - Add robust large-directory limits and per-entry error policy; no unsupported pagination is assumed.
 - Implement the concrete PS5 USB Host adapter against a verified runtime API.
 - Implement the PS5 filesystem adapter, including root confinement, symlink/reparse-point handling, temporary files, and atomic publication where supported.
