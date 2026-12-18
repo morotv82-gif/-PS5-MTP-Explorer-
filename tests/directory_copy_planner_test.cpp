@@ -28,6 +28,25 @@ public:
                                 std::unique_ptr<AtomicFileWriter>&) override {
         return Status::failure(ErrorCode::NotImplemented, "unused");
     }
+    Status create_directory(const std::string& root, const std::string& path) override {
+        if (root != "root") return Status::failure(ErrorCode::InvalidArgument, "bad root");
+        if (path == fail_create_path)
+            return Status::failure(ErrorCode::IoError, "injected mkdir failure");
+        const auto slash = path.find_last_of('/');
+        const std::string parent = slash == std::string::npos ? "" : path.substr(0, slash);
+        const std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
+        auto it = tree.find(parent);
+        if (it == tree.end()) return Status::failure(ErrorCode::InvalidArgument, "missing parent");
+        for (const auto& entry : it->second) {
+            if (entry.name == name)
+                return entry.kind == EntryKind::Directory ? Status::success()
+                    : Status::failure(ErrorCode::IoError, "not a directory");
+        }
+        it->second.push_back(dir(name, parent));
+        tree[path] = {};
+        return Status::success();
+    }
+    std::string fail_create_path;
 };
 
 static FileEntry dir(const std::string& name, const std::string& parent = "") {
@@ -87,6 +106,33 @@ int main() {
     DirectoryCopyPlan too_many_jobs;
     assert(!plan_directory_copy(source, "root", "", destination, "root", true,
                                 "", few_jobs, too_many_jobs).ok());
+
+    // Execution creates all planned directories before any file jobs.
+    DirectoryCopyPlan directory_only;
+    directory_only.destination_directories = {"new-parent", "new-parent/child"};
+    DirectoryCopyExecutionResult execution;
+    assert(execute_directory_copy_plan(source, "root", destination, "root",
+                                       directory_only, execution).ok());
+    assert(execution.created_directories == 2);
+    assert(destination.tree.count("new-parent/child") == 1);
+
+    DirectoryCopyPlan cancelled_plan;
+    cancelled_plan.destination_directories = {"cancelled-dir"};
+    DirectoryCopyExecutionResult cancelled_result;
+    assert(execute_directory_copy_plan(source, "root", destination, "root",
+        cancelled_plan, cancelled_result, cancel_now, nullptr).code == ErrorCode::Cancelled);
+    assert(destination.tree.count("cancelled-dir") == 0);
+    assert(!cancelled_result.partial);
+
+    DirectoryCopyPlan failed_plan;
+    failed_plan.destination_directories = {"fail-dir"};
+    destination.fail_create_path = "fail-dir";
+    DirectoryCopyExecutionResult failed_result;
+    assert(execute_directory_copy_plan(source, "root", destination, "root",
+        failed_plan, failed_result).code == ErrorCode::IoError);
+    assert(failed_result.failed_path == "fail-dir");
+    assert(!failed_result.partial);
+    destination.fail_create_path.clear();
 
     DirectoryCopyPlan read_only;
     assert(plan_directory_copy(source, "root", "", destination, "root", false,
