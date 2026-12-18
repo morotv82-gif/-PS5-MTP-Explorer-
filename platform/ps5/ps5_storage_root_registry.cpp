@@ -52,9 +52,10 @@ bool supports_safe_no_replace_publication(int root_fd) noexcept {
 
     const bool linked = ::linkat(root_fd, first.c_str(),
                                  root_fd, second.c_str(), 0) == 0;
-    if (linked) (void)::unlinkat(root_fd, second.c_str(), 0);
-    const bool cleaned = ::unlinkat(root_fd, first.c_str(), 0) == 0;
-    return linked && cleaned;
+    const bool second_cleaned = !linked ||
+        ::unlinkat(root_fd, second.c_str(), 0) == 0;
+    const bool first_cleaned = ::unlinkat(root_fd, first.c_str(), 0) == 0;
+    return linked && second_cleaned && first_cleaned;
 }
 
 } // namespace
