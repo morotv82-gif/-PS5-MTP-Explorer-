@@ -29,7 +29,7 @@ The Android phone-to-PS5 USB Host connection is treated as available for protoco
 - Cross-provider browsing and file transfers between Android MTP storage and discovered PS5 storage roots.
 - A provider-neutral transfer queue with progress, average speed, ETA, cancellation, and partial-result reporting.
 - Bounded recursive directory-copy planning and execution, including nested and empty folders, existing-directory reuse, conflict renaming, and configurable depth/entry/job limits.
-- Host CI currently passes all 38 CTest targets. The PS5 SDK probe workflow and full Payload SDK build have also passed compilation/link and ELF checks. These results do not replace physical-console testing.
+- Host CI last recorded 39/39 CTest targets passing. The PS5 SDK probe workflow and full Payload SDK build have also passed compilation/link and ELF checks. These results do not replace physical-console testing.
 
 ## Remaining work
 
@@ -37,7 +37,7 @@ The Android phone-to-PS5 USB Host connection is treated as available for protoco
 - Verify Android USB discovery, interface claim/release, bulk endpoints, MTP session, storage listing, reconnect, and clean shutdown on-console.
 - Exercise Android-to-PS5 and PS5-to-Android transfers, including nested/empty folders, conflicts, non-ASCII names, zero-byte and large files, cancellation, and destination-full behavior.
 - Verify actual internal/external mount visibility, permissions, free-space reporting, temporary-spool capacity, DualSense mappings, rendering, and input polling.
-- Add persistent recovery metadata for interrupted MTP uploads; current pending-object cleanup state is held in memory and can be lost if the process terminates.
+- Harden persistent interrupted-upload recovery against crash windows and journal-write failures; the current append-only journal persists pending object handles, but recovery still has unresolved edge cases that require additional state modeling and fault-injection tests.
 - Do not mark the project release-ready until physical-console acceptance checks pass.
 
 ## Important filesystem safety boundary
