@@ -611,6 +611,15 @@ int main(){
                 delete_for_intent_seen = true;
         }
         assert(!delete_for_intent_seen);
+        // Explicit review acknowledgement clears only the journal metadata;
+        // it does not issue DeleteObject for an unknown remote handle.
+        assert(intent_provider.acknowledge_pending_upload_intent_reviewed().ok());
+        assert(!intent_provider.has_pending_upload_cleanup());
+        PendingUploadJournalEntry acknowledged_entry{};
+        bool acknowledged_found = false;
+        assert(journal.load(acknowledged_entry, acknowledged_found).ok());
+        assert(acknowledged_found);
+        assert(acknowledged_entry.state == PendingUploadJournalState::Cleared);
         assert(mtp_wire_session_close(&intent_session).ok());
     }
     (void)::unlink((std::string(active_journal_directory) + "/.ps5-mtp-upload-journal").c_str());
