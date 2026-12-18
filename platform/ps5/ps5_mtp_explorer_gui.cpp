@@ -372,14 +372,29 @@ int main(int, char**) {
     bool controller_connected = joystick != nullptr;
 
     Ps5UsbMtpConnection connection{};
-    std::unique_ptr<mtp_explorer::MtpWireFileSystemProvider> provider;
+    Ps5StorageRootRegistry root_registry;
+    (void)root_registry.discover();
+    std::unique_ptr<mtp_explorer::PosixFileSystemProvider> ps5_provider;
+    if (!root_registry.configs().empty()) {
+        const mtp_explorer::Status local_status =
+            mtp_explorer::PosixFileSystemProvider::create(
+                root_registry.configs(), ps5_provider);
+        if (!local_status.ok())
+            status_message = "PS5 STORAGE INIT FAILED - " + local_status.message;
+    }
+
+    std::unique_ptr<mtp_explorer::MtpWireFileSystemProvider> phone_provider;
+    std::unique_ptr<mtp_explorer::CompositeFileSystemProvider> composite;
+    rebuild_composite_provider(nullptr, ps5_provider.get(), composite);
     mtp_explorer::FileBrowserModel model;
+    if (composite) (void)model.load_roots(*composite);
     std::string status_message = "CONNECTING TO ANDROID MTP...";
     bool root_view = true;
     std::size_t root_selection = 0;
     bool running = true;
 
-    (void)connect_mtp(connection, provider, model, status_message);
+    (void)connect_mtp(connection, phone_provider, ps5_provider.get(),
+                      composite, model, status_message);
     const mtp_explorer::BrowserButtonBindings bindings{1u, 2u, 4u, 8u, 16u};
     std::uint32_t previous_buttons = 0;
 
@@ -419,7 +434,8 @@ int main(int, char**) {
         if (mtp_explorer::map_browser_button_press(
                 current_buttons, previous_buttons, bindings, action)) {
             apply_action(action, root_view, root_selection, model,
-                         provider.get(), connection, provider,
+                         composite.get(), connection, phone_provider,
+                         ps5_provider.get(), composite,
                          status_message, running);
         }
         previous_buttons = current_buttons;
@@ -429,9 +445,11 @@ int main(int, char**) {
         SDL_Delay(16);
     }
 
-    provider.reset();
+    composite.reset();
+    phone_provider.reset();
     if (connection.connected)
         (void)ps5_usb_mtp_connection_close(&connection);
+    ps5_provider.reset();
     if (joystick) SDL_JoystickClose(joystick);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
