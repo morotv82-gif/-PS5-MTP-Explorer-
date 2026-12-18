@@ -1,0 +1,400 @@
+#include "ps5_usb_mtp_connection.hpp"
+
+#include "mtp_explorer/controller_browser.hpp"
+#include "mtp_explorer/file_browser_model.hpp"
+#include "mtp_explorer/mtp_wire_browser.hpp"
+#include "mtp_explorer/mtp_wire_file_system_provider.hpp"
+
+#include <SDL.h>
+
+#include <algorithm>
+#include <cctype>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace {
+constexpr int kScreenWidth = 1920;
+constexpr int kScreenHeight = 1080;
+constexpr int kRowHeight = 48;
+constexpr int kTextScale = 2;
+constexpr std::size_t kStorageCapacity = 1024;
+constexpr std::size_t kObjectCapacity = 65536;
+constexpr std::size_t kDatasetCapacity = 16 * 1024;
+
+std::uint32_t storage_ids[kStorageCapacity]{};
+std::uint32_t object_handles[kObjectCapacity]{};
+std::uint8_t dataset_memory[kDatasetCapacity]{};
+mtp_explorer::MtpWireBrowser browser{};
+
+struct Glyph {
+    char character;
+    std::uint8_t rows[7];
+};
+
+const Glyph kFont[] = {
+    {' ',{0,0,0,0,0,0,0}},
+    {'A',{14,17,17,31,17,17,17}}, {'B',{30,17,17,30,17,17,30}},
+    {'C',{14,17,16,16,16,17,14}}, {'D',{30,17,17,17,17,17,30}},
+    {'E',{31,16,16,30,16,16,31}}, {'F',{31,16,16,30,16,16,16}},
+    {'G',{14,17,16,23,17,17,15}}, {'H',{17,17,17,31,17,17,17}},
+    {'I',{14,4,4,4,4,4,14}}, {'J',{7,2,2,2,18,18,12}},
+    {'K',{17,18,20,24,20,18,17}}, {'L',{16,16,16,16,16,16,31}},
+    {'M',{17,27,21,21,17,17,17}}, {'N',{17,25,21,19,17,17,17}},
+    {'O',{14,17,17,17,17,17,14}}, {'P',{30,17,17,30,16,16,16}},
+    {'Q',{14,17,17,17,21,18,13}}, {'R',{30,17,17,30,20,18,17}},
+    {'S',{15,16,16,14,1,1,30}}, {'T',{31,4,4,4,4,4,4}},
+    {'U',{17,17,17,17,17,17,14}}, {'V',{17,17,17,17,17,10,4}},
+    {'W',{17,17,17,21,21,21,10}}, {'X',{17,17,10,4,10,17,17}},
+    {'Y',{17,17,10,4,4,4,4}}, {'Z',{31,1,2,4,8,16,31}},
+    {'0',{14,17,19,21,25,17,14}}, {'1',{4,12,4,4,4,4,14}},
+    {'2',{14,17,1,2,4,8,31}}, {'3',{30,1,1,14,1,1,30}},
+    {'4',{2,6,10,18,31,2,2}}, {'5',{31,16,16,30,1,1,30}},
+    {'6',{14,16,16,30,17,17,14}}, {'7',{31,1,2,4,8,8,8}},
+    {'8',{14,17,17,14,17,17,14}}, {'9',{14,17,17,15,1,1,14}},
+    {'-',{0,0,0,31,0,0,0}}, {'_',{0,0,0,0,0,0,31}},
+    {'.',{0,0,0,0,0,12,12}}, {'/',{1,2,2,4,8,8,16}},
+    {':',{0,12,12,0,12,12,0}}, {'[',{14,8,8,8,8,8,14}},
+    {']',{14,2,2,2,2,2,14}}, {'?',{14,17,1,2,4,0,4}},
+    {'!',{4,4,4,4,4,0,4}}, {'(',{2,4,8,8,8,4,2}},
+    {')',{8,4,2,2,2,4,8}}, {'+',{0,4,4,31,4,4,0}},
+    {'#',{10,31,10,10,31,10,0}}, {'=',{0,31,0,31,0,0,0}},
+    {'>',{16,8,4,2,4,8,16}}, {'<',{1,2,4,8,4,2,1}},
+    {',',{0,0,0,0,4,4,8}}, {'\'',{4,4,8,0,0,0,0}}
+};
+const std::uint8_t kBlankGlyph[7]{};
+
+const std::uint8_t* glyph_for(char character) {
+    const unsigned char raw = static_cast<unsigned char>(character);
+    if (raw >= 'a' && raw <= 'z')
+        character = static_cast<char>(raw - 'a' + 'A');
+    if (raw >= 128) character = '?';
+    for (const auto& glyph : kFont) {
+        if (glyph.character == character) return glyph.rows;
+    }
+    return kBlankGlyph;
+}
+
+void draw_text(SDL_Renderer* renderer, int x, int y, const std::string& text,
+               int scale, SDL_Color color, int max_characters = 100) {
+    SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a);
+    int cursor = x;
+    int rendered = 0;
+    for (char character : text) {
+        if (rendered++ >= max_characters) break;
+        const std::uint8_t* rows = glyph_for(character);
+        for (int row = 0; row < 7; ++row) {
+            for (int column = 0; column < 5; ++column) {
+                if ((rows[row] & (1u << (4 - column))) == 0) continue;
+                SDL_Rect pixel{cursor + column * scale, y + row * scale,
+                               scale, scale};
+                SDL_RenderFillRect(renderer, &pixel);
+            }
+        }
+        cursor += 6 * scale;
+    }
+}
+
+void fill_rect(SDL_Renderer* renderer, int x, int y, int width, int height,
+               SDL_Color color) {
+    SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a);
+    SDL_Rect rect{x, y, width, height};
+    SDL_RenderFillRect(renderer, &rect);
+}
+
+std::string clipped(const std::string& value, std::size_t limit) {
+    if (value.size() <= limit) return value;
+    return value.substr(0, limit > 3 ? limit - 3 : limit) + "...";
+}
+
+bool connect_mtp(Ps5UsbMtpConnection& connection,
+                 std::unique_ptr<mtp_explorer::MtpWireFileSystemProvider>& provider,
+                 mtp_explorer::FileBrowserModel& model,
+                 std::string& status_message) {
+    provider.reset();
+    if (connection.connected)
+        (void)ps5_usb_mtp_connection_close(&connection);
+
+    const int error = ps5_usb_mtp_connection_open(
+        &connection, 8, 16, 64 * 1024, 16 * 1024 * 1024);
+    if (error != 0) {
+        status_message = "USB MTP CONNECTION FAILED - ERRNO " + std::to_string(error);
+        return false;
+    }
+
+    mtp_explorer::MtpWireStatus wire = mtp_explorer::mtp_wire_browser_init(
+        &browser, &connection.session,
+        storage_ids, kStorageCapacity,
+        object_handles, kObjectCapacity,
+        dataset_memory, kDatasetCapacity);
+    if (!wire.ok()) {
+        status_message = "MTP BROWSER INIT FAILED - CODE " +
+                         std::to_string(static_cast<unsigned>(wire.error));
+        (void)ps5_usb_mtp_connection_close(&connection);
+        return false;
+    }
+
+    provider.reset(new mtp_explorer::MtpWireFileSystemProvider(browser));
+    model = mtp_explorer::FileBrowserModel{};
+    const mtp_explorer::Status roots = model.load_roots(*provider);
+    if (!roots.ok()) {
+        status_message = "STORAGE ENUMERATION FAILED - " + roots.message;
+        provider.reset();
+        (void)ps5_usb_mtp_connection_close(&connection);
+        return false;
+    }
+    status_message = "CONNECTED - " + std::to_string(model.roots().size()) +
+                     " STORAGE ROOTS";
+    return true;
+}
+
+void apply_action(mtp_explorer::BrowserAction action,
+                  bool& root_view, std::size_t& root_selection,
+                  mtp_explorer::FileBrowserModel& model,
+                  mtp_explorer::MtpWireFileSystemProvider* provider,
+                  Ps5UsbMtpConnection& connection,
+                  std::unique_ptr<mtp_explorer::MtpWireFileSystemProvider>& provider_owner,
+                  std::string& status_message, bool& running) {
+    if (action == mtp_explorer::BrowserAction::Refresh) {
+        if (!provider || !connection.connected) {
+            (void)connect_mtp(connection, provider_owner, model, status_message);
+            root_view = true;
+            root_selection = 0;
+            return;
+        }
+        const mtp_explorer::Status status = root_view
+            ? model.load_roots(*provider) : model.refresh(*provider);
+        status_message = status.ok() ? "REFRESH COMPLETE" : "REFRESH FAILED - " + status.message;
+        return;
+    }
+
+    if (action == mtp_explorer::BrowserAction::Back) {
+        if (root_view) {
+            running = false;
+            return;
+        }
+        if (!provider) {
+            root_view = true;
+            return;
+        }
+        if (!model.current_path().empty()) {
+            const mtp_explorer::Status status = model.go_up(*provider);
+            status_message = status.ok() ? "PARENT DIRECTORY" : "BACK FAILED - " + status.message;
+            if (status.ok() && model.current_path().empty()) root_view = true;
+        } else {
+            root_view = true;
+            root_selection = 0;
+            (void)model.load_roots(*provider);
+        }
+        return;
+    }
+
+    if (action == mtp_explorer::BrowserAction::MoveUp ||
+        action == mtp_explorer::BrowserAction::MoveDown) {
+        const int delta = action == mtp_explorer::BrowserAction::MoveUp ? -1 : 1;
+        if (root_view) {
+            const std::size_t count = model.roots().size();
+            if (count) {
+                if (delta < 0 && root_selection > 0) --root_selection;
+                if (delta > 0 && root_selection + 1 < count) ++root_selection;
+            }
+        } else {
+            (void)model.move_selection(delta);
+        }
+        return;
+    }
+
+    if (action == mtp_explorer::BrowserAction::Confirm) {
+        if (!provider) {
+            status_message = "NO MTP DEVICE - PRESS OPTIONS TO RETRY";
+            return;
+        }
+        if (root_view) {
+            if (root_selection >= model.roots().size()) return;
+            const auto& root = model.roots()[root_selection];
+            const mtp_explorer::Status status = model.open_root(*provider, root.id);
+            status_message = status.ok() ? "OPENED " + root.display_name
+                                         : "OPEN FAILED - " + status.message;
+            if (status.ok()) root_view = false;
+            return;
+        }
+        const mtp_explorer::FileEntry* selected = model.selected_entry();
+        if (!selected) return;
+        if (selected->kind == mtp_explorer::EntryKind::Directory) {
+            const mtp_explorer::Status status = model.enter_selected_directory(*provider);
+            status_message = status.ok() ? "OPENED DIRECTORY"
+                                         : "OPEN FAILED - " + status.message;
+        } else if (selected->kind == mtp_explorer::EntryKind::File) {
+            status_message = "FILE SELECTED - PS5 DESTINATION ROOTS ARE NOT CONFIGURED YET";
+        } else {
+            status_message = "METADATA UNAVAILABLE - ITEM CANNOT BE OPENED";
+        }
+    }
+}
+
+void render_ui(SDL_Renderer* renderer, const mtp_explorer::FileBrowserModel& model,
+               bool root_view, std::size_t root_selection,
+               const std::string& status_message, bool controller_connected) {
+    const SDL_Color background{12, 18, 30, 255};
+    const SDL_Color panel{23, 33, 49, 255};
+    const SDL_Color accent{35, 105, 170, 255};
+    const SDL_Color selected{32, 70, 110, 255};
+    const SDL_Color white{235, 242, 250, 255};
+    const SDL_Color muted{145, 164, 185, 255};
+    const SDL_Color warning{255, 196, 90, 255};
+
+    SDL_SetRenderDrawColor(renderer, background.r, background.g, background.b, background.a);
+    SDL_RenderClear(renderer);
+    fill_rect(renderer, 0, 0, kScreenWidth, 92, panel);
+    fill_rect(renderer, 0, 88, kScreenWidth, 4, accent);
+    draw_text(renderer, 36, 24, "PS5 MTP EXPLORER", 4, white, 36);
+    draw_text(renderer, 38, 116,
+              root_view ? "ANDROID STORAGE ROOTS" :
+                  ("PATH: " + model.current_path()),
+              2, white, 100);
+    draw_text(renderer, 38, 150, status_message, 2, warning, 120);
+    draw_text(renderer, 38, 184,
+              controller_connected ? "DUALSENSE CONNECTED" : "KEYBOARD FALLBACK",
+              1, muted, 60);
+
+    fill_rect(renderer, 24, 220, kScreenWidth - 48, 760, panel);
+    const int first_y = 246;
+    const int visible_rows = 14;
+
+    if (root_view) {
+        const auto& roots = model.roots();
+        for (std::size_t i = 0; i < roots.size() && i < visible_rows; ++i) {
+            const int y = first_y + static_cast<int>(i) * kRowHeight;
+            if (i == root_selection)
+                fill_rect(renderer, 34, y - 6, kScreenWidth - 68, 42, selected);
+            const std::string line = "[" + std::to_string(i + 1) + "] " +
+                clipped(roots[i].display_name, 52) +
+                (roots[i].writable ? "  R/W" : "  READ ONLY");
+            draw_text(renderer, 52, y, line, 2, i == root_selection ? white : muted, 130);
+        }
+        if (roots.empty())
+            draw_text(renderer, 52, first_y, "NO STORAGE ROOTS - PRESS OPTIONS TO RETRY",
+                      2, warning, 80);
+    } else {
+        const auto& entries = model.entries();
+        const std::size_t selected_index = model.selected_index();
+        const std::size_t first = selected_index > 7 ? selected_index - 7 : 0;
+        for (std::size_t row = 0; row < visible_rows; ++row) {
+            const std::size_t index = first + row;
+            if (index >= entries.size()) break;
+            const auto& entry = entries[index];
+            const int y = first_y + static_cast<int>(row) * kRowHeight;
+            if (index == selected_index)
+                fill_rect(renderer, 34, y - 6, kScreenWidth - 68, 42, selected);
+            const char* type = entry.kind == mtp_explorer::EntryKind::Directory ? "[DIR]" :
+                               entry.kind == mtp_explorer::EntryKind::File ? "[FILE]" : "[?]";
+            std::string line = std::string(type) + " " + clipped(entry.name, 52);
+            if (entry.kind == mtp_explorer::EntryKind::File) {
+                line += entry.size_known ? "  " + std::to_string(entry.size_bytes) + " B"
+                                         : "  SIZE ?";
+            }
+            draw_text(renderer, 52, y, line, 2,
+                      index == selected_index ? white : muted, 135);
+        }
+        if (entries.empty())
+            draw_text(renderer, 52, first_y, "EMPTY DIRECTORY", 2, muted, 50);
+        draw_text(renderer, 52, 930,
+                  std::to_string(entries.size()) + " ITEMS  SELECTED " +
+                  std::to_string(entries.empty() ? 0 : selected_index + 1),
+                  1, muted, 80);
+    }
+
+    fill_rect(renderer, 0, 1000, kScreenWidth, 80, panel);
+    draw_text(renderer, 34, 1024,
+              "UP DOWN MOVE   CROSS OPEN   CIRCLE BACK   OPTIONS REFRESH",
+              2, white, 100);
+    SDL_RenderPresent(renderer);
+}
+}
+
+int main(int, char**) {
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK) != 0)
+        return 20;
+
+    SDL_JoystickEventState(SDL_ENABLE);
+    SDL_Window* window = SDL_CreateWindow(
+        "PS5 MTP Explorer", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+        kScreenWidth, kScreenHeight, SDL_WINDOW_SHOWN);
+    if (!window) {
+        SDL_Quit();
+        return 21;
+    }
+    SDL_Renderer* renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
+    if (!renderer) {
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+        return 22;
+    }
+
+    SDL_Joystick* joystick = nullptr;
+    if (SDL_NumJoysticks() > 0) joystick = SDL_JoystickOpen(0);
+    const bool controller_connected = joystick != nullptr;
+
+    Ps5UsbMtpConnection connection{};
+    std::unique_ptr<mtp_explorer::MtpWireFileSystemProvider> provider;
+    mtp_explorer::FileBrowserModel model;
+    std::string status_message = "CONNECTING TO ANDROID MTP...";
+    bool root_view = true;
+    std::size_t root_selection = 0;
+    bool running = true;
+
+    (void)connect_mtp(connection, provider, model, status_message);
+    const mtp_explorer::BrowserButtonBindings bindings{1u, 2u, 4u, 8u, 16u};
+    std::uint32_t previous_buttons = 0;
+
+    while (running) {
+        SDL_Event event;
+        while (SDL_PollEvent(&event)) {
+            if (event.type == SDL_QUIT) running = false;
+            if (event.type == SDL_KEYDOWN && event.key.repeat == 0) {
+                if (event.key.keysym.sym == SDLK_ESCAPE) running = false;
+            }
+        }
+
+        SDL_JoystickUpdate();
+        const Uint8* keys = SDL_GetKeyboardState(nullptr);
+        std::uint32_t current_buttons = 0;
+        if (joystick) {
+            if (SDL_JoystickNumButtons(joystick) > 11 && SDL_JoystickGetButton(joystick, 11)) current_buttons |= 1u;
+            if (SDL_JoystickNumButtons(joystick) > 12 && SDL_JoystickGetButton(joystick, 12)) current_buttons |= 2u;
+            if (SDL_JoystickNumButtons(joystick) > 0 && SDL_JoystickGetButton(joystick, 0)) current_buttons |= 4u;
+            if (SDL_JoystickNumButtons(joystick) > 1 && SDL_JoystickGetButton(joystick, 1)) current_buttons |= 8u;
+            if (SDL_JoystickNumButtons(joystick) > 6 && SDL_JoystickGetButton(joystick, 6)) current_buttons |= 16u;
+        }
+        if (keys) {
+            if (keys[SDL_SCANCODE_UP]) current_buttons |= 1u;
+            if (keys[SDL_SCANCODE_DOWN]) current_buttons |= 2u;
+            if (keys[SDL_SCANCODE_RETURN]) current_buttons |= 4u;
+            if (keys[SDL_SCANCODE_ESCAPE]) current_buttons |= 8u;
+            if (keys[SDL_SCANCODE_F5]) current_buttons |= 16u;
+        }
+
+        mtp_explorer::BrowserAction action{};
+        if (mtp_explorer::map_browser_button_press(
+                current_buttons, previous_buttons, bindings, action)) {
+            apply_action(action, root_view, root_selection, model,
+                         provider.get(), connection, provider,
+                         status_message, running);
+        }
+        previous_buttons = current_buttons;
+
+        render_ui(renderer, model, root_view, root_selection,
+                  status_message, controller_connected);
+        SDL_Delay(16);
+    }
+
+    provider.reset();
+    if (connection.connected)
+        (void)ps5_usb_mtp_connection_close(&connection);
+    if (joystick) SDL_JoystickClose(joystick);
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+    return 0;
+}
