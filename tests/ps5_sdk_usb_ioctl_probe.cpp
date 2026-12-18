@@ -4,6 +4,7 @@
 #include <errno.h>
 #include "ps5_usb_fs_bulk.h"
 #include "ps5_usb_mtp_device.h"
+#include "ps5_usb_mtp_connection.hpp"
 #include "mtp_explorer/mtp_usb_descriptor_raw.h"
 #include "mtp_explorer/mtp_wire_session.hpp"
 
@@ -52,6 +53,11 @@ extern "C" int payload_main(struct payload_args*) {
     if (ps5_usb_mtp_open_first(nullptr, 1, 1, 4096) != EINVAL) return -6;
     if (ps5_usb_mtp_bulk_read(nullptr, nullptr, 1, 100, nullptr) != ENODEV) return -7;
     ps5_usb_mtp_close(nullptr);
+    if (ps5_usb_mtp_connection_open(nullptr, 1, 1, 4096, 1024) != EINVAL) return -13;
+    if (ps5_usb_mtp_connection_close(nullptr) != EINVAL) return -14;
+    Ps5UsbMtpConnection inactive{};
+    if (ps5_usb_mtp_connection_close(&inactive) != 0) return -15;
+    ps5_usb_mtp_connection_lost(nullptr);
     const uint8_t config[] = {
         9,2,32,0,1,1,0,0x80,50,
         9,4,2,0,2,6,1,1,0,
