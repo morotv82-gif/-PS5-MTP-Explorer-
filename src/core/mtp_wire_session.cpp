@@ -24,8 +24,8 @@ MtpWireStatus write_exact(MtpWireSession* session, const uint8_t* data,
     size_t offset = 0;
     while (offset < size) {
         const size_t remaining = size - offset;
-        const uint32_t request = remaining > UINT32_MAX
-            ? UINT32_MAX : static_cast<uint32_t>(remaining);
+        const uint32_t request = remaining > 0xffffffffu
+            ? 0xffffffffu : static_cast<uint32_t>(remaining);
         uint32_t actual = 0;
         const int error = session->transport.bulk_write(
             session->transport.context, data + offset, request, &actual);
@@ -45,8 +45,8 @@ MtpWireStatus read_exact(MtpWireSession* session, uint8_t* data,
     size_t offset = 0;
     while (offset < size) {
         const size_t remaining = size - offset;
-        const uint32_t request = remaining > UINT32_MAX
-            ? UINT32_MAX : static_cast<uint32_t>(remaining);
+        const uint32_t request = remaining > 0xffffffffu
+            ? 0xffffffffu : static_cast<uint32_t>(remaining);
         uint32_t actual = 0;
         const int error = session->transport.bulk_read(
             session->transport.context, data + offset, request, &actual);
@@ -97,7 +97,7 @@ MtpWireStatus send_command(MtpWireSession* session, uint16_t operation,
     if (session->poisoned) return failure(MtpWireError::ProtocolError);
     if (count > kMtpMaxCommandParameters || (count && !parameters))
         return failure(MtpWireError::InvalidArgument);
-    if (session->next_transaction_id == UINT32_MAX) {
+    if (session->next_transaction_id == 0xffffffffu) {
         session->poisoned = 1;
         return failure(MtpWireError::ProtocolError);
     }
@@ -259,7 +259,7 @@ MtpWireStatus mtp_wire_get_object_stream(MtpWireSession* session,
     status = read_exact(session, raw, sizeof(raw));
     if (!status.ok()) { session->poisoned = 1; return status; }
     MtpContainerHeader data{};
-    if (!decode_mtp_container_header(raw, sizeof(raw), data, UINT32_MAX) ||
+    if (!decode_mtp_container_header(raw, sizeof(raw), data, 0xffffffffu) ||
         data.transaction_id != transaction) {
         session->poisoned = 1;
         return failure(MtpWireError::ProtocolError);
@@ -306,7 +306,7 @@ MtpWireStatus mtp_wire_send_data(MtpWireSession* session, uint16_t operation,
                                  const uint8_t* data, size_t data_size,
                                  MtpWireDataResponse* response) noexcept {
     if (!session || !session->is_open || (data_size && !data) ||
-        data_size > UINT32_MAX - kMtpContainerHeaderSize ||
+        data_size > 0xffffffffu - kMtpContainerHeaderSize ||
         data_size + kMtpContainerHeaderSize > session->max_container_size)
         return failure(MtpWireError::InvalidArgument);
     uint32_t transaction = 0;
@@ -339,7 +339,7 @@ MtpWireStatus mtp_wire_send_object_stream(MtpWireSession* session,
                                           MtpWireCancelCheck is_cancelled,
                                           void* cancel_context) noexcept {
     if (!session || !session->is_open || !source ||
-        object_size > static_cast<uint64_t>(UINT32_MAX) - kMtpContainerHeaderSize)
+        object_size > static_cast<uint64_t>(0xffffffffu) - kMtpContainerHeaderSize)
         return failure(MtpWireError::InvalidArgument);
     uint32_t transaction = 0;
     MtpWireStatus status = send_command(session, kSendObject, nullptr, 0, &transaction);
@@ -351,7 +351,7 @@ MtpWireStatus mtp_wire_send_object_stream(MtpWireSession* session,
         MtpContainerType::Data, kSendObject, transaction
     };
     if (!encode_mtp_container_header(data_header, header, sizeof(header),
-                                     UINT32_MAX)) {
+                                     0xffffffffu)) {
         session->poisoned = 1;
         return failure(MtpWireError::ProtocolError);
     }
