@@ -58,5 +58,6 @@ extern "C" int payload_main(struct payload_args*) {
     MtpUsbInterfaceRaw parsed{};
     if (mtp_usb_find_interface_raw(config, sizeof(config), &parsed) != MTP_USB_DESCRIPTOR_OK) return -8;
     if (parsed.bulk_in_endpoint != 0x81 || parsed.bulk_out_endpoint != 0x02) return -9;
+    if (parsed.interface_index != 0 || parsed.interface_number != 2) return -10;
     return 0;
 }
