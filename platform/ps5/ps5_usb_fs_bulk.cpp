@@ -12,10 +12,6 @@
 #define PS5_USB_IN_INDEX 0
 #define PS5_USB_OUT_INDEX 1
 
-static int valid_device(const Ps5UsbFsBulkDevice* device) {
-    return device && device->initialized && !device->poisoned && device->fd >= 0;
-}
-
 static int transfer(Ps5UsbFsBulkDevice* device, int index, void* buffer,
                     uint32_t size, uint16_t timeout_ms, uint32_t* transferred) {
     struct usb_fs_start start;
@@ -25,8 +21,12 @@ static int transfer(Ps5UsbFsBulkDevice* device, int index, void* buffer,
     uint32_t actual;
 
     if (transferred) *transferred = 0;
-    if (!valid_device(device) || !buffer || size == 0 || !transferred ||
-        !device->opened[index] || size > device->capacities[index])
+    if (!device || !buffer || size == 0 || !transferred)
+        return EINVAL;
+    if (device->poisoned || !device->initialized || device->fd < 0 ||
+        !device->opened[index])
+        return ENODEV;
+    if (size > device->capacities[index])
         return EINVAL;
 
     device->buffers[index] = buffer;
