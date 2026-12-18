@@ -445,6 +445,7 @@ MtpWireStatus mtp_wire_send_data(MtpWireSession* session, uint16_t operation,
 
 MtpWireStatus mtp_wire_delete_object(MtpWireSession* session,
                                      uint32_t object_handle) noexcept {
+    // UINT32_MAX is reserved by MTP as the root-parent sentinel, not an object.
     if (!session || !session->is_open || object_handle == 0 ||
         object_handle == UINT32_MAX)
         return failure(MtpWireError::InvalidArgument);
