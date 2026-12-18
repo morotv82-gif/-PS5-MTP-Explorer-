@@ -46,7 +46,6 @@ TransferRateSnapshot TransferRateMeter::snapshot() const noexcept {
     if (transferred_bytes_ == total_bytes_) {
         result.eta_available = true;
         result.estimated_remaining_seconds = 0;
-        return result;
     }
     if (result.elapsed_ms == 0 || transferred_bytes_ == 0) return result;
 
@@ -71,9 +70,6 @@ TransferRateSnapshot TransferRateMeter::snapshot() const noexcept {
                 ? std::numeric_limits<std::uint64_t>::max()
                 : static_cast<std::uint64_t>(std::ceil(seconds));
         result.eta_available = true;
-    } else {
-        result.eta_available = true;
-        result.estimated_remaining_seconds = 0;
     }
     return result;
 }
