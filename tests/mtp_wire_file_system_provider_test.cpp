@@ -321,7 +321,7 @@ int main(){
     response(reconnected_fake,2);
     data(reconnected_fake,0x1005,3,storage_info,sizeof(storage_info));
     response(reconnected_fake,3);
-    response(reconnected_fake,4); // DeleteObject only after explicit confirmation.
+    response_code(reconnected_fake,4,0x2009); // Already absent: confirmed cleanup is idempotent.
     // A later upload receives a malformed SendObjectInfo tuple. The provider
     // must reject it before sending any object payload.
     data(reconnected_fake,0x1005,5,storage_info,sizeof(storage_info));response(reconnected_fake,5);
