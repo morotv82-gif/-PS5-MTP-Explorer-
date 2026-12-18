@@ -8,6 +8,7 @@
 #include <limits>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 namespace mtp_explorer {
@@ -79,6 +80,12 @@ PendingUploadJournal::PendingUploadJournal(int trusted_directory_fd,
     : file_name_(std::move(file_name)) {
     if (trusted_directory_fd < 0 || !safe_file_name(file_name_)) return;
     directory_fd_ = ::dup(trusted_directory_fd);
+    if (directory_fd_ < 0) return;
+    struct stat info{};
+    if (::fstat(directory_fd_, &info) != 0 || !S_ISDIR(info.st_mode)) {
+        (void)::close(directory_fd_);
+        directory_fd_ = -1;
+    }
 }
 
 PendingUploadJournal::~PendingUploadJournal() {
