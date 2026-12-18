@@ -5,6 +5,7 @@
 #include "mtp_explorer/file_entry.hpp"
 #include "mtp_explorer/mtp_object_info_upload.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
