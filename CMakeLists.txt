@@ -3,7 +3,7 @@ project(ps5_mtp_explorer_core VERSION 0.1.0 LANGUAGES CXX)
 
 option(MTP_EXPLORER_BUILD_TESTS "Build platform-independent tests" ON)
 
-# Host suite covers provider-neutral file operations and conflict planning.
+# Host suite covers provider-neutral file operations, conflict planning, and streaming copy integration.
 
 add_library(mtp_explorer_core
     src/core/transfer_job.cpp
