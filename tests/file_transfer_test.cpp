@@ -124,6 +124,8 @@ int main() {
         assert(result.ok());
         assert(result.code == ErrorCode::CompletedWithWarning);
         assert(result.message == "published; durability warning");
+        assert(result.side_effect_committed);
+        assert(result.side_effect_committed);
         assert(writer.committed && !writer.aborted);
     }
     {
