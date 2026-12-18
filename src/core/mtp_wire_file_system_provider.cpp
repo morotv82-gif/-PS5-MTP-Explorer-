@@ -519,15 +519,15 @@ Status MtpWireFileSystemProvider::load_pending_upload_journal() {
     if (!loaded.ok()) return loaded;
     pending_journal_loaded_ = true;
     if (found && (entry.state == PendingUploadJournalState::Pending ||
-                  entry.state == PendingUploadJournalState::Intent)) {
+                  entry.state == PendingUploadJournalState::Intent ||
+                  entry.state == PendingUploadJournalState::ManualReview)) {
         pending_upload_storage_id_ = entry.storage_id;
-        pending_upload_object_handle_ = entry.object_handle;
+        // Object handles are session-scoped and may be reused by the device.
+        // Never expose a handle recovered from persistent storage to DeleteObject.
+        pending_upload_object_handle_ = 0;
         pending_upload_device_serial_ = entry.device_serial;
-        pending_upload_intent_unresolved_ =
-            entry.state == PendingUploadJournalState::Intent;
+        pending_upload_intent_unresolved_ = true;
         pending_upload_restored_from_journal_ = true;
-        // A record recovered after provider recreation is never deleted
-        // automatically, even if the serial matches. The user must review it.
         pending_cleanup_confirmation_required_ = true;
         pending_cleanup_authorized_ = false;
         pending_device_identity_verified_ = false;
