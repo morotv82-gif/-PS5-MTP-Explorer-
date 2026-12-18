@@ -1,0 +1,52 @@
+#pragma once
+
+#include "mtp_explorer/result.hpp"
+
+#include <cstdint>
+#include <string>
+
+namespace mtp_explorer {
+
+enum class PendingUploadJournalState : std::uint16_t {
+    Empty = 0,
+    Pending = 1,
+    Cleared = 2
+};
+
+struct PendingUploadJournalEntry {
+    PendingUploadJournalState state{PendingUploadJournalState::Empty};
+    std::uint64_t sequence{0};
+    std::uint32_t storage_id{0};
+    std::uint32_t object_handle{0};
+    std::string device_serial;
+};
+
+// Append-only journal rooted at an already-open, trusted directory descriptor.
+// It deliberately never removes or rewrites records: a torn tail is detected
+// and treated as an error rather than risking stale cleanup against a new object.
+class PendingUploadJournal {
+public:
+    explicit PendingUploadJournal(int trusted_directory_fd,
+                                  std::string file_name = ".ps5-mtp-upload-journal");
+    ~PendingUploadJournal();
+
+    PendingUploadJournal(const PendingUploadJournal&) = delete;
+    PendingUploadJournal& operator=(const PendingUploadJournal&) = delete;
+
+    bool available() const noexcept { return directory_fd_ >= 0; }
+    Status load(PendingUploadJournalEntry& entry, bool& found) const;
+    Status store_pending(std::uint32_t storage_id, std::uint32_t object_handle,
+                         const std::string& device_serial);
+    Status mark_cleared();
+
+private:
+    Status append_record(PendingUploadJournalState state,
+                         std::uint32_t storage_id,
+                         std::uint32_t object_handle,
+                         const std::string& device_serial);
+
+    int directory_fd_{-1};
+    std::string file_name_;
+};
+
+} // namespace mtp_explorer
