@@ -13,6 +13,7 @@ add_library(mtp_explorer_core
     src/core/transfer_coordinator.cpp
     src/core/file_transfer.cpp
     src/core/file_operations.cpp
+    src/core/file_copy_service.cpp
     src/core/mtp_file_transfer.cpp
     src/core/file_browser_model.cpp
     src/core/storage_roots.cpp
@@ -60,6 +61,10 @@ if(MTP_EXPLORER_BUILD_TESTS)
     add_executable(file_operations_test tests/file_operations_test.cpp)
     target_link_libraries(file_operations_test PRIVATE mtp_explorer_core)
     add_test(NAME file_operations_test COMMAND file_operations_test)
+
+    add_executable(file_copy_service_test tests/file_copy_service_test.cpp)
+    target_link_libraries(file_copy_service_test PRIVATE mtp_explorer_core)
+    add_test(NAME file_copy_service_test COMMAND file_copy_service_test)
 
     add_executable(mtp_file_transfer_test tests/mtp_file_transfer_test.cpp)
     target_link_libraries(mtp_file_transfer_test PRIVATE mtp_explorer_core)
