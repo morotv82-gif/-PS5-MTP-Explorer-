@@ -42,6 +42,8 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - The newer MTP wire provider now has an upload writer: it stages the source to a bounded-memory temporary spool, resolves and validates the remote parent, rejects collisions/overwrite, sends SendObjectInfo, validates its response tuple, then streams SendObject.
 - Commit-phase progress is reported only after MTP payload chunks have been written to the transport; cancellation is passed into the wire streaming loop.
 - Provider-level fake-transport coverage exercises the SendObjectInfo/SendObject transaction sequence, the transmitted payload, invalid-path and oversized-file rejection, and deferred progress through the generic copy service.
+- Reconnect recovery is covered end-to-end in the host fake transport: a simulated write failure after SendObjectInfo leaves a pending object handle, the session is reinitialized, and the provider deletes the incomplete object before resuming storage enumeration.
+- Storage access capability values 0 (read/write) and 2 (read/write-delete) are treated as writable; value 1 remains read-only.
 - Failed SendObject responses now trigger a DeleteObject cleanup attempt when the MTP session is still synchronized. If the connection is lost mid-payload, the provider retains the created object handle and retries cleanup before its next browse/transfer operation after the session is re-established.
 - Cancellation after the final SendObject payload byte consumes the device response first, preserving the MTP transaction channel so the incomplete object can be deleted safely.
 - ObjectHandles datasets are now parsed incrementally into caller-owned handle storage rather than first being copied into the 16 KiB dataset scratch buffer; host coverage includes a 5,000-entry directory and a capacity-overflow case that drains the response without poisoning the session.
@@ -62,11 +64,13 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - GitHub Actions run 50193983259 (run #128) passed configure, build, and all 19 CTest targets after adding failure-injection coverage.
 - GitHub Actions run 50194879473 (run #132) passed configure, build, and all 20 CTest targets after adding the dedicated safe-relative-path validation suite; `safe_path_test` passed.
 - GitHub Actions run 50195207379 (run #138) passed configure, build, and all 21 CTest targets after adding the POSIX rooted-filesystem helper and symlink-escape tests; `posix_rooted_fs_test` passed.
+- GitHub Actions Host tests run #415 passed configure, build, and all 33 CTest targets, including large-directory streaming, per-entry metadata fallback, SendObject failure cleanup, and reconnect cleanup of an interrupted upload.
+- GitHub Actions PS5 SDK POSIX and MTP probes run #268 passed the pinned PS5Dev SDK build, compile/link probes, ELF-format checks, and artifact generation for the POSIX, USB ioctl, and MTP codec/dataset probes. This is a targeted compatibility probe, not a full PS5 application build or on-console test.
 - The expanded file-transfer tests now cover cancellation after the final data byte, source read failure, destination begin/write failure, and commit failure; every failure after a successful begin must abort the temporary destination.
 
 Still pending:
 - Safe large-directory limits and robust per-entry error policy; GetObjectHandles returns one dataset and no unsupported pagination is assumed.
-- Expand fake-transport coverage for cancellation during a multi-chunk SendObject, reconnect cleanup of a pending partial object, and malformed device responses.
+- Expand fake-transport coverage for cancellation during a multi-chunk SendObject and additional malformed device responses.
 - MTP SendObjectInfo/SendObject does not provide an atomic remote publish/rollback guarantee in this implementation: a transport failure after SendObjectInfo may leave an incomplete remote object. Add a supported cleanup strategy (where the target implements DeleteObject) or clearly surface/reconcile partial uploads before calling the path production-safe.
 - Verify that the PS5 runtime provides a writable temporary-file location for the upload spool; host tests cannot prove this on-console behavior.
 - Implement the concrete PS5 USB Host adapter against a verified runtime API.
