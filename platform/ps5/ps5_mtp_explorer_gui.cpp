@@ -9,6 +9,7 @@
 #include "mtp_explorer/mtp_wire_file_system_provider.hpp"
 #include "mtp_explorer/posix_filesystem_provider.hpp"
 #include "mtp_explorer/runtime_compatibility.hpp"
+#include "mtp_explorer/transfer_manager.hpp"
 
 #include <SDL.h>
 
@@ -281,6 +282,262 @@ void copy_progress(void* opaque, std::uint64_t transferred,
     fill_rect(state->renderer, 390, 590, std::max(0, std::min(1200, bar_width)),
               24, accent);
     SDL_RenderPresent(state->renderer);
+}
+
+std::uint64_t transfer_clock_ms(void*) {
+    return static_cast<std::uint64_t>(SDL_GetTicks());
+}
+
+struct QueuedCopyOperationContext {
+    mtp_explorer::FileCopyTaskContext* task{nullptr};
+    CopyUiContext* ui{nullptr};
+    mtp_explorer::TransferManager* manager{nullptr};
+    std::size_t ordinal{0};
+    std::size_t total_jobs{0};
+    std::string display_name;
+};
+
+struct QueuedCopyProgressContext {
+    mtp_explorer::TransferProgress downstream{nullptr};
+    void* downstream_context{nullptr};
+    QueuedCopyOperationContext* operation{nullptr};
+};
+
+void queued_copy_progress(void* opaque, std::uint64_t transferred,
+                          std::uint64_t total) {
+    auto* context = static_cast<QueuedCopyProgressContext*>(opaque);
+    if (!context || !context->operation) return;
+    if (context->downstream)
+        context->downstream(context->downstream_context, transferred, total);
+
+    auto& operation = *context->operation;
+    CopyUiContext* ui = operation.ui;
+    if (!ui || !ui->renderer) return;
+    ui->transferred = transferred;
+    ui->total = total;
+
+    const auto rate = operation.manager->active_rate();
+    const int bar_width = total
+        ? static_cast<int>((transferred * 1200u) / total) : 1200;
+    const SDL_Color background{12, 18, 30, 255};
+    const SDL_Color panel{23, 33, 49, 255};
+    const SDL_Color accent{45, 155, 220, 255};
+    const SDL_Color white{235, 242, 250, 255};
+    const SDL_Color muted{145, 164, 185, 255};
+    fill_rect(ui->renderer, 0, 0, kScreenWidth, kScreenHeight, background);
+    fill_rect(ui->renderer, 250, 330, 1420, 420, panel);
+    draw_text(ui->renderer, 330, 370, "TRANSFER QUEUE - HOLD CIRCLE TO CANCEL",
+              3, white, 80);
+    draw_text(ui->renderer, 330, 440,
+              "JOB " + std::to_string(operation.ordinal) + " / " +
+              std::to_string(operation.total_jobs), 2, muted, 50);
+    draw_text(ui->renderer, 330, 490, clipped(operation.display_name, 70),
+              2, white, 75);
+    draw_text(ui->renderer, 330, 550,
+              std::to_string(transferred) + " / " + std::to_string(total) + " BYTES",
+              2, white, 80);
+    fill_rect(ui->renderer, 330, 610, 1200, 24, background);
+    fill_rect(ui->renderer, 330, 610,
+              std::max(0, std::min(1200, bar_width)), 24, accent);
+    const std::string speed = "AVERAGE " +
+        std::to_string(rate.average_bytes_per_second) + " B/S";
+    const std::string eta = rate.eta_available
+        ? " ETA " + std::to_string(rate.estimated_remaining_seconds) + " S"
+        : " ETA --";
+    draw_text(ui->renderer, 330, 665, speed + eta, 2, muted, 85);
+    SDL_RenderPresent(ui->renderer);
+}
+
+bool queued_copy_cancelled(void* opaque) {
+    auto* context = static_cast<QueuedCopyProgressContext*>(opaque);
+    if (!context || !context->operation) return true;
+    const bool manager_cancel = context->operation->manager &&
+        context->operation->manager->active_id() != 0 &&
+        context->operation->manager->queue().find(
+            context->operation->manager->active_id()) &&
+        context->operation->manager->queue().find(
+            context->operation->manager->active_id())->job.state() ==
+                mtp_explorer::TransferState::Cancelled;
+    return manager_cancel || copy_cancel_check(context->operation->ui);
+}
+
+mtp_explorer::Status execute_queued_file_copy(
+    void* opaque, mtp_explorer::TransferProgress progress,
+    void* progress_context, mtp_explorer::CancelCheck is_cancelled,
+    void* cancel_context) {
+    if (!opaque)
+        return mtp_explorer::Status::failure(
+            mtp_explorer::ErrorCode::InvalidArgument,
+            "Queued copy operation context is missing");
+    auto& operation = *static_cast<QueuedCopyOperationContext*>(opaque);
+    QueuedCopyProgressContext bridge{progress, progress_context, &operation};
+
+    // Combine manager cancellation with the UI's hold-Circle cancellation.
+    struct CancelBridge {
+        mtp_explorer::CancelCheck manager_check;
+        void* manager_context;
+        CopyUiContext* ui;
+    } cancel_bridge{is_cancelled, cancel_context, operation.ui};
+
+    const auto combined_cancel = [](void* value) -> bool {
+        auto& state = *static_cast<CancelBridge*>(value);
+        return (state.manager_check &&
+                state.manager_check(state.manager_context)) ||
+               copy_cancel_check(state.ui);
+    };
+
+    return mtp_explorer::execute_file_copy_task(
+        operation.task, queued_copy_progress, &bridge,
+        combined_cancel, &cancel_bridge);
+}
+
+mtp_explorer::Status execute_ui_copy_queue(
+    mtp_explorer::CompositeFileSystemProvider& provider,
+    const std::string& source_root,
+    const mtp_explorer::FileEntry& source_entry,
+    const mtp_explorer::StorageRoot& destination_root,
+    SDL_Renderer* renderer, SDL_Joystick* joystick,
+    CopyUiContext& progress_state,
+    std::size_t& completed_jobs, std::size_t& failed_jobs) {
+    completed_jobs = 0;
+    failed_jobs = 0;
+    if (source_root.empty() || !destination_root.writable ||
+        source_root == destination_root.id) {
+        return mtp_explorer::Status::failure(
+            mtp_explorer::ErrorCode::InvalidArgument,
+            "Invalid source or destination root");
+    }
+
+    std::vector<mtp_explorer::FileEntry> sources;
+    if (source_entry.kind == mtp_explorer::EntryKind::File) {
+        if (!source_entry.size_known || !source_entry.readable)
+            return mtp_explorer::Status::failure(
+                mtp_explorer::ErrorCode::InvalidArgument,
+                "Selected source file is unreadable or has unknown size");
+        sources.push_back(source_entry);
+    } else if (source_entry.kind == mtp_explorer::EntryKind::Directory) {
+        mtp_explorer::Status listed = provider.list_directory(
+            source_root, source_entry.path, sources);
+        if (!listed.ok()) return listed;
+    } else {
+        return mtp_explorer::Status::failure(
+            mtp_explorer::ErrorCode::InvalidArgument,
+            "Only files or directories can be queued for copying");
+    }
+
+    std::vector<mtp_explorer::FileEntry> eligible;
+    eligible.reserve(sources.size());
+    for (const auto& entry : sources) {
+        if (entry.kind == mtp_explorer::EntryKind::File &&
+            entry.readable && entry.size_known)
+            eligible.push_back(entry);
+    }
+    constexpr std::size_t kMaximumQueuedFiles = 256;
+    if (eligible.size() > kMaximumQueuedFiles)
+        return mtp_explorer::Status::failure(
+            mtp_explorer::ErrorCode::InvalidArgument,
+            "Folder contains more than 256 files; split the copy into smaller batches");
+    if (eligible.empty())
+        return mtp_explorer::Status::failure(
+            mtp_explorer::ErrorCode::InvalidArgument,
+            "No readable files with known sizes were found");
+
+    std::vector<mtp_explorer::FileEntry> destination_entries;
+    mtp_explorer::Status status = provider.list_directory(
+        destination_root.id, "", destination_entries);
+    if (!status.ok()) return status;
+    std::vector<std::string> reserved_paths;
+    reserved_paths.reserve(destination_entries.size() + eligible.size());
+    for (const auto& entry : destination_entries)
+        reserved_paths.push_back(entry.path);
+
+    std::vector<mtp_explorer::FileCopyTaskContext> tasks;
+    tasks.reserve(eligible.size());
+    for (const auto& entry : eligible) {
+        mtp_explorer::FileCopyPlan plan;
+        status = mtp_explorer::plan_file_copy(
+            entry, destination_root.writable, "", reserved_paths,
+            mtp_explorer::CopyConflictPolicy::Rename, plan);
+        if (!status.ok()) return status;
+        if (plan.action != mtp_explorer::CopyPlanAction::Copy) continue;
+
+        mtp_explorer::FileCopyTaskContext task;
+        task.source_provider = &provider;
+        task.source_root_id = source_root;
+        task.source_relative_path = entry.path;
+        task.source_entry = entry;
+        task.destination_provider = &provider;
+        task.destination_root_id = destination_root.id;
+        task.destination_root_writable = destination_root.writable;
+        task.destination_directory = "";
+        task.existing_relative_paths = reserved_paths;
+        task.conflict_policy = mtp_explorer::CopyConflictPolicy::Rename;
+        tasks.push_back(std::move(task));
+        reserved_paths.push_back(plan.destination_relative_path);
+    }
+    if (tasks.empty())
+        return mtp_explorer::Status::failure(
+            mtp_explorer::ErrorCode::InvalidArgument,
+            "No copy operations could be planned");
+
+    progress_state.renderer = renderer;
+    progress_state.joystick = joystick;
+    progress_state.cancelled = false;
+
+    mtp_explorer::TransferManager manager(transfer_clock_ms);
+    std::vector<QueuedCopyOperationContext> operations;
+    operations.reserve(tasks.size());
+    for (std::size_t i = 0; i < tasks.size(); ++i) {
+        QueuedCopyOperationContext operation;
+        operation.task = &tasks[i];
+        operation.ui = &progress_state;
+        operation.manager = &manager;
+        operation.ordinal = i + 1;
+        operation.total_jobs = tasks.size();
+        operation.display_name = tasks[i].source_entry.name;
+        operations.push_back(std::move(operation));
+    }
+
+    for (std::size_t i = 0; i < tasks.size(); ++i) {
+        const std::string source = source_root + ":" + tasks[i].source_relative_path;
+        const std::string destination =
+            destination_root.id + ":" + tasks[i].source_entry.name;
+        mtp_explorer::TransferId id = 0;
+        status = manager.enqueue(source, destination,
+            tasks[i].source_entry.size_bytes, execute_queued_file_copy,
+            &operations[i], id);
+        if (!status.ok()) return status;
+    }
+
+    while (manager.queue().pending_count() != 0) {
+        mtp_explorer::TransferId id = 0;
+        status = manager.run_next(id);
+        if (status.ok()) {
+            ++completed_jobs;
+        } else if (status.code == mtp_explorer::ErrorCode::Cancelled) {
+            for (const auto& item : manager.queue().items()) {
+                if (item.job.state() == mtp_explorer::TransferState::Pending)
+                    (void)manager.cancel(item.id);
+            }
+            return status;
+        } else {
+            ++failed_jobs;
+            if (provider.list_directory(destination_root.id, "", destination_entries).ok() &&
+                false) {
+                // Keep the queue independent of a destination refresh failure.
+            }
+            // A poisoned MTP session cannot safely execute subsequent jobs.
+            if (status.message.find("session") != std::string::npos ||
+                status.message.find("transport") != std::string::npos) {
+                for (const auto& item : manager.queue().items()) {
+                    if (item.job.state() == mtp_explorer::TransferState::Pending)
+                        (void)manager.cancel(item.id);
+                }
+                return status;
+            }
+        }
+    }
+    return mtp_explorer::Status::success();
 }
 
 bool next_writable_destination(const std::vector<mtp_explorer::StorageRoot>& roots,
