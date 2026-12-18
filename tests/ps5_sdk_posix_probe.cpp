@@ -33,14 +33,16 @@ using DupFunction = int (*)(int);
 using CloseFunction = int (*)(int);
 using FsyncFunction = int (*)(int);
 using RenameFunction = int (*)(const char*, const char*);
-using UnlinkAtFunction = int (*)(int, const char*, int);
+using ReadFunction = ssize_t (*)(int, void*, size_t);
+using WriteFunction = ssize_t (*)(int, const void*, size_t);
 
 static auto openat_import = &ps5_openat_import;
 static DupFunction duplicate_fd = &::dup;
 static CloseFunction close_fd = &::close;
 static FsyncFunction sync_fd = &::fsync;
 static RenameFunction rename_file = &::rename;
-static UnlinkAtFunction unlink_at = &::unlinkat;
+static ReadFunction read_file = &::read;
+static WriteFunction write_file = &::write;
 
 extern "C" int payload_main(struct payload_args*) {
     (void)sizeof(PosixOpenAtDeclaration);
@@ -49,6 +51,7 @@ extern "C" int payload_main(struct payload_args*) {
     (void)close_fd;
     (void)sync_fd;
     (void)rename_file;
-    (void)unlink_at;
+    (void)read_file;
+    (void)write_file;
     return 0;
 }
