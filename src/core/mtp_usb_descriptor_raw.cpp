@@ -63,6 +63,13 @@ int mtp_usb_find_interface_raw(const uint8_t* data, size_t size,
             uint8_t address;
             uint16_t packet;
             if (length < 7) return MTP_USB_DESCRIPTOR_MALFORMED;
+            // MTP devices may expose an optional interrupt-IN event
+            // endpoint alongside the two bulk endpoints. It is not part
+            // of the bulk data pipe pair and must be ignored here.
+            if ((d[3] & 0x03) != 0x02) {
+                offset += length;
+                continue;
+            }
             address = d[2];
             // Bulk endpoint addresses reserve bits 6:4 and must use a
             // non-zero endpoint number. Bulk bmAttributes is exactly 0x02;
