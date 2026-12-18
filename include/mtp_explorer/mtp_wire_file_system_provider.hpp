@@ -5,9 +5,6 @@
 
 namespace mtp_explorer {
 
-// STL-facing adapter that lets the existing FileBrowserModel consume the
-// allocation-free MTP wire browser. One provider instance owns no transport
-// memory; the referenced browser and its caller-owned buffers must outlive it.
 class MtpWireFileSystemProvider final : public FileSystemProvider {
 public:
     explicit MtpWireFileSystemProvider(MtpWireBrowser& browser) noexcept
@@ -22,6 +19,8 @@ public:
                      std::unique_ptr<FileReader>& reader) override;
     Status create_atomic_writer(const std::string& root_id,
                                 std::unique_ptr<AtomicFileWriter>& writer) override;
+    Status create_directory(const std::string& root_id,
+                            const std::string& relative_path) override;
 
     bool has_pending_upload_cleanup() const noexcept {
         return pending_upload_object_handle_ != 0;
