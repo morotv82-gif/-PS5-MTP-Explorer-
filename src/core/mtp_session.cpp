@@ -433,7 +433,7 @@ Status MtpSession::send_object_stream(std::uint64_t object_size,
                                      std::numeric_limits<std::uint32_t>::max())) {
         poisoned_ = true; return protocol_error("Cannot encode SendObject data header");
     }
-    s = write_all(command.data(), command.size());
+    s = write_all(command.data(), kMtpContainerHeaderSize);
     if (!s.ok()) { poisoned_ = true; return s; }
 
     std::array<std::uint8_t, 16 * 1024> chunk{};
