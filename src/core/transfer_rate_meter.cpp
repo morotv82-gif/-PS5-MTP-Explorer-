@@ -43,6 +43,11 @@ TransferRateSnapshot TransferRateMeter::snapshot() const noexcept {
     if (!started_) return result;
 
     result.elapsed_ms = last_ms_ - start_ms_;
+    if (transferred_bytes_ == total_bytes_) {
+        result.eta_available = true;
+        result.estimated_remaining_seconds = 0;
+        return result;
+    }
     if (result.elapsed_ms == 0 || transferred_bytes_ == 0) return result;
 
     const long double bytes_per_second =
