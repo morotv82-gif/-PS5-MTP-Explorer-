@@ -3,6 +3,7 @@
 #include "mtp_explorer/mtp_container.hpp"
 #include "mtp_explorer/mtp_transport.hpp"
 #include "mtp_explorer/file_entry.hpp"
+#include "mtp_explorer/mtp_object_info_upload.hpp"
 
 #include <cstdint>
 #include <vector>
@@ -45,6 +46,11 @@ public:
                                  const std::uint8_t* dataset, std::size_t dataset_size,
                                  std::vector<std::uint32_t>& response_parameters);
     // Sends a known-size object body from a bounded-memory source callback.
+    // Uploads metadata then the object body. On body failure, the device may retain
+    // the placeholder created by SendObjectInfo; no automatic deletion is attempted.
+    Status upload_object(const MtpObjectInfoUpload& upload, MtpDataSource source,
+                         void* source_context, std::uint32_t& object_handle,
+                         MtpCancelCheck is_cancelled = nullptr, void* cancel_context = nullptr);
     Status send_object_stream(std::uint64_t object_size, MtpDataSource source,
                               void* source_context, MtpCancelCheck is_cancelled = nullptr,
                               void* cancel_context = nullptr);
