@@ -445,7 +445,8 @@ MtpWireStatus mtp_wire_send_data(MtpWireSession* session, uint16_t operation,
 
 MtpWireStatus mtp_wire_delete_object(MtpWireSession* session,
                                      uint32_t object_handle) noexcept {
-    if (!session || !session->is_open || object_handle == 0)
+    if (!session || !session->is_open || object_handle == 0 ||
+        object_handle == UINT32_MAX)
         return failure(MtpWireError::InvalidArgument);
     uint32_t transaction = 0;
     MtpWireStatus status = send_command(session, kDeleteObject, &object_handle, 1,
