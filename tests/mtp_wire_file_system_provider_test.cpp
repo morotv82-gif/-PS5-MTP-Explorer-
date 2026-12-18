@@ -68,12 +68,13 @@ int main(){
     data(fake,0x1005,7,storage_info,sizeof(storage_info));response(fake,7);
     data(fake,0x1007,8,root_handles,sizeof(root_handles));response(fake,8);
     data(fake,0x1008,9,folder,folder_n);response(fake,9);
-    data(fake,0x1007,10,empty_handles,sizeof(empty_handles));response(fake,10);
-    data(fake,0x1005,11,storage_info,sizeof(storage_info));response(fake,11);
-    data(fake,0x1007,12,root_handles,sizeof(root_handles));response(fake,12);
-    data(fake,0x1008,13,folder,folder_n);response(fake,13);
-    data(fake,0x1008,14,file,file_n);response(fake,14);
-    response(fake,15);
+    data(fake,0x1008,10,folder,folder_n);response(fake,10);
+    data(fake,0x1007,11,empty_handles,sizeof(empty_handles));response(fake,11);
+    data(fake,0x1005,12,storage_info,sizeof(storage_info));response(fake,12);
+    data(fake,0x1007,13,root_handles,sizeof(root_handles));response(fake,13);
+    data(fake,0x1008,14,folder,folder_n);response(fake,14);
+    data(fake,0x1008,15,file,file_n);response(fake,15);
+    response(fake,16);
 
     MtpWireSession session{};
     mtp_wire_session_init(&session,{&fake,write_wire,read_wire});
@@ -99,7 +100,9 @@ int main(){
     assert(model.entries()[1].name=="save.dat");
     assert(model.entries()[1].size_known && model.entries()[1].size_bytes==456);
 
-    assert(model.enter_selected_directory(provider).ok());
+    const Status entered_status=model.enter_selected_directory(provider);
+    if(!entered_status.ok()) std::fprintf(stderr, "enter_directory error=%d: %s\\n", static_cast<int>(entered_status.code), entered_status.message.c_str());
+    assert(entered_status.ok());
     assert(model.current_path()=="Games");
     assert(model.entries().empty());
     assert(model.go_up(provider).ok());
