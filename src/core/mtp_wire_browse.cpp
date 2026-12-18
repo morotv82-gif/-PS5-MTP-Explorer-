@@ -16,7 +16,7 @@ MtpDatasetReadResult read_string(const uint8_t* data, size_t size, size_t* offse
 }
 int collect_dataset(void* opaque, const uint8_t* data, size_t size) {
     auto* buffer = static_cast<MtpWireDatasetBuffer*>(opaque);
-    if (!buffer || !buffer->data || size > buffer->capacity - buffer->size) return 1;
+    if (!buffer || !buffer->data || buffer->size > buffer->capacity ||\n        size > buffer->capacity - buffer->size) return 1;
     for (size_t i = 0; i < size; ++i) buffer->data[buffer->size + i] = data[i];
     buffer->size += size;
     return 0;
