@@ -158,3 +158,23 @@ The evaluator and temporary-spool probe are covered by the new `runtime_compatib
 - GitHub Actions Host tests run #518 passed configure, build, and all 36 CTest targets after adding `runtime_compatibility_test`; the new test covers capability gating, inconsistent root-count fail-closed behavior, and the temporary-spool round trip. Run: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50346714636
 - GitHub Actions PS5 Payload SDK Full C++ Core Build run #61 passed with the runtime diagnostic module integrated into the GUI; all core translation units, the diagnostic payload, and the interactive GUI compiled/linked and the ELF checks passed. Run: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50346633809
 - GitHub Actions PS5 SDK POSIX and MTP probes run #371 passed after the CMake/core changes. Run: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50346714621
+
+
+## PS5 GUI transfer queue integration (new)
+
+The interactive GUI now uses the existing provider-neutral `TransferManager` as its execution queue:
+
+- Square on a regular file enqueues one file-copy job.
+- Square on a directory enumerates its direct children and enqueues up to 256 readable, size-known regular files.
+- Folder batches currently copy direct child files flat into the selected destination root. Nested folders are skipped; recursive tree copy and folder structure preservation are not implemented.
+- Destination names are planned with the non-overwriting Rename policy and reserved across the batch before any job runs.
+- Jobs execute serially. The progress screen shows the current job index/name, per-file byte progress, average bytes/second, remaining queued bytes, a rough queue ETA, and up to five pending destination paths.
+- Holding Circle cancels the active operation; remaining pending jobs are cancelled. A poisoned MTP session stops the batch rather than attempting further transfers.
+- The queue currently runs synchronously on the GUI thread. The progress screen continues to render and poll cancellation, but browsing and adding more jobs are unavailable until the batch completes.
+
+Validation for the queue-enabled GUI source:
+- Host Tests run #527 passed all 36 CTest targets: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50348773104
+- PS5 SDK POSIX and MTP probes run #380 passed: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50348773366
+- PS5 Payload SDK Full C++ Core Build run #67 passed compilation, linking, ELF verification, and artifact upload: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50348773312
+
+The generated GUI and diagnostic ELF files are ELF64 PIE x86-64 payloads. This is build verification only; USB enumeration, rendering, controller input, storage access, and transfers still need physical-console testing.
