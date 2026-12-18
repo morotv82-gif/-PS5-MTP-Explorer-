@@ -327,6 +327,18 @@ public:
             Status persisted = journal_->store_pending(
                 pending_storage_id_, pending_object_handle_, pending_device_serial_);
             if (!persisted.ok()) {
+                const Status review = journal_->mark_manual_review();
+                if (!review.ok()) {
+                    pending_object_handle_ = 0;
+                    pending_upload_intent_unresolved_ = true;
+                    pending_cleanup_confirmation_required_ = true;
+                    Status failure = persisted;
+                    failure.message += "; remote placeholder was not deleted because a durable manual-review marker could not be saved";
+                    return failure;
+                }
+                pending_object_handle_ = 0;
+                pending_upload_intent_unresolved_ = true;
+                pending_cleanup_confirmation_required_ = true;
                 const MtpWireStatus cleanup =
                     mtp_wire_delete_object(browser_.session, created_object_handle);
                 if (cleanup.ok()) {
@@ -365,6 +377,20 @@ public:
             Status transfer_failure = convert_status(wire);
             if (browser_.session && browser_.session->is_open &&
                 !browser_.session->poisoned) {
+                if (journal_) {
+                    const Status review = journal_->mark_manual_review();
+                    if (!review.ok()) {
+                        pending_object_handle_ = 0;
+                        pending_upload_intent_unresolved_ = true;
+                        pending_cleanup_confirmation_required_ = true;
+                        transfer_failure.message +=
+                            "; remote object was not deleted because a durable manual-review marker could not be saved";
+                        return transfer_failure;
+                    }
+                    pending_object_handle_ = 0;
+                    pending_upload_intent_unresolved_ = true;
+                    pending_cleanup_confirmation_required_ = true;
+                }
                 const MtpWireStatus cleanup =
                     mtp_wire_delete_object(browser_.session, created_object_handle);
                 if (cleanup.ok()) {
