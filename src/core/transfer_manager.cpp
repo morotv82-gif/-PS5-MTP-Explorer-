@@ -102,9 +102,9 @@ Status TransferManager::run_next(TransferId& id) {
     }
 
     task->state.store(Task::State::Finished, std::memory_order_release);
-    erase_task(id);
     {
         std::lock_guard<std::mutex> lock(running_mutex_);
+        erase_task(id);
         running_task_.reset();
     }
     return status;
