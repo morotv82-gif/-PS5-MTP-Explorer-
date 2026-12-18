@@ -10,9 +10,26 @@
 
 using namespace mtp_explorer;
 
+class MemoryWriter final : public AtomicFileWriter {
+public:
+    Status begin(const std::string&, std::uint64_t size, bool) override {
+        expected = size; begun = true; return Status::success();
+    }
+    Status write(const std::uint8_t* data, std::size_t size,
+                 std::size_t& written) override {
+        bytes.insert(bytes.end(), data, data + size);
+        written = size; return Status::success();
+    }
+    Status commit() override { committed = true; return Status::success(); }
+    void abort() noexcept override { aborted = true; bytes.clear(); }
+    std::vector<std::uint8_t> bytes;
+    std::uint64_t expected{0};
+    bool begun{false}, committed{false}, aborted{false};
+};
+
 struct FakeWire {
     uint8_t input[4096]{};
-    size_t input_size{0}, input_offset{0}, max_chunk{11};
+    size_t input_size{0}, input_offset{0}, max_chunk{2};
 };
 static void append(FakeWire& f,const uint8_t* p,size_t n) {
     assert(f.input_size+n<=sizeof(f.input));
@@ -117,13 +134,12 @@ int main(){
 
     std::unique_ptr<FileReader> file_reader;
     assert(provider.open_read("287454020","save.dat",file_reader).ok());
-    uint8_t read_buffer[2]{}; size_t bytes_read=0;
-    assert(file_reader->read(read_buffer,sizeof(read_buffer),bytes_read).ok());
-    assert(bytes_read==2 && read_buffer[0]=='D' && read_buffer[1]=='A');
-    assert(file_reader->read(read_buffer,sizeof(read_buffer),bytes_read).ok());
-    assert(bytes_read==2 && read_buffer[0]=='T' && read_buffer[1]=='A');
-    assert(file_reader->read(read_buffer,sizeof(read_buffer),bytes_read).ok());
-    assert(bytes_read==0);
+    MemoryWriter destination;
+    assert(copy_stream(*file_reader,destination,"save.dat",4,false).ok());
+    assert(destination.begun && destination.committed && !destination.aborted);
+    assert(destination.expected==4 && destination.bytes.size()==4);
+    assert(destination.bytes[0]=='D' && destination.bytes[1]=='A' &&
+           destination.bytes[2]=='T' && destination.bytes[3]=='A');
     file_reader.reset();
     assert(mtp_wire_session_close(&session).ok());
     assert(fake.input_offset==fake.input_size);
