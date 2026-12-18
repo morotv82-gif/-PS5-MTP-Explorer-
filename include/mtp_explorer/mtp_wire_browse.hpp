@@ -66,7 +66,7 @@ MtpWireStatus mtp_wire_get_storage_ids(MtpWireSession* session, uint32_t* ids,
 MtpWireStatus mtp_wire_get_storage_info(MtpWireSession* session, uint32_t storage_id,
                                         MtpWireDatasetBuffer* buffer,
                                         MtpWireStorageInfo* output) noexcept;
-MtpWireStatus mtp_wire_get_object_handles(MtpWireSession* session, uint32_t storage_id,
+MtpWireStatus mtp_wire_get_object_handles_into(MtpWireSession* session, uint32_t storage_id,\n                                                uint32_t format, uint32_t association_parent,\n                                                MtpWireDatasetBuffer* buffer, uint32_t* handles,\n                                                size_t capacity, size_t* count) noexcept;\nMtpWireStatus mtp_wire_get_object_handles(MtpWireSession* session, uint32_t storage_id,
                                           uint32_t format, uint32_t association_parent,
                                           uint32_t* handles,
                                           size_t capacity, size_t* count) noexcept;
