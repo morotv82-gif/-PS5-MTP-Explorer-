@@ -1,4 +1,5 @@
 #include "mtp_explorer/mtp_device_info.hpp"
+#include "mtp_explorer/mtp_dataset_reader.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -10,7 +11,6 @@ namespace mtp_explorer {
 namespace {
 
 constexpr std::uint32_t kMaxArrayEntries = 4096;
-constexpr std::size_t kMaxStringCodeUnits = 255;
 
 class Reader {
 public:
@@ -49,38 +49,14 @@ public:
     }
 
     bool string(std::string& value) {
-        if (!has(1)) return false;
-        const std::size_t units = data_[offset_++];
-        if (units == 0) {
-            value.clear();
-            return true;
-        }
-        if (units > kMaxStringCodeUnits || units > remaining() / 2) return false;
-
-        std::vector<std::uint16_t> utf16;
-        utf16.reserve(units);
-        for (std::size_t i = 0; i < units; ++i) {
-            std::uint16_t unit = 0;
-            if (!u16(unit)) return false;
-            utf16.push_back(unit);
-        }
-        if (utf16.back() != 0) return false;
-        utf16.pop_back();
-
-        std::string decoded;
-        for (std::size_t i = 0; i < utf16.size(); ++i) {
-            std::uint32_t cp = utf16[i];
-            if (cp >= 0xd800 && cp <= 0xdbff) {
-                if (i + 1 >= utf16.size()) return false;
-                const std::uint32_t low = utf16[++i];
-                if (low < 0xdc00 || low > 0xdfff) return false;
-                cp = 0x10000 + ((cp - 0xd800) << 10) + (low - 0xdc00);
-            } else if (cp >= 0xdc00 && cp <= 0xdfff) {
-                return false;
-            }
-            append_utf8(decoded, cp);
-        }
-        value = std::move(decoded);
+        // The MTP string count is one byte; 1021 bytes covers the maximum
+        // UTF-8 output plus its NUL terminator.
+        char decoded[1021];
+        std::size_t decoded_size = 0;
+        const MtpDatasetReadResult result = mtp_dataset_read_string_utf8(
+            data_, size_, &offset_, decoded, sizeof(decoded), &decoded_size);
+        if (result != MtpDatasetReadResult::Ok) return false;
+        value.assign(decoded, decoded_size);
         return true;
     }
 
