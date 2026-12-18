@@ -47,7 +47,8 @@ public:
     }
     void reset_device_identity_cache() noexcept {
         current_device_serial_.clear();
-        pending_cleanup_confirmation_required_ = false;
+        if (!pending_upload_restored_from_journal_)
+            pending_cleanup_confirmation_required_ = false;
         pending_cleanup_authorized_ = false;
         pending_device_identity_verified_ = false;
     }
@@ -61,6 +62,7 @@ private:
     PendingUploadJournal* journal_{nullptr};
     bool require_durable_journal_{false};
     bool pending_journal_loaded_{false};
+    bool pending_upload_restored_from_journal_{false};
     uint32_t pending_upload_storage_id_{0};
     uint32_t pending_upload_object_handle_{0};
     std::string current_device_serial_;
