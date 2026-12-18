@@ -22,6 +22,7 @@ add_library(mtp_explorer_core
     src/core/safe_path.cpp
     src/core/posix_rooted_fs.cpp
     src/core/mtp_container.cpp
+    src/core/mtp_command.cpp
     src/core/mtp_response.cpp
     src/core/mtp_dataset_reader.cpp
     src/core/mtp_session.cpp
@@ -61,6 +62,20 @@ if(MTP_EXPLORER_BUILD_PS5_POSIX_PROBE)
     )
     target_link_directories(ps5_sdk_mtp_container_probe PRIVATE "$ENV{PS5SDK}/lib")
     target_link_libraries(ps5_sdk_mtp_container_probe PRIVATE ps5sdk_crt)
+
+    # MTP command encoding is independently compiled without C++ STL.
+    add_executable(ps5_sdk_mtp_command_probe
+        tests/ps5_sdk_mtp_command_probe.cpp
+        src/core/mtp_container.cpp
+        src/core/mtp_command.cpp
+    )
+    target_include_directories(ps5_sdk_mtp_command_probe PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        "$ENV{PS5SDK}"
+        "$ENV{PS5SDK}/include"
+    )
+    target_link_directories(ps5_sdk_mtp_command_probe PRIVATE "$ENV{PS5SDK}/lib")
+    target_link_libraries(ps5_sdk_mtp_command_probe PRIVATE ps5sdk_crt)
 
     # MTP response parsing is independently compiled without C++ STL.
     add_executable(ps5_sdk_mtp_response_probe
@@ -156,6 +171,10 @@ if(MTP_EXPLORER_BUILD_TESTS)
     add_executable(mtp_container_test tests/mtp_container_test.cpp)
     target_link_libraries(mtp_container_test PRIVATE mtp_explorer_core)
     add_test(NAME mtp_container_test COMMAND mtp_container_test)
+
+    add_executable(mtp_command_test tests/mtp_command_test.cpp)
+    target_link_libraries(mtp_command_test PRIVATE mtp_explorer_core)
+    add_test(NAME mtp_command_test COMMAND mtp_command_test)
 
     add_executable(mtp_response_test tests/mtp_response_test.cpp)
     target_link_libraries(mtp_response_test PRIVATE mtp_explorer_core)
