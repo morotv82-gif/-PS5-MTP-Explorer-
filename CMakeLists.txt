@@ -22,6 +22,7 @@ add_library(mtp_explorer_core
     src/core/safe_path.cpp
     src/core/posix_rooted_fs.cpp
     src/core/mtp_container.cpp
+    src/core/mtp_dataset_reader.cpp
     src/core/mtp_session.cpp
     src/core/mtp_device_info.cpp
     src/core/mtp_storage_info.cpp
@@ -59,6 +60,19 @@ if(MTP_EXPLORER_BUILD_PS5_POSIX_PROBE)
     )
     target_link_directories(ps5_sdk_mtp_container_probe PRIVATE "$ENV{PS5SDK}/lib")
     target_link_libraries(ps5_sdk_mtp_container_probe PRIVATE ps5sdk_crt)
+
+    # Bounded MTP dataset decoding is independently compiled without C++ STL.
+    add_executable(ps5_sdk_mtp_dataset_reader_probe
+        tests/ps5_sdk_mtp_dataset_reader_probe.cpp
+        src/core/mtp_dataset_reader.cpp
+    )
+    target_include_directories(ps5_sdk_mtp_dataset_reader_probe PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        "$ENV{PS5SDK}"
+        "$ENV{PS5SDK}/include"
+    )
+    target_link_directories(ps5_sdk_mtp_dataset_reader_probe PRIVATE "$ENV{PS5SDK}/lib")
+    target_link_libraries(ps5_sdk_mtp_dataset_reader_probe PRIVATE ps5sdk_crt)
 endif()
 
 if(MTP_EXPLORER_BUILD_TESTS)
@@ -127,6 +141,10 @@ if(MTP_EXPLORER_BUILD_TESTS)
     add_executable(mtp_container_test tests/mtp_container_test.cpp)
     target_link_libraries(mtp_container_test PRIVATE mtp_explorer_core)
     add_test(NAME mtp_container_test COMMAND mtp_container_test)
+
+    add_executable(mtp_dataset_reader_test tests/mtp_dataset_reader_test.cpp)
+    target_link_libraries(mtp_dataset_reader_test PRIVATE mtp_explorer_core)
+    add_test(NAME mtp_dataset_reader_test COMMAND mtp_dataset_reader_test)
 
     add_executable(mtp_session_test tests/mtp_session_test.cpp)
     target_link_libraries(mtp_session_test PRIVATE mtp_explorer_core)
