@@ -426,3 +426,31 @@ as integrated. The browsing API is currently a bounded first step: individual
 datasets larger than the supplied buffer are rejected, and this is not yet a
 complete paginated UI/browser. No physical PS5 USB or MTP runtime test is
 claimed.
+
+
+## Allocation-free MTP browser model (2026-12-18)
+
+Added `MtpWireBrowser` in `include/mtp_explorer/mtp_wire_browser.hpp` and
+`src/core/mtp_wire_browser.cpp`. The caller owns all storage-ID, object-handle,
+and dataset scratch buffers. The model discovers storages, reads storage
+metadata, opens a storage root, enters a generic-folder association, returns
+to the parent, and loads a caller-selected local page of object metadata.
+Directory entries are recognized by Association format (0x3001) and Generic
+Folder association type (0x0001). Root parent is the standard 0xffffffff
+handle. The model fetches ObjectInfo only for the requested page, rather than
+eagerly querying every object.
+
+Added `mtp_wire_get_object_handles_into` so callers can supply the dataset
+buffer size instead of being limited to the original fixed 16 KiB scratch
+array. Browse parser failures now distinguish caller output capacity
+(`OutputTooSmall`) from malformed datasets (`MalformedDataset`). This does
+not create protocol-level pagination: GetObjectHandles still returns the
+complete child-handle dataset, which must fit the caller's bounded buffer and
+handle array. The page size is a local presentation choice.
+
+Host fake-wire integration tests cover storage discovery, opening a storage,
+two-item page materialization (folder and file), entering a folder, and
+returning to root. Latest host suite passed 32/32 tests. The PS5 SDK probe
+also compiled and linked the no-STL browser model. This remains compile/link
+and simulated-transport evidence only; physical PS5 USB/MTP runtime behavior
+has not been tested.
