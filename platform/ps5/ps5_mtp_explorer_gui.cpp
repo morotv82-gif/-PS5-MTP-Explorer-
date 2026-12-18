@@ -453,7 +453,10 @@ void apply_action(
 }
 
 void render_ui(SDL_Renderer* renderer, const mtp_explorer::FileBrowserModel& model,
-               bool root_view, std::size_t root_selection,
+               bool root_view, bool copy_mode,
+               std::size_t root_selection, std::size_t copy_destination_index,
+               const std::string& copy_source_root,
+               const std::string& copy_source_name,
                const std::string& status_message, bool controller_connected) {
     const SDL_Color background{12, 18, 30, 255};
     const SDL_Color panel{23, 33, 49, 255};
@@ -469,8 +472,9 @@ void render_ui(SDL_Renderer* renderer, const mtp_explorer::FileBrowserModel& mod
     fill_rect(renderer, 0, 88, kScreenWidth, 4, accent);
     draw_text(renderer, 36, 24, "PS5 MTP EXPLORER", 4, white, 36);
     draw_text(renderer, 38, 116,
-              root_view ? "AVAILABLE STORAGE ROOTS" :
-                  ("PATH: " + model.current_path()),
+              copy_mode ? ("COPY TO STORAGE - " + copy_source_name) :
+                  (root_view ? "AVAILABLE STORAGE ROOTS" :
+                   ("PATH: " + model.current_path())),
               2, white, 100);
     draw_text(renderer, 38, 150, status_message, 2, warning, 120);
     draw_text(renderer, 38, 184,
@@ -481,16 +485,19 @@ void render_ui(SDL_Renderer* renderer, const mtp_explorer::FileBrowserModel& mod
     const int first_y = 246;
     const int visible_rows = 14;
 
-    if (root_view) {
+    if (root_view || copy_mode) {
         const auto& roots = model.roots();
+        const std::size_t active_root = copy_mode
+            ? copy_destination_index : root_selection;
         for (std::size_t i = 0; i < roots.size() && i < visible_rows; ++i) {
             const int y = first_y + static_cast<int>(i) * kRowHeight;
-            if (i == root_selection)
+            if (i == active_root)
                 fill_rect(renderer, 34, y - 6, kScreenWidth - 68, 42, selected);
+            const char* access = roots[i].id == copy_source_root && copy_mode
+                ? "SOURCE" : (roots[i].writable ? "R/W" : "READ ONLY");
             const std::string line = "[" + std::to_string(i + 1) + "] " +
-                clipped(roots[i].display_name, 52) +
-                (roots[i].writable ? "  R/W" : "  READ ONLY");
-            draw_text(renderer, 52, y, line, 2, i == root_selection ? white : muted, 130);
+                clipped(roots[i].display_name, 52) + "  " + access;
+            draw_text(renderer, 52, y, line, 2, i == active_root ? white : muted, 130);
         }
         if (roots.empty())
             draw_text(renderer, 52, first_y, "NO STORAGE ROOTS - PRESS OPTIONS TO RETRY",
@@ -525,9 +532,12 @@ void render_ui(SDL_Renderer* renderer, const mtp_explorer::FileBrowserModel& mod
     }
 
     fill_rect(renderer, 0, 1000, kScreenWidth, 80, panel);
-    draw_text(renderer, 34, 1024,
-              "UP DOWN MOVE   CROSS OPEN   CIRCLE BACK   OPTIONS REFRESH",
-              2, white, 100);
+    const std::string footer = copy_mode
+        ? "UP DOWN DESTINATION   CROSS COPY   CIRCLE CANCEL"
+        : (root_view
+            ? "UP DOWN SELECT   CROSS OPEN   CIRCLE EXIT   OPTIONS REFRESH"
+            : "UP DOWN MOVE   CROSS OPEN   SQUARE COPY   CIRCLE BACK   OPTIONS REFRESH");
+    draw_text(renderer, 34, 1024, footer, 2, white, 110);
     SDL_RenderPresent(renderer);
 }
 }
