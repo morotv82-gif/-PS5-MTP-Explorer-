@@ -21,8 +21,11 @@ static void append_container(FakeWire& f,uint32_t length,MtpContainerType type,
     assert(encode_mtp_container_header({length,type,code,tx},h,sizeof(h),UINT32_MAX));
     append_bytes(f,h,sizeof(h));
 }
+static void append_response_code(FakeWire& f,uint32_t tx,uint16_t code) {
+    append_container(f,12,MtpContainerType::Response,code,tx);
+}
 static void append_response(FakeWire& f,uint32_t tx) {
-    append_container(f,12,MtpContainerType::Response,0x2001,tx);
+    append_response_code(f,tx,0x2001);
 }
 static void append_data(FakeWire& f,uint16_t op,uint32_t tx,const uint8_t* data,size_t size) {
     append_container(f,static_cast<uint32_t>(12+size),MtpContainerType::Data,op,tx);
@@ -70,7 +73,7 @@ int main() {
         3,0,2,0,1,0, 0x00,0x10,0,0,0,0,0,0,
         0x00,0x08,0,0,0,0,0,0, 0x34,0x12,0,0, 0,0
     };
-    const uint8_t root_handles[]={2,0,0,0,7,0,0,0,8,0,0,0};
+    const uint8_t root_handles[]={3,0,0,0,7,0,0,0,8,0,0,0,9,0,0,0};
     const uint8_t empty_handles[]={0,0,0,0};
     uint8_t folder_info[128]{},file_info[128]{};
     const size_t folder_size=make_object(folder_info,7,true,"Games");
@@ -82,10 +85,11 @@ int main() {
     append_data(fake,0x1007,3,root_handles,sizeof(root_handles));append_response(fake,3);
     append_data(fake,0x1008,4,folder_info,folder_size);append_response(fake,4);
     append_data(fake,0x1008,5,file_info,file_size);append_response(fake,5);
-    append_data(fake,0x1008,6,folder_info,folder_size);append_response(fake,6);
-    append_data(fake,0x1007,7,empty_handles,sizeof(empty_handles));append_response(fake,7);
-    append_data(fake,0x1007,8,root_handles,sizeof(root_handles));append_response(fake,8);
-    append_response(fake,9); // CloseSession
+    append_response_code(fake,6,0x2009); // One object disappeared during metadata lookup.
+    append_data(fake,0x1008,7,folder_info,folder_size);append_response(fake,7);
+    append_data(fake,0x1007,8,empty_handles,sizeof(empty_handles));append_response(fake,8);
+    append_data(fake,0x1007,9,root_handles,sizeof(root_handles));append_response(fake,9);
+    append_response(fake,10); // CloseSession
 
     MtpWireSession session{};
     mtp_wire_session_init(&session,{&fake,fake_write,fake_read});
@@ -99,7 +103,7 @@ int main() {
     assert(mtp_wire_browser_refresh_storages(&browser).ok());
     assert(browser.storage_count==1 && storages[0]==0x11223344u);
     assert(mtp_wire_browser_open_storage(&browser,storages[0]).ok());
-    assert(browser.object_count==2);
+    assert(browser.object_count==3);
 
     MtpWireBrowserEntry page[2]{};
     size_t written=0;
@@ -109,11 +113,13 @@ int main() {
     assert(std::strcmp(page[0].filename,"Games")==0);
     assert(page[1].handle==8 && page[1].is_directory==0);
     assert(page[1].size_bytes==123 && std::strcmp(page[1].filename,"save.dat")==0);
+    assert(page[2].handle==9 && page[2].metadata_valid==0);
+    assert(std::strncmp(page[2].filename,"Unavailable object #9",21)==0);
 
     assert(mtp_wire_browser_enter_directory(&browser,7).ok());
     assert(browser.depth==1 && browser.object_count==0);
     assert(mtp_wire_browser_go_parent(&browser).ok());
-    assert(browser.depth==0 && browser.object_count==2);
+    assert(browser.depth==0 && browser.object_count==3);
     assert(mtp_wire_session_close(&session).ok());
     assert(fake.input_offset==fake.input_size);
     return 0;
