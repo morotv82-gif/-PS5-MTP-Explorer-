@@ -348,19 +348,6 @@ void queued_copy_progress(void* opaque, std::uint64_t transferred,
     SDL_RenderPresent(ui->renderer);
 }
 
-bool queued_copy_cancelled(void* opaque) {
-    auto* context = static_cast<QueuedCopyProgressContext*>(opaque);
-    if (!context || !context->operation) return true;
-    const bool manager_cancel = context->operation->manager &&
-        context->operation->manager->active_id() != 0 &&
-        context->operation->manager->queue().find(
-            context->operation->manager->active_id()) &&
-        context->operation->manager->queue().find(
-            context->operation->manager->active_id())->job.state() ==
-                mtp_explorer::TransferState::Cancelled;
-    return manager_cancel || copy_cancel_check(context->operation->ui);
-}
-
 mtp_explorer::Status execute_queued_file_copy(
     void* opaque, mtp_explorer::TransferProgress progress,
     void* progress_context, mtp_explorer::CancelCheck is_cancelled,
@@ -396,6 +383,7 @@ mtp_explorer::Status execute_ui_copy_queue(
     const std::string& source_root,
     const mtp_explorer::FileEntry& source_entry,
     const mtp_explorer::StorageRoot& destination_root,
+    Ps5UsbMtpConnection& connection,
     SDL_Renderer* renderer, SDL_Joystick* joystick,
     CopyUiContext& progress_state,
     std::size_t& completed_jobs, std::size_t& failed_jobs) {
@@ -522,13 +510,8 @@ mtp_explorer::Status execute_ui_copy_queue(
             return status;
         } else {
             ++failed_jobs;
-            if (provider.list_directory(destination_root.id, "", destination_entries).ok() &&
-                false) {
-                // Keep the queue independent of a destination refresh failure.
-            }
             // A poisoned MTP session cannot safely execute subsequent jobs.
-            if (status.message.find("session") != std::string::npos ||
-                status.message.find("transport") != std::string::npos) {
+            if (connection.session.poisoned) {
                 for (const auto& item : manager.queue().items()) {
                     if (item.job.state() == mtp_explorer::TransferState::Pending)
                         (void)manager.cancel(item.id);
@@ -695,8 +678,9 @@ void apply_action(
         if (copy_mode || root_view || !provider) return;
         const mtp_explorer::FileEntry* selected = model.selected_entry();
         if (!selected) return;
-        if (selected->kind != mtp_explorer::EntryKind::File) {
-            status_message = "ONLY FILES CAN BE COPIED IN THIS BUILD";
+        if (selected->kind != mtp_explorer::EntryKind::File &&
+            selected->kind != mtp_explorer::EntryKind::Directory) {
+            status_message = "SELECT A FILE OR FOLDER TO COPY";
             return;
         }
         copy_source_root = model.current_root_id();
@@ -739,11 +723,13 @@ void apply_action(
                 return;
             }
             const auto destination = model.roots()[copy_destination_index];
-            mtp_explorer::FileCopyResult result{};
             CopyUiContext progress_state{};
-            const mtp_explorer::Status status = execute_ui_copy(
+            std::size_t completed_jobs = 0;
+            std::size_t failed_jobs = 0;
+            const mtp_explorer::Status status = execute_ui_copy_queue(
                 *provider, copy_source_root, copy_source_entry, destination,
-                renderer, joystick, result, progress_state);
+                connection, renderer, joystick, progress_state,
+                completed_jobs, failed_jobs);
             copy_mode = false;
             if (!status.ok()) {
                 if (connection.session.poisoned) {
@@ -761,8 +747,10 @@ void apply_action(
                 }
                 return;
             }
-            status_message = "COPY COMPLETE - " + destination.display_name +
-                             " / " + result.destination_relative_path;
+            status_message = "QUEUE COMPLETE - " +
+                std::to_string(completed_jobs) + " COPIED / " +
+                std::to_string(failed_jobs) + " FAILED TO " +
+                destination.display_name;
             (void)model.refresh(*provider);
             return;
         }
