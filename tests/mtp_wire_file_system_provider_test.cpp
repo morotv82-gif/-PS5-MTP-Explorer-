@@ -354,6 +354,10 @@ int main(){
     bool malformed_intent_found = false;
     assert(active_journal.load(malformed_intent_record, malformed_intent_found).ok());
     assert(malformed_intent_found);
+    std::fprintf(stderr, "mismatched upload: %s; journal state=%u; unresolved=%d\\n",
+        mismatched_status.message.c_str(),
+        static_cast<unsigned>(malformed_intent_record.state),
+        provider.pending_upload_intent_unresolved() ? 1 : 0);
     assert(malformed_intent_record.state == PendingUploadJournalState::Intent);
     bool mismatched_payload_seen=false;
     for(size_t i=0;i+upload_bytes.size()<=reconnected_fake.output_size;++i) {
