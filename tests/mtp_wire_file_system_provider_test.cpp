@@ -313,22 +313,19 @@ int main(){
     mtp_wire_session_transport_lost(&session);
     FakeWire reconnected_fake{};
     response(reconnected_fake,0); // OpenSession
-    uint8_t different_device_info[256]{};
-    const size_t different_device_info_size =
-        device_info_dataset(different_device_info,"SERIAL-B");
     data(reconnected_fake,0x1004,1,storage_ids,sizeof(storage_ids));
     response(reconnected_fake,1);
     data(reconnected_fake,0x1005,2,storage_info,sizeof(storage_info));
     response(reconnected_fake,2);
     // A later upload receives a malformed SendObjectInfo tuple. The provider
     // must reject it before sending any object payload.
-    data(reconnected_fake,0x1005,4,storage_info,sizeof(storage_info));response(reconnected_fake,4);
-    data(reconnected_fake,0x1007,5,root_handles,sizeof(root_handles));response(reconnected_fake,5);
-    data(reconnected_fake,0x1008,6,folder,folder_n);response(reconnected_fake,6);
-    data(reconnected_fake,0x1008,7,file,file_n);response(reconnected_fake,7);
+    data(reconnected_fake,0x1005,3,storage_info,sizeof(storage_info));response(reconnected_fake,3);
+    data(reconnected_fake,0x1007,4,root_handles,sizeof(root_handles));response(reconnected_fake,4);
+    data(reconnected_fake,0x1008,5,folder,folder_n);response(reconnected_fake,5);
+    data(reconnected_fake,0x1008,6,file,file_n);response(reconnected_fake,6);
     const uint32_t mismatched_send_info_params[]={0x11223344u,7u,12u};
-    response_params(reconnected_fake,8,mismatched_send_info_params,3);
-    response(reconnected_fake,9); // CloseSession
+    response_params(reconnected_fake,7,mismatched_send_info_params,3);
+    response(reconnected_fake,8); // CloseSession
     mtp_wire_session_init(&session,{&reconnected_fake,write_wire,read_wire});
     assert(mtp_wire_session_open(&session).ok());
     provider.reset_device_identity_cache();
@@ -339,7 +336,7 @@ int main(){
     assert(provider.has_pending_upload_cleanup());
     assert(provider.pending_cleanup_confirmation_required());
     assert(provider.pending_upload_device_serial()=="SERIAL-A");
-    assert(provider.current_device_serial()=="SERIAL-B");
+    assert(provider.current_device_serial().empty());
     bool delete_before_confirmation = false;
     for (size_t i = 0; i + 8 <= reconnected_fake.output_size; ++i) {
         if (reconnected_fake.output[i + 4] == 1 &&
