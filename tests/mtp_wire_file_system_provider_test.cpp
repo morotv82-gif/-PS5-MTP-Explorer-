@@ -1,5 +1,6 @@
 #include "mtp_explorer/file_browser_model.hpp"
 #include "mtp_explorer/mtp_wire_file_system_provider.hpp"
+#include "mtp_explorer/mtp_object_info_upload.hpp"
 
 #include <cassert>
 #include <cstdint>
@@ -62,6 +63,7 @@ struct FakeWire {
     size_t input_size{0}, input_offset{0}, max_chunk{2};
     uint8_t output[4096]{};
     size_t output_size{0};
+    size_t fail_after_output{std::numeric_limits<size_t>::max()};
 };
 static void append(FakeWire& f,const uint8_t* p,size_t n) {
     assert(f.input_size+n<=sizeof(f.input));
@@ -90,9 +92,13 @@ static int read_wire(void* c,uint8_t* out,uint32_t cap,uint32_t* actual){
 }
 static int write_wire(void* c,const uint8_t* data,uint32_t n,uint32_t* actual){
     auto& f=*static_cast<FakeWire*>(c);
-    assert(f.output_size+n<=sizeof(f.output));
-    for(uint32_t i=0;i<n;++i)f.output[f.output_size+i]=data[i];
-    f.output_size+=n;*actual=n;return 0;
+    if (f.output_size >= f.fail_after_output) return 5;
+    size_t allowed = n < f.max_chunk ? n : f.max_chunk;
+    if (f.output_size + allowed > f.fail_after_output)
+        allowed = f.fail_after_output - f.output_size;
+    if (allowed == 0 || f.output_size + allowed > sizeof(f.output)) return 5;
+    for(size_t i=0;i<allowed;++i)f.output[f.output_size+i]=data[i];
+    f.output_size+=allowed;*actual=static_cast<uint32_t>(allowed);return 0;
 }
 static void u16(uint8_t* p,uint16_t v){p[0]=static_cast<uint8_t>(v);p[1]=static_cast<uint8_t>(v>>8);}
 static void u32(uint8_t* p,uint32_t v){u16(p,static_cast<uint16_t>(v));u16(p+2,static_cast<uint16_t>(v>>16));}
@@ -157,7 +163,12 @@ int main(){
     response_params(fake,31,failed_send_info_params,3);
     response_code(fake,32,0x2009);
     response(fake,33); // DeleteObject cleanup
-    response(fake,34); // CloseSession
+    data(fake,0x1005,34,storage_info,sizeof(storage_info));response(fake,34);
+    data(fake,0x1007,35,root_handles,sizeof(root_handles));response(fake,35);
+    data(fake,0x1008,36,folder,folder_n);response(fake,36);
+    data(fake,0x1008,37,file,file_n);response(fake,37);
+    const uint32_t interrupted_send_info_params[]={0x11223344u,kMtpWireRootParent,11u};
+    response_params(fake,38,interrupted_send_info_params,3);
 
 
     MtpWireSession session{};
@@ -230,7 +241,47 @@ int main(){
     assert(!rejected_upload.ok());
     assert(rejected_upload.code == ErrorCode::ProtocolError);
 
+    // Simulate a disconnect after SendObjectInfo and two payload bytes. The
+    // provider must retain the created handle and delete it after reconnect.
+    std::unique_ptr<AtomicFileWriter> interrupted_writer;
+    assert(provider.create_atomic_writer("287454020", interrupted_writer).ok());
+    MtpObjectInfoUpload interrupted_info{};
+    interrupted_info.filename = "disconnect.bin";
+    interrupted_info.size_bytes = upload_bytes.size();
+    interrupted_info.storage_id = 0x11223344u;
+    interrupted_info.parent_object = kMtpWireRootParent;
+    std::vector<std::uint8_t> interrupted_dataset;
+    assert(build_mtp_object_info_dataset(interrupted_info, interrupted_dataset).ok());
+    const size_t output_before_interrupted_upload = fake.output_size;
+    fake.fail_after_output = output_before_interrupted_upload +
+        130 + interrupted_dataset.size();
+    MemoryReader interrupted_source(upload_bytes);
+    const Status interrupted_status = copy_stream(
+        interrupted_source, *interrupted_writer, "disconnect.bin",
+        upload_bytes.size(), false);
+    assert(!interrupted_status.ok());
+    assert(interrupted_status.code == ErrorCode::IoError);
+    assert(session.poisoned);
+
+    // Reinitialize the transport/session in place, as the PS5 adapter does
+    // after a physical reconnect. The first provider operation retries cleanup.
+    mtp_wire_session_transport_lost(&session);
+    FakeWire reconnected_fake{};
+    response(reconnected_fake,0); // OpenSession
+    response(reconnected_fake,1); // DeleteObject for pending handle 11
+    data(reconnected_fake,0x1004,2,storage_ids,sizeof(storage_ids));
+    response(reconnected_fake,2);
+    data(reconnected_fake,0x1005,3,storage_info,sizeof(storage_info));
+    response(reconnected_fake,3);
+    response(reconnected_fake,4); // CloseSession
+    mtp_wire_session_init(&session,{&reconnected_fake,write_wire,read_wire});
+    assert(mtp_wire_session_open(&session).ok());
+    std::vector<StorageRoot> recovered_roots;
+    assert(provider.enumerate_roots(recovered_roots).ok());
+    assert(recovered_roots.size()==1);
+    assert(recovered_roots[0].id=="287454020");
     assert(mtp_wire_session_close(&session).ok());
+    assert(reconnected_fake.input_offset==reconnected_fake.input_size);
     assert(fake.input_offset==fake.input_size);
     bool payload_seen = false;
     for (size_t i = 0; i + upload_bytes.size() <= fake.output_size; ++i) {
