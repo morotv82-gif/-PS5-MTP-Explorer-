@@ -207,8 +207,8 @@ The bounded recursive planner, sequential execution API, and PS5 GUI integration
 
 ### Latest verification
 
-- Host Tests run #583 passed all 38 CTest targets, including MTP folder reuse/conflict/malformed-response cases: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50359197042
-- PS5 SDK POSIX and MTP probes run #436 passed: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50359197090
+- Host Tests run #584 passed all 38 CTest targets, including MTP folder reuse/conflict/malformed-response cases: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50359360499
+- PS5 SDK POSIX and MTP probes run #437 passed: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50359360607
 - PS5 Payload SDK Full C++ Core Build run #92 passed full C++ core/GUI compilation and linking, ELF verification, and uploaded both payload artifacts (`ps5-mtp-diagnostic-payload` and `ps5-mtp-explorer-gui`): https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50358811767
 
 ### Remaining acceptance work
