@@ -2,9 +2,18 @@
 #include <unistd.h>
 
 extern "C" {
-#include <ps5/libkernel.h>
 #include <ps5/payload_main.h>
 }
+
+// The SDK's CRT exports this libkernel import under the symbol name
+// "_openat", but its public declaration is intentionally generic
+// (uint64_t(void)). Give the import a private C identifier with the POSIX
+// call signature so the compiler checks our call sites without conflicting
+// with the SDK's generic declaration.
+extern "C" int ps5_openat_import(int directory_fd,
+                                 const char* path,
+                                 int flags,
+                                 ...) __asm__("_openat");
 
 #ifndef O_NOFOLLOW
 #error "PS5 SDK does not expose O_NOFOLLOW; enable supported BSD feature visibility."
@@ -18,20 +27,11 @@ extern "C" {
 #error "Expected BSD or POSIX feature visibility macros are not available."
 #endif
 
-// This verifies that the POSIX declaration is visible in the SDK headers.
-// It deliberately does not take its address: this SDK exposes an imported
-// libkernel entry named _openat, not a directly linked openat wrapper.
 using PosixOpenAtDeclaration = decltype(&::openat);
-
-// The SDK CRT generates C-linkage import stubs for _openat, dup, and close.
-// The _openat declaration is intentionally generic in this SDK, so cast only
-// its address to the POSIX-shaped signature used by the application.
-using OpenAtImport = int (*)(int, const char*, int, ...);
 using DupFunction = int (*)(int);
 using CloseFunction = int (*)(int);
 
-static OpenAtImport openat_import =
-    reinterpret_cast<OpenAtImport>(&::_openat);
+static auto openat_import = &ps5_openat_import;
 static DupFunction duplicate_fd = &::dup;
 static CloseFunction close_fd = &::close;
 
