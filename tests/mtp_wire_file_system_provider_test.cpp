@@ -400,7 +400,7 @@ int main(){
             // parameters; search the emitted bytes for the Association format.
             for(size_t j=i+12;j+44<folder_creation.output_size;++j) {
                 if(folder_creation.output[j]==0x01 && folder_creation.output[j+1]==0x30 &&
-                   folder_creation.output[j+42]==0x01 && folder_creation.output[j+43]==0x00) {
+                   folder_creation.output[j+38]==0x01 && folder_creation.output[j+39]==0x00) {
                     association_format_seen=true; break;
                 }
             }
