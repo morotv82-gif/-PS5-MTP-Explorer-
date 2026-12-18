@@ -57,6 +57,8 @@ if(MTP_EXPLORER_BUILD_PS5_POSIX_PROBE)
         platform/ps5/ps5_usb_mtp_connection.cpp
         src/core/mtp_usb_descriptor_raw.cpp
         src/core/mtp_wire_session.cpp
+        src/core/mtp_wire_browse.cpp
+        src/core/mtp_dataset_reader.cpp
         src/core/mtp_container.cpp
         src/core/mtp_command.cpp
         src/core/mtp_response.cpp
