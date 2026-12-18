@@ -30,9 +30,9 @@ static int transfer(Ps5UsbFsBulkDevice* device, int index, void* buffer,
     device->buffers[index] = buffer;
     device->lengths[index] = size;
     device->endpoints[index].aFrames = 0;
-    device->endpoint_storage[index].status = 0;
-    device->endpoint_storage[index].timeout = timeout_ms;
-    device->endpoint_storage[index].flags =
+    device->endpoints[index].status = 0;
+    device->endpoints[index].timeout = timeout_ms;
+    device->endpoints[index].flags =
         index == PS5_USB_IN_INDEX ? USB_FS_FLAG_SINGLE_SHORT_OK : 0;
 
     memset(&start, 0, sizeof(start));
@@ -73,8 +73,8 @@ static int transfer(Ps5UsbFsBulkDevice* device, int index, void* buffer,
     }
 
     if (complete.ep_index != (uint8_t)index ||
-        device->endpoint_storage[index].aFrames != 1 ||
-        device->endpoint_storage[index].status != 0) {
+        device->endpoints[index].aFrames != 1 ||
+        device->endpoints[index].status != 0) {
         device->poisoned = 1;
         return EIO;
     }
@@ -109,13 +109,13 @@ int ps5_usb_fs_bulk_init(Ps5UsbFsBulkDevice* device, int fd,
     device->capacities[PS5_USB_OUT_INDEX] = buffer_capacity;
 
     device->endpoints[PS5_USB_IN_INDEX].ppBuffer = &device->buffers[PS5_USB_IN_INDEX];
-    g_endpoints[PS5_USB_IN_INDEX].pLength = &device->lengths[PS5_USB_IN_INDEX];
-    g_endpoints[PS5_USB_IN_INDEX].nFrames = 1;
-    g_endpoints[PS5_USB_IN_INDEX].flags = USB_FS_FLAG_SINGLE_SHORT_OK;
+    device->endpoints[PS5_USB_IN_INDEX].pLength = &device->lengths[PS5_USB_IN_INDEX];
+    device->endpoints[PS5_USB_IN_INDEX].nFrames = 1;
+    device->endpoints[PS5_USB_IN_INDEX].flags = USB_FS_FLAG_SINGLE_SHORT_OK;
 
     device->endpoints[PS5_USB_OUT_INDEX].ppBuffer = &device->buffers[PS5_USB_OUT_INDEX];
-    g_endpoints[PS5_USB_OUT_INDEX].pLength = &device->lengths[PS5_USB_OUT_INDEX];
-    g_endpoints[PS5_USB_OUT_INDEX].nFrames = 1;
+    device->endpoints[PS5_USB_OUT_INDEX].pLength = &device->lengths[PS5_USB_OUT_INDEX];
+    device->endpoints[PS5_USB_OUT_INDEX].nFrames = 1;
 
     memset(&init, 0, sizeof(init));
     init.pEndpoints = device->endpoints;
