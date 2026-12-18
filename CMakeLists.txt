@@ -28,6 +28,7 @@ add_library(mtp_explorer_core
     src/core/mtp_dataset_reader.cpp
     src/core/mtp_transport_io.cpp
     src/core/mtp_usb_descriptor.cpp
+    src/core/mtp_usb_fs_transport.cpp
     src/core/mtp_session.cpp
     src/core/mtp_device_info.cpp
     src/core/mtp_storage_info.cpp
@@ -212,6 +213,10 @@ if(MTP_EXPLORER_BUILD_TESTS)
     add_executable(mtp_transport_io_test tests/mtp_transport_io_test.cpp)
     target_link_libraries(mtp_transport_io_test PRIVATE mtp_explorer_core)
     add_test(NAME mtp_transport_io_test COMMAND mtp_transport_io_test)
+
+    add_executable(mtp_usb_fs_transport_test tests/mtp_usb_fs_transport_test.cpp)
+    target_link_libraries(mtp_usb_fs_transport_test PRIVATE mtp_explorer_core)
+    add_test(NAME mtp_usb_fs_transport_test COMMAND mtp_usb_fs_transport_test)
 
     add_executable(mtp_usb_descriptor_test tests/mtp_usb_descriptor_test.cpp)
     target_link_libraries(mtp_usb_descriptor_test PRIVATE mtp_explorer_core)
