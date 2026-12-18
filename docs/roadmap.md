@@ -233,7 +233,7 @@ Do not mark the project release-ready until the physical-console acceptance chec
 ### Test coverage
 
 - `pending_upload_journal_test`: journal load across object recreation, sequence advancement, cleared-state append, and fail-closed handling of a truncated/corrupt tail.
-- `mtp_wire_file_system_provider_test`: restored journal state is loaded by a new provider, cleanup confirmation survives identity-cache reset, and no `DeleteObject` is sent automatically.
+- `mtp_wire_file_system_provider_test`: a successful upload writes a pending record then a cleared marker; an interrupted upload retains its storage ID, object handle, and serial; confirmed cleanup appends a cleared marker; a newly created provider restores a pending record, preserves manual confirmation across identity-cache reset, and sends no `DeleteObject` automatically.
 - The existing MTP provider tests continue to cover in-memory same-device identity checks and mismatched-device confirmation behavior.
 
 ### Known limitations
@@ -246,9 +246,9 @@ Do not mark the project release-ready until the physical-console acceptance chec
 
 ### Latest verification
 
-- Host Tests run #621 passed all 39 CTest targets, including the journal and provider-recreation tests: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50367951815
-- PS5 SDK POSIX and MTP probes run #474 passed: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50367951646
-- PS5 Payload SDK Full C++ Core Build run #112 passed the complete core and interactive GUI compile/link plus ELF verification and artifact upload: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50367886521
+- Host Tests run #623 passed all 39 CTest targets, including actual MTP upload-to-journal transitions, interrupted-upload retention, cleanup markers, provider recreation, and fail-closed corruption handling: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50368361206
+- PS5 SDK POSIX and MTP probes run #476 passed: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50368361229
+- PS5 Payload SDK Full C++ Core Build run #113 passed the complete core and interactive GUI compile/link plus ELF verification and artifact upload: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50367951838
 
 ### Remaining acceptance work
 
