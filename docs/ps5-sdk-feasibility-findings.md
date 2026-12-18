@@ -236,3 +236,38 @@ independently host-testable, but it is not a no-STL PS5 SDK probe. The SDK
 workflow remains separate and does not compile this transport component or the
 full `MtpSession`. No PS5 hardware, USB runtime, or end-to-end MTP test is
 claimed.
+
+
+## MTP disconnect handling and unified response reads (2026-12-18)
+
+The data-out response reader used by SendObjectInfo and SendObject now uses
+`MtpTransportIO::read_all`, matching the exact-read behavior used by the
+session's other protocol paths. This removes a second implementation of the
+partial-read loop and centralizes zero-progress, oversized-progress, and
+callback error handling.
+
+`MtpSession::notify_transport_lost()` is now available to the platform
+adapter. It marks the session closed and permanently poisoned when the adapter
+detects physical detach or replacement of the underlying transport. A new
+session object is required after reconnect; the old transaction ID and protocol
+state are never resumed.
+
+The open-state guard now checks `poisoned_` before returning success for an
+already-open session. This prevents a disconnected/desynchronized session from
+being treated as healthy merely because its previous open flag remained set.
+
+The host session test covers:
+- transport read failure during a data-in operation;
+- refusal to send later commands on the poisoned session;
+- refusal to reopen a poisoned session;
+- explicit transport-loss notification;
+- no stale CloseSession command after physical detach.
+
+Host CI on commit
+`b326b316c05fb3ca737bafc6d5f5f472a4f4bfe9` succeeded, with all 26 tests
+passing:
+https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50201962739
+
+The PS5 SDK workflow is not evidence for this STL-dependent session code; it
+only builds the previously isolated POSIX and MTP codec probes. No physical
+PS5 disconnect/reconnect or USB runtime test has been performed.
