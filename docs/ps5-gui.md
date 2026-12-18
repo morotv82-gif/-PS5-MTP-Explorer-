@@ -40,10 +40,10 @@ A root is marked writable only if access checks pass and a temporary hard-link p
 
 After SendObjectInfo succeeds, a failed or interrupted SendObject may leave an incomplete object on the phone. The provider may use the live object handle only within the current synchronized session. Before issuing DeleteObject it persists a manual-review marker; after reconnect or provider recreation it discards any recovered handle and requires manual destination inspection instead of retrying a potentially stale handle.
 
-Before deleting that object after reconnect, it compares the MTP DeviceInfo serial number with the serial captured for the original upload. If the serial is missing or different, it does not send DeleteObject automatically. The UI asks the user to verify that the same phone is connected:
+A transport reconnect invalidates every outstanding live object handle, even if the same device serial is later observed; MTP may reuse handle values. The provider therefore never retries DeleteObject with a handle across reconnect. The UI asks the user to inspect the destination and acknowledge the review:
 
-- Cross: confirm the same phone and retry deletion.
-- Circle: skip cleanup; the incomplete object stays hidden from listings and new uploads to that phone remain blocked until cleanup is resolved.
+- Cross: acknowledge the manual destination review; this clears recovery metadata only and sends no DeleteObject.
+- Circle: defer review; new uploads remain blocked until the destination has been inspected and acknowledged.
 
 A persistent append-only journal records a pre-creation intent before SendObjectInfo, including storage ID, parent handle, expected size, destination filename, and device serial. After SendObjectInfo returns a valid object handle, a version-1 pending-handle record is appended; the reader supports legacy pending/cleared records, manual-review markers, and version-2 intents. If the app restarts with any non-cleared record, the UI discards the stored object handle, blocks further phone writes, and requires manual destination inspection. Cross acknowledges that review without sending DeleteObject; the user removes a file only if they independently confirm it is partial. A durable manual-review marker is also written before any in-session cleanup DeleteObject attempt. If the journal is unavailable or corrupt, uploads requiring durable recovery are blocked. Further crash-window and journal-write fault injection is still required.
 
