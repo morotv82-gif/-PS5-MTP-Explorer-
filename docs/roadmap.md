@@ -138,3 +138,19 @@ Host tests do not prove PS5 compatibility. PS5 SDK compilation and on-console ex
 ## License
 
 No project license has been selected yet. All rights reserved by default until a license is added.
+
+
+## Runtime compatibility diagnostics (new)
+
+The portable runtime-capability evaluator now derives conservative feature readiness from observations supplied by the PS5 adapter:
+
+- SDL video initialization and controller availability are reported independently.
+- MTP connectivity is reported from the active USB/MTP connection state.
+- Local root and writable-root counts come from the runtime storage registry.
+- The temporary-spool probe creates a C runtime temporary file, writes a marker byte, flushes, rewinds, reads it back, and closes it.
+- The GUI displays a compact runtime line including local roots, writable roots, MTP, temporary spool, and whether each transfer direction has its basic prerequisites.
+- An inconsistent writable-root count fails closed.
+
+These diagnostics are capability observations, not firmware identification. They do not infer or claim compatibility with firmware 13.60. A successful one-byte spool probe also does not prove that enough temporary storage exists for a large upload. Each actual transfer still relies on provider-level permission, size, collision, and I/O checks.
+
+The evaluator and temporary-spool probe are covered by the new `runtime_compatibility_test` host test. The PS5 SDK build compiles the same code into the GUI payload. Physical-console validation is still required for all reported capabilities.
