@@ -2,6 +2,8 @@
 
 #include "mtp_explorer/file_browser_model.hpp"
 
+#include <cstdint>
+
 namespace mtp_explorer {
 
 // Logical actions only: the PS5 input adapter maps controller buttons to these.
@@ -13,6 +15,21 @@ enum class BrowserAction {
     Back,
     Refresh
 };
+
+// The PS5 adapter supplies masks from its verified controller ABI. This core
+// mapper emits one action per newly pressed button and never repeats while held.
+struct BrowserButtonBindings {
+    std::uint32_t move_up{0};
+    std::uint32_t move_down{0};
+    std::uint32_t confirm{0};
+    std::uint32_t back{0};
+    std::uint32_t refresh{0};
+};
+
+bool map_browser_button_press(std::uint32_t current_buttons,
+                              std::uint32_t previous_buttons,
+                              const BrowserButtonBindings& bindings,
+                              BrowserAction& action) noexcept;
 
 Status dispatch_browser_action(BrowserAction action,
                                 FileBrowserModel& browser,
