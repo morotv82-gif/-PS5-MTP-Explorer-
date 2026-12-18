@@ -193,7 +193,7 @@ bool connect_mtp(
     pending_cleanup_confirmation =
         phone_provider && phone_provider->pending_cleanup_confirmation_required();
     status_message = pending_cleanup_confirmation
-        ? "UPLOAD RECOVERY NEEDS REVIEW - CHECK PHONE FILE FIRST; CROSS DELETES, CIRCLE SKIPS"
+        ? "RECOVERY NEEDS REVIEW - MANUALLY REMOVE PARTIAL FILE; CROSS ACKNOWLEDGES"
         : (!phone_provider->upload_recovery_available()
             ? "CONNECTED - UPLOADS DISABLED: DURABLE RECOVERY STORAGE UNAVAILABLE"
             : "CONNECTED - " + std::to_string(model.roots().size()) +
@@ -613,7 +613,7 @@ void apply_action(
     if (action == mtp_explorer::BrowserAction::Refresh) {
         if (phone_provider && phone_provider->pending_cleanup_confirmation_required()) {
             pending_cleanup_confirmation = true;
-            status_message = "UPLOAD RECOVERY NEEDS REVIEW - CHECK PHONE FILE FIRST; CROSS DELETES, CIRCLE SKIPS";
+            status_message = "RECOVERY NEEDS REVIEW - MANUALLY REMOVE PARTIAL FILE; CROSS ACKNOWLEDGES";
             return;
         }
         if (copy_mode) {
