@@ -413,7 +413,7 @@ Status MtpWireFileSystemProvider::list_directory(const std::string& root_id,
             entry.kind = !page[i].metadata_valid ? EntryKind::Unknown :
                 (page[i].is_directory ? EntryKind::Directory : EntryKind::File);
             entry.size_bytes = page[i].size_bytes;
-            entry.size_known = page[i].metadata_valid && !page[i].is_directory;
+            entry.size_known = page[i].metadata_valid && page[i].size_known;
             entry.readable = page[i].metadata_valid && !page[i].is_directory;
             entry.writable = page[i].metadata_valid && writable;
             next.push_back(std::move(entry));
