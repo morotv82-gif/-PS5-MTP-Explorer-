@@ -1,6 +1,5 @@
 #include "mtp_explorer/transfer_manager.hpp"
 
-#include <algorithm>
 #include <utility>
 
 namespace mtp_explorer {
@@ -52,7 +51,7 @@ Status TransferManager::run_next(TransferId& id) {
         return Status::failure(ErrorCode::InvalidArgument, reason);
     }
 
-    running_id_ = id;
+    running_task_.store(task, std::memory_order_release);
     ProgressContext progress{this, id, Status::success()};
     status = task->operation(task->operation_context, report_progress, &progress,
                              check_cancelled, task);
@@ -77,26 +76,26 @@ Status TransferManager::run_next(TransferId& id) {
         }
     }
 
-    running_id_ = 0;
-    erase_task(id);
+    running_task_.store(nullptr, std::memory_order_release);
     return status;
 }
 
 Status TransferManager::cancel(TransferId id) {
+    Task* active = running_task_.load(std::memory_order_acquire);
+    if (active && active->id == id) {
+        active->cancel_requested.store(true, std::memory_order_release);
+        return Status::success();
+    }
+
     Task* task = find_task(id);
     if (!task) {
         return Status::failure(ErrorCode::InvalidArgument,
                                "Transfer task does not exist or is already finished");
     }
 
-    if (id == running_id_) {
-        task->cancel_requested.store(true, std::memory_order_relaxed);
-        return Status::success();
-    }
-
-    Status status = coordinator_.cancel(id);
-    if (status.ok()) erase_task(id);
-    return status;
+    // Pending cancellation is performed by the manager's owner thread;
+    // only active cancellation is designed to be requested concurrently.
+    return coordinator_.cancel(id);
 }
 
 void TransferManager::report_progress(void* opaque, std::uint64_t transferred,
@@ -128,13 +127,6 @@ TransferManager::Task* TransferManager::find_task(TransferId id) noexcept {
         if (task && task->id == id) return task.get();
     }
     return nullptr;
-}
-
-void TransferManager::erase_task(TransferId id) {
-    tasks_.erase(std::remove_if(tasks_.begin(), tasks_.end(),
-        [id](const std::unique_ptr<Task>& task) {
-            return task && task->id == id;
-        }), tasks_.end());
 }
 
 } // namespace mtp_explorer
