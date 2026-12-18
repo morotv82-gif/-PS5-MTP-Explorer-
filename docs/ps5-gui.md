@@ -38,7 +38,7 @@ A root is marked writable only if access checks pass and a temporary hard-link p
 
 ## Incomplete MTP upload safety
 
-After SendObjectInfo succeeds, a failed or interrupted SendObject may leave an incomplete object on the phone. The provider retains its object handle during the current app session and retries cleanup after reconnect.
+After SendObjectInfo succeeds, a failed or interrupted SendObject may leave an incomplete object on the phone. The provider may use the live object handle only within the current synchronized session. Before issuing DeleteObject it persists a manual-review marker; after reconnect or provider recreation it discards any recovered handle and requires manual destination inspection instead of retrying a potentially stale handle.
 
 Before deleting that object after reconnect, it compares the MTP DeviceInfo serial number with the serial captured for the original upload. If the serial is missing or different, it does not send DeleteObject automatically. The UI asks the user to verify that the same phone is connected:
 
