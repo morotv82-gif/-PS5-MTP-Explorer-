@@ -116,6 +116,13 @@ int main() {
         assert(validation.store_intent(0x11223344u, 0xffffffffu, 1,
                                        nul_name, "SERIAL-A").code ==
                ErrorCode::InvalidArgument);
+        const std::string nul_serial("SERIAL\0A", 8);
+        assert(validation.store_intent(0x11223344u, 0xffffffffu, 1,
+                                       "valid.bin", nul_serial).code ==
+               ErrorCode::InvalidArgument);
+        assert(validation.store_pending(0x11223344u, 99u,
+                                       nul_serial).code ==
+               ErrorCode::InvalidArgument);
         assert(validation.store_intent(0x11223344u, 0xffffffffu,
                                        0xffffffffu, "oversized.bin",
                                        "SERIAL-A").code ==
