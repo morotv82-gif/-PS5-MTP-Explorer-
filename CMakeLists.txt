@@ -51,12 +51,14 @@ if(MTP_EXPLORER_BUILD_PS5_POSIX_PROBE)
     add_executable(ps5_sdk_usb_ioctl_probe
         tests/ps5_sdk_usb_ioctl_probe.cpp
         platform/ps5/ps5_usb_fs_bulk.cpp
+        platform/ps5/ps5_usb_mtp_device.cpp
         src/core/mtp_usb_descriptor_raw.cpp
     )
     target_include_directories(ps5_sdk_usb_ioctl_probe PRIVATE
         "$ENV{PS5SDK}"
         "$ENV{PS5SDK}/include"
         "${CMAKE_CURRENT_SOURCE_DIR}/platform/ps5"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
     )
     target_link_directories(ps5_sdk_usb_ioctl_probe PRIVATE "$ENV{PS5SDK}/lib")
     target_link_libraries(ps5_sdk_usb_ioctl_probe PRIVATE ps5sdk_crt)
