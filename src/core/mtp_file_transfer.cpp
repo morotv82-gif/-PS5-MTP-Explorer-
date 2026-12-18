@@ -118,7 +118,11 @@ Status upload_file_to_mtp(MtpSession& session, FileReader& source,
                                      created_object_handle,
                                      cancel_check, cancel_context);
     if (!s.ok()) {
-        created_object_handle = 0;
+        // SendObjectInfo may already have created a remote placeholder and
+        // assigned its handle before SendObject failed. Preserve that handle
+        // so recovery code can identify the partial object; do not imply the
+        // remote side effect was rolled back.
+        if (created_object_handle != 0) s.side_effect_committed = true;
         return s;
     }
     // SendObject has completed and the device returned an object handle. Keep
