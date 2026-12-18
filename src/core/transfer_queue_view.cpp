@@ -2,6 +2,8 @@
 
 #include "mtp_explorer/transfer_manager.hpp"
 
+#include <utility>
+
 namespace mtp_explorer {
 namespace {
 
@@ -15,7 +17,7 @@ std::string file_name_from_path(const std::string& path) {
 } // namespace
 
 TransferQueueView::TransferQueueView(TransferManager& manager) noexcept
-    : queue_(const_cast<TransferQueue&>(manager.queue())), manager_(&manager) {}
+    : queue_(manager.queue()), manager_(&manager) {}
 
 Status TransferQueueView::dispatch(TransferQueueAction action) {
     refresh_selection();
