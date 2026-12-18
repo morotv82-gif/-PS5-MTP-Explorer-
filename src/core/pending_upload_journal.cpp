@@ -6,6 +6,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <limits>
+#include <mutex>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <utility>
@@ -21,6 +22,13 @@ constexpr std::size_t kChecksumSize = 4;
 constexpr std::size_t kMaxSerialSize = 256;
 constexpr std::size_t kMaxFilenameSize = 1024;
 constexpr std::size_t kMaxJournalSize = 1024 * 1024;
+// The PS5 explorer owns one process-wide journal namespace. Serialize reads and
+// appends across journal instances so sequence allocation and record publication
+// are one critical section, including startup/recovery reads.
+std::recursive_mutex& journal_mutex() {
+    static std::recursive_mutex mutex;
+    return mutex;
+}
 
 void put16(std::uint8_t* p, std::uint16_t v) {
     p[0] = static_cast<std::uint8_t>(v);
@@ -119,6 +127,7 @@ PendingUploadJournal::~PendingUploadJournal() {
 
 Status PendingUploadJournal::load(PendingUploadJournalEntry& entry,
                                   bool& found) const {
+    std::lock_guard<std::recursive_mutex> lock(journal_mutex());
     entry = {};
     found = false;
     if (!available())
@@ -223,6 +232,7 @@ Status PendingUploadJournal::append_record(PendingUploadJournalState state,
                                            std::uint32_t storage_id,
                                            std::uint32_t object_handle,
                                            const std::string& device_serial) {
+    std::lock_guard<std::recursive_mutex> lock(journal_mutex());
     if (!available())
         return Status::failure(ErrorCode::IoError, "Upload recovery journal directory is unavailable");
     if (device_serial.size() > kMaxSerialSize)
@@ -284,6 +294,7 @@ Status PendingUploadJournal::append_intent(std::uint32_t storage_id,
                                            std::uint64_t expected_size,
                                            const std::string& filename,
                                            const std::string& device_serial) {
+    std::lock_guard<std::recursive_mutex> lock(journal_mutex());
     if (!available())
         return Status::failure(ErrorCode::IoError, "Upload recovery journal directory is unavailable");
     if (storage_id == 0 || !safe_relative_upload_name(filename) ||
