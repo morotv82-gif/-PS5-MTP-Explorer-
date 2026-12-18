@@ -163,6 +163,10 @@ int main() {
     unsafe_mapping.destination_relative_path="../escape";
     assert(!make_directory_copy_task_context(unsafe_mapping,source,"root",destination,
         "root",true,mapped_task).ok());
+    DirectoryCopyFile mismatched_source=*nested_job;
+    mismatched_source.source_entry.path="different/path.txt";
+    assert(make_directory_copy_task_context(mismatched_source,source,"root",destination,
+        "root",true,mapped_task).code==ErrorCode::ProtocolError);
 
     DirectoryCopyExecutionResult result;
     assert(execute_directory_copy_plan(source,"root",destination,"root",plan,result).ok());
