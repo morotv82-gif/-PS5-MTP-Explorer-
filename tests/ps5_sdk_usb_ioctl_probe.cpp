@@ -41,5 +41,8 @@ extern "C" int payload_main(struct payload_args*) {
 
     const size_t abi_size = sizeof(device_info) + sizeof(endpoint) +
         sizeof(init) + sizeof(open) + sizeof(start) + sizeof(complete);
-    return (abi_size == 0 || usb_ioctl_requests[0] == 0) ? 1 : 0;
+    if (abi_size == 0 || usb_ioctl_requests[0] == 0) return -3;
+    if (ps5_usb_fs_bulk_init(nullptr, -1, 0x81, 0x02, 4096) != EINVAL) return -4;
+    if (ps5_usb_fs_bulk_read(nullptr, nullptr, 1, 100, nullptr) != EINVAL) return -5;
+    return 0;
 }
