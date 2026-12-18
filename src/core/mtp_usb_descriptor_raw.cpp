@@ -64,21 +64,28 @@ int mtp_usb_find_interface_raw(const uint8_t* data, size_t size,
             uint16_t packet;
             if (length < 7) return MTP_USB_DESCRIPTOR_MALFORMED;
             address = d[2];
-            if ((d[3] & 0x03) == 0x02) {
-                packet = read_le16(d + 4) & 0x07ff;
-                if (packet == 0) return MTP_USB_DESCRIPTOR_MALFORMED;
-                if (address & 0x80) {
-                    if (candidate.bulk_in_endpoint)
-                        return MTP_USB_DESCRIPTOR_MALFORMED;
-                    candidate.bulk_in_endpoint = address;
-                    candidate.bulk_in_max_packet_size = packet;
-                } else {
-                    if (candidate.bulk_out_endpoint)
-                        return MTP_USB_DESCRIPTOR_MALFORMED;
-                    candidate.bulk_out_endpoint = address;
-                    candidate.bulk_out_max_packet_size = packet;
-                }
+            // Bulk endpoint addresses reserve bits 6:4 and must use a
+            // non-zero endpoint number. Bulk bmAttributes is exactly 0x02;
+            // high-bandwidth transaction bits in wMaxPacketSize are not
+            // defined for bulk endpoints.
+            if ((address & 0x70) != 0 || (address & 0x0f) == 0 ||
+                d[3] != 0x02)
+                return MTP_USB_DESCRIPTOR_MALFORMED;
+            packet = read_le16(d + 4);
+            if ((packet & 0xf800) != 0 || (packet & 0x07ff) == 0)
+                return MTP_USB_DESCRIPTOR_MALFORMED;
+            if ((address & 0x80) != 0) {
+                if (candidate.bulk_in_endpoint)
+                    return MTP_USB_DESCRIPTOR_MALFORMED;
+                candidate.bulk_in_endpoint = address;
+                candidate.bulk_in_max_packet_size = packet;
+            } else {
+                if (candidate.bulk_out_endpoint)
+                    return MTP_USB_DESCRIPTOR_MALFORMED;
+                candidate.bulk_out_endpoint = address;
+                candidate.bulk_out_max_packet_size = packet;
             }
+            // Endpoint fields have been validated and recorded.
         }
         offset += length;
     }
