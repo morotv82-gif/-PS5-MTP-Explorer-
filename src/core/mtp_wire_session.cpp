@@ -397,11 +397,18 @@ MtpWireStatus mtp_wire_get_object_stream(MtpWireSession* session,
     status = stream_in_payload(session, data.length - kMtpContainerHeaderSize,
                                sink, sink_context, is_cancelled, cancel_context);
     if (!status.ok()) { session->poisoned = 1; return status; }
+    // If cancellation arrives after the final payload byte, still consume the
+    // device response to keep the session synchronized. The caller can then
+    // safely issue DeleteObject instead of leaving an orphaned partial object.
+    const bool cancelled_after_payload =
+        is_cancelled && is_cancelled(cancel_context);
     MtpWireDataResponse response{};
     status = read_response(session, transaction, &response);
     if (!status.ok()) { session->poisoned = 1; return status; }
     if (response.code != kResponseOk)
         return failure(MtpWireError::ProtocolError);
+    if (cancelled_after_payload)
+        return failure(MtpWireError::Cancelled);
     return {};
 }
 
