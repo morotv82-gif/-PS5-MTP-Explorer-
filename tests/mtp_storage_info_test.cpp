@@ -6,7 +6,7 @@
 using namespace mtp_explorer;
 
 int main() {
-    // Fixed fields followed by "Phone" and "Internal" as MTP UTF-16LE strings.
+    // Fixed fields followed by "éhOne" and "Internal" as MTP UTF-16LE strings.
     const std::uint8_t valid[] = {
         3,0, 2,0, 0,0,
         0x00,0x10,0,0,0,0,0,0,
