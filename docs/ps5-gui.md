@@ -11,7 +11,7 @@ The UI combines two providers:
 
 It supports browsing storage roots and directories, selecting files, and copying a single file from one root to another. Copying is streamed through the bounded transfer engine, uses a 16 KiB working buffer, selects a non-overwriting renamed destination on conflicts, displays byte progress, and can be cancelled by holding Circle.
 
-Recursive directory copy is not implemented. A selected directory can be opened, but not copied as a tree.
+Recursive directory copy is not implemented. A selected directory can be opened, but not copied as a tree. Phone-bound uploads stage the source through the C runtime's `tmpfile()`; the availability and writable location of that temporary-file facility still require physical-console verification.
 
 ## DualSense controls
 
@@ -32,7 +32,7 @@ The platform layer probes these candidate directory roots, exposing only paths t
 - `/mnt/ext0`
 - `/mnt/usb0` through `/mnt/usb7`
 
-These are runtime candidates, not guaranteed mount points on every firmware or console configuration. No system or user-install directories are recursively exposed.
+These are runtime candidates, not guaranteed mount points on every firmware or console configuration. The registry scans them once at startup; restart the payload after attaching or removing a storage device. No system or user-install directories are recursively exposed.
 
 A root is marked writable only if access checks pass and a temporary hard-link probe confirms the no-overwrite publication primitive used by the POSIX writer. The probe creates hidden temporary files and removes them immediately. A crash during that short probe could leave a hidden `.mtp-probe-*` file. Roots without the required primitive are kept read-only rather than risking silent overwrite.
 
