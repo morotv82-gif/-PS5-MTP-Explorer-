@@ -58,6 +58,11 @@ Status TransferManager::run_next(TransferId& id) {
                              check_cancelled, task.get());
 
     if (status.ok() && !progress.error.ok()) status = progress.error;
+    // Treat a cancellation request as authoritative even if an executor
+    // returns success without polling its cancellation callback.
+    if (status.ok() && check_cancelled(task.get())) {
+        status = Status::failure(ErrorCode::Cancelled, "Transfer cancelled");
+    }
 
     if (status.code == ErrorCode::Cancelled) {
         const Status cancelled = coordinator_.cancel(id);
