@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - ci/ps5-sdk-posix-link-probe
+      - fix/mtp-upload-boundary-and-recovery-safety
   workflow_dispatch:
 
 permissions:
