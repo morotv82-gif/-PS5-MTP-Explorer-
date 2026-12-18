@@ -283,6 +283,10 @@ public:
             const Status intent = journal_->store_intent(storage_id_, parent_handle_,
                 expected_size_, filename_, current_device_serial_);
             if (!intent.ok()) return intent;
+            pending_upload_intent_unresolved_ = true;
+            pending_cleanup_confirmation_required_ = true;
+            pending_cleanup_authorized_ = false;
+            pending_upload_restored_from_journal_ = true;
         }
 
         const uint32_t parameters[] = {storage_id_, parent_handle_};
@@ -326,16 +330,21 @@ public:
                 const MtpWireStatus cleanup =
                     mtp_wire_delete_object(browser_.session, created_object_handle);
                 if (cleanup.ok()) {
+                    const Status cleared = journal_->mark_cleared();
                     pending_storage_id_ = 0;
                     pending_object_handle_ = 0;
                     pending_device_serial_.clear();
-                    pending_cleanup_confirmation_required_ = false;
+                    pending_cleanup_confirmation_required_ = !cleared.ok();
                     pending_cleanup_authorized_ = false;
                     pending_device_identity_verified_ = false;
-                    pending_upload_intent_unresolved_ = false;
+                    pending_upload_intent_unresolved_ = !cleared.ok();
+                    if (!cleared.ok())
+                        persisted.message += "; remote object was deleted but the intent could not be cleared from the journal";
                 } else {
+                    // Keep the live handle available for explicit cleanup. The
+                    // durable intent remains the conservative crash-recovery record.
                     pending_cleanup_confirmation_required_ = true;
-                    pending_upload_intent_unresolved_ = true;
+                    pending_upload_intent_unresolved_ = false;
                 }
                 Status failure = persisted;
                 failure.message += cleanup.ok()
