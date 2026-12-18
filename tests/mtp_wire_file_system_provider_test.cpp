@@ -323,13 +323,13 @@ int main(){
     response(reconnected_fake,3);
     // A later upload receives a malformed SendObjectInfo tuple. The provider
     // must reject it before sending any object payload.
-    data(reconnected_fake,0x1005,5,storage_info,sizeof(storage_info));response(reconnected_fake,5);
-    data(reconnected_fake,0x1007,6,root_handles,sizeof(root_handles));response(reconnected_fake,6);
-    data(reconnected_fake,0x1008,7,folder,folder_n);response(reconnected_fake,7);
-    data(reconnected_fake,0x1008,8,file,file_n);response(reconnected_fake,8);
+    data(reconnected_fake,0x1005,4,storage_info,sizeof(storage_info));response(reconnected_fake,4);
+    data(reconnected_fake,0x1007,5,root_handles,sizeof(root_handles));response(reconnected_fake,5);
+    data(reconnected_fake,0x1008,6,folder,folder_n);response(reconnected_fake,6);
+    data(reconnected_fake,0x1008,7,file,file_n);response(reconnected_fake,7);
     const uint32_t mismatched_send_info_params[]={0x11223344u,7u,12u};
-    response_params(reconnected_fake,9,mismatched_send_info_params,3);
-    response(reconnected_fake,10); // CloseSession
+    response_params(reconnected_fake,8,mismatched_send_info_params,3);
+    response(reconnected_fake,9); // CloseSession
     mtp_wire_session_init(&session,{&reconnected_fake,write_wire,read_wire});
     assert(mtp_wire_session_open(&session).ok());
     provider.reset_device_identity_cache();
