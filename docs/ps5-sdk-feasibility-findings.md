@@ -198,3 +198,41 @@ failure atomicity. A standalone PS5 SDK probe is included in the CI workflow.
 This is still a host-test and SDK compile/link result, not a runtime test on
 console hardware. The session as a whole continues to use STL and is not yet a
 standalone target for the current PS5 SDK toolchain.
+
+
+## MTP transport I/O extraction (2026-12-18)
+
+The exact-length bulk transfer loops have been moved out of
+`MtpSession` into the reusable `MtpTransportIO` component:
+
+- `include/mtp_explorer/mtp_transport_io.hpp`
+- `src/core/mtp_transport_io.cpp`
+
+The component owns a copy of the callback-based `MtpTransport` descriptor and
+provides `read_all` and `write_all`. It supports short successful transfers
+by repeatedly invoking the callback until the requested byte count is complete.
+It rejects null buffers for non-zero requests, missing callbacks, zero progress,
+and callback-reported progress larger than the remaining request. Callback
+errors are propagated without being rewritten. Zero-length operations succeed
+without requiring a callback.
+
+`MtpSession` now delegates its existing private transfer methods to this
+component; protocol sequencing and session poisoning policy remain in the
+session. The host test `mtp_transport_io_test` directly exercises partial
+reads/writes, zero-length requests, invalid buffers, missing callbacks,
+zero/oversized progress, and propagated timeout errors. The existing session
+transport contract tests remain registered separately.
+
+Host CI evidence on commit
+`bf86e5c5ab270a2455195e857db812b964e8c855`:
+
+- Host build succeeded.
+- All 26 configured tests passed:
+  https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50201620397
+
+The transport component currently includes `MtpTransport` and `Status`, and
+`Status` owns a `std::string`. Therefore this extraction is modular and
+independently host-testable, but it is not a no-STL PS5 SDK probe. The SDK
+workflow remains separate and does not compile this transport component or the
+full `MtpSession`. No PS5 hardware, USB runtime, or end-to-end MTP test is
+claimed.
