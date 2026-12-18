@@ -159,6 +159,8 @@ int main() {
     assert(mapped_task.source_entry.name=="deep.txt");
     assert(mapped_task.destination_directory=="alpha/nested");
     assert(mapped_task.conflict_policy==CopyConflictPolicy::Rename);
+    assert(make_directory_copy_task_context(*nested_job,source,"root",destination,
+        "root",false,mapped_task).code==ErrorCode::PermissionDenied);
     DirectoryCopyFile unsafe_mapping=*nested_job;
     unsafe_mapping.destination_relative_path="../escape";
     assert(!make_directory_copy_task_context(unsafe_mapping,source,"root",destination,
