@@ -92,8 +92,12 @@ bool parse_storage_id(const std::string& text, uint32_t& value) noexcept {
     uint64_t parsed = 0;
     for (char ch : text) {
         if (ch < '0' || ch > '9') return false;
-        parsed = parsed * 10 + static_cast<unsigned>(ch - '0');
-        if (parsed > std::numeric_limits<uint32_t>::max()) return false;
+        const uint64_t digit = static_cast<unsigned>(ch - '0');
+        // Check before multiplying: uint64_t wraparound on very long input
+        // could otherwise turn an invalid storage ID into a smaller valid one.
+        if (parsed > (std::numeric_limits<uint32_t>::max() - digit) / 10)
+            return false;
+        parsed = parsed * 10 + digit;
     }
     value = static_cast<uint32_t>(parsed);
     return true;
