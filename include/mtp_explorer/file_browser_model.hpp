@@ -39,6 +39,8 @@ private:
     std::string current_path_;
     std::string selected_root_id_;
     std::string selected_object_id_;
+    // Object IDs of directories selected in each parent before navigating down.
+    std::vector<std::string> parent_selection_stack_;
     std::size_t selected_index_{0};
 };
 
