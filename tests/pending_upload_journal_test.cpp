@@ -28,6 +28,10 @@ int main() {
         assert(!found);
 
         assert(journal.store_pending(0x11223344u, 77u, "SERIAL-A").ok());
+        const Status duplicate_pending =
+            journal.store_pending(0x11223344u, 78u, "SERIAL-A");
+        assert(!duplicate_pending.ok());
+        assert(duplicate_pending.code == ErrorCode::InvalidArgument);
     }
 
     // A newly constructed journal instance simulates provider/process recreation.
