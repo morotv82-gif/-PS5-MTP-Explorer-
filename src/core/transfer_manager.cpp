@@ -1,5 +1,6 @@
 #include "mtp_explorer/transfer_manager.hpp"
 
+#include <algorithm>
 #include <utility>
 
 namespace mtp_explorer {
@@ -23,13 +24,13 @@ Status TransferManager::enqueue(const std::string& source,
     Status status = coordinator_.enqueue(source, destination, total_bytes, id);
     if (!status.ok()) return status;
 
-    std::unique_ptr<Task> task(new Task);
+    std::shared_ptr<Task> task(new Task);
     task->id = id;
     task->operation = operation;
     task->operation_context = operation_context;
     task->external_cancel = external_cancel;
     task->external_cancel_context = external_cancel_context;
-    tasks_.push_back(std::move(task));
+    tasks_.push_back(task);
     return Status::success();
 }
 
@@ -43,7 +44,7 @@ Status TransferManager::run_next(TransferId& id) {
     Status status = coordinator_.start_next(clock_(clock_context_), id);
     if (!status.ok()) return status;
 
-    Task* task = find_task(id);
+    std::shared_ptr<Task> task = find_task(id);
     if (!task) {
         const std::string reason = "Queued transfer has no execution handler";
         coordinator_.fail(id, reason);
@@ -51,7 +52,7 @@ Status TransferManager::run_next(TransferId& id) {
         return Status::failure(ErrorCode::InvalidArgument, reason);
     }
 
-    running_task_.store(task, std::memory_order_release);
+    std::atomic_store_explicit(&running_task_, task, std::memory_order_release);
     ProgressContext progress{this, id, Status::success()};
     status = task->operation(task->operation_context, report_progress, &progress,
                              check_cancelled, task);
@@ -76,18 +77,19 @@ Status TransferManager::run_next(TransferId& id) {
         }
     }
 
-    running_task_.store(nullptr, std::memory_order_release);
+    erase_task(id);
+    std::atomic_store_explicit(&running_task_, std::shared_ptr<Task>{}, std::memory_order_release);
     return status;
 }
 
 Status TransferManager::cancel(TransferId id) {
-    Task* active = running_task_.load(std::memory_order_acquire);
+    std::shared_ptr<Task> active = std::atomic_load_explicit(&running_task_, std::memory_order_acquire);
     if (active && active->id == id) {
         active->cancel_requested.store(true, std::memory_order_release);
         return Status::success();
     }
 
-    Task* task = find_task(id);
+    std::shared_ptr<Task> task = find_task(id);
     if (!task) {
         return Status::failure(ErrorCode::InvalidArgument,
                                "Transfer task does not exist or is already finished");
@@ -95,7 +97,9 @@ Status TransferManager::cancel(TransferId id) {
 
     // Pending cancellation is performed by the manager's owner thread;
     // only active cancellation is designed to be requested concurrently.
-    return coordinator_.cancel(id);
+    Status status = coordinator_.cancel(id);
+    if (status.ok()) erase_task(id);
+    return status;
 }
 
 void TransferManager::report_progress(void* opaque, std::uint64_t transferred,
@@ -122,11 +126,18 @@ bool TransferManager::check_cancelled(void* opaque) {
             task.external_cancel(task.external_cancel_context));
 }
 
-TransferManager::Task* TransferManager::find_task(TransferId id) noexcept {
+std::shared_ptr<TransferManager::Task> TransferManager::find_task(TransferId id) noexcept {
     for (const auto& task : tasks_) {
-        if (task && task->id == id) return task.get();
+        if (task && task->id == id) return task;
     }
-    return nullptr;
+    return {};
+}
+
+void TransferManager::erase_task(TransferId id) {
+    tasks_.erase(std::remove_if(tasks_.begin(), tasks_.end(),
+        [id](const std::shared_ptr<Task>& task) {
+            return task && task->id == id;
+        }), tasks_.end());
 }
 
 } // namespace mtp_explorer
