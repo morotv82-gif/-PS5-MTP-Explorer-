@@ -8,6 +8,7 @@
 #include "mtp_explorer/directory_copy_planner.hpp"
 #include "mtp_explorer/mtp_wire_browser.hpp"
 #include "mtp_explorer/mtp_wire_file_system_provider.hpp"
+#include "mtp_explorer/pending_upload_journal.hpp"
 #include "mtp_explorer/posix_filesystem_provider.hpp"
 #include "mtp_explorer/runtime_compatibility.hpp"
 #include "mtp_explorer/transfer_manager.hpp"
@@ -37,6 +38,7 @@ std::uint32_t storage_ids[kStorageCapacity]{};
 std::uint32_t object_handles[kObjectCapacity]{};
 std::uint8_t dataset_memory[kDatasetCapacity]{};
 mtp_explorer::MtpWireBrowser browser{};
+mtp_explorer::PendingUploadJournal* upload_journal = nullptr;
 
 struct Glyph {
     char character;
@@ -174,7 +176,8 @@ bool connect_mtp(
     }
 
     if (!phone_provider)
-        phone_provider.reset(new mtp_explorer::MtpWireFileSystemProvider(browser));
+        phone_provider.reset(new mtp_explorer::MtpWireFileSystemProvider(
+            browser, upload_journal, true));
     phone_provider->reset_device_identity_cache();
     rebuild_composite_provider(phone_provider.get(), ps5_provider, composite);
     model = mtp_explorer::FileBrowserModel{};
@@ -190,9 +193,11 @@ bool connect_mtp(
     pending_cleanup_confirmation =
         phone_provider && phone_provider->pending_cleanup_confirmation_required();
     status_message = pending_cleanup_confirmation
-        ? "INCOMPLETE UPLOAD PENDING - VERIFY THIS IS THE SAME PHONE; CROSS TO CLEAN, CIRCLE TO SKIP"
-        : "CONNECTED - " + std::to_string(model.roots().size()) +
-          " COMBINED STORAGE ROOTS";
+        ? "UPLOAD RECOVERY RECORD NEEDS REVIEW - VERIFY PHONE AND OBJECT; CROSS TO CLEAN, CIRCLE TO SKIP"
+        : (!phone_provider->upload_recovery_available()
+            ? "CONNECTED - UPLOADS DISABLED: DURABLE RECOVERY STORAGE UNAVAILABLE"
+            : "CONNECTED - " + std::to_string(model.roots().size()) +
+              " COMBINED STORAGE ROOTS");
     return true;
 }
 
@@ -594,7 +599,7 @@ void apply_action(
     if (action == mtp_explorer::BrowserAction::Refresh) {
         if (phone_provider && phone_provider->pending_cleanup_confirmation_required()) {
             pending_cleanup_confirmation = true;
-            status_message = "INCOMPLETE UPLOAD PENDING - VERIFY THIS IS THE SAME PHONE; CROSS TO CLEAN, CIRCLE TO SKIP";
+            status_message = "UPLOAD RECOVERY RECORD NEEDS REVIEW - VERIFY PHONE AND OBJECT; CROSS TO CLEAN, CIRCLE TO SKIP";
             return;
         }
         if (copy_mode) {
@@ -919,6 +924,19 @@ int main(int, char**) {
         if (!local_status.ok())
             local_status_message = "PS5 STORAGE INIT FAILED - " + local_status.message;
     }
+
+    std::unique_ptr<mtp_explorer::PendingUploadJournal> durable_upload_journal;
+    for (const auto& root : root_registry.configs()) {
+        if (root.id == "data" && root.writable) {
+            durable_upload_journal.reset(
+                new mtp_explorer::PendingUploadJournal(root.root_directory_fd));
+            if (durable_upload_journal->available())
+                upload_journal = durable_upload_journal.get();
+            break;
+        }
+    }
+    if (!upload_journal)
+        local_status_message = "DURABLE UPLOAD RECOVERY STORAGE UNAVAILABLE - PHONE UPLOADS WILL BE DISABLED";
 
     std::unique_ptr<mtp_explorer::MtpWireFileSystemProvider> phone_provider;
     std::unique_ptr<mtp_explorer::CompositeFileSystemProvider> composite;
