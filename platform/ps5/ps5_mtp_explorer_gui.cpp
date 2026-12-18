@@ -169,6 +169,7 @@ bool connect_mtp(
 
     if (!phone_provider)
         phone_provider.reset(new mtp_explorer::MtpWireFileSystemProvider(browser));
+    phone_provider->reset_device_identity_cache();
     rebuild_composite_provider(phone_provider.get(), ps5_provider, composite);
     model = mtp_explorer::FileBrowserModel{};
     const mtp_explorer::Status roots = model.load_roots(*composite);
