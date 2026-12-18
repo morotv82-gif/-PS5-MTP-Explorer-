@@ -86,7 +86,7 @@ Status parse_mtp_object_handles(const std::uint8_t* data, std::size_t size,
 
 Status parse_mtp_object_info(const std::uint8_t* data, std::size_t size,
                              MtpObjectInfo& object_info) {
-    constexpr std::size_t kFixedFieldsSize = 56;
+    constexpr std::size_t kFixedFieldsSize = 52;
     constexpr std::size_t kMaxDatasetSize = 16384;
     if (data == nullptr || size < kFixedFieldsSize + 4 || size > kMaxDatasetSize)
         return Status::failure(ErrorCode::InvalidArgument, "ObjectInfo dataset is empty, truncated, or oversized");
