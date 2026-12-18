@@ -440,7 +440,9 @@ MtpWireStatus mtp_wire_send_object_stream(MtpWireSession* session,
                                           MtpWireDataSource source,
                                           void* source_context,
                                           MtpWireCancelCheck is_cancelled,
-                                          void* cancel_context) noexcept {
+                                          void* cancel_context,
+                                          MtpWireProgress progress,
+                                          void* progress_context) noexcept {
     if (!session || !session->is_open || !source ||
         object_size > static_cast<uint64_t>(0xffffffffu) - kMtpContainerHeaderSize)
         return failure(MtpWireError::InvalidArgument);
@@ -483,6 +485,7 @@ MtpWireStatus mtp_wire_send_object_stream(MtpWireSession* session,
         status = write_exact(session, chunk, produced);
         if (!status.ok()) { session->poisoned = 1; return status; }
         remaining -= produced;
+        if (progress) progress(progress_context, object_size - remaining, object_size);
     }
 
     MtpWireDataResponse response{};
