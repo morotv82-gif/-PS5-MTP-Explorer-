@@ -53,6 +53,7 @@ struct MtpWireSession {
 // the caller through bounded sink/source callbacks.
 void mtp_wire_session_init(MtpWireSession* session, MtpWireTransport transport,
                            uint32_t max_container_size = kDefaultMaxMtpContainerSize) noexcept;
+void mtp_wire_session_transport_lost(MtpWireSession* session) noexcept;
 MtpWireStatus mtp_wire_session_open(MtpWireSession* session) noexcept;
 MtpWireStatus mtp_wire_session_close(MtpWireSession* session) noexcept;
 MtpWireStatus mtp_wire_get_data(MtpWireSession* session, uint16_t operation,
