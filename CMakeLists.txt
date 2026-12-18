@@ -6,6 +6,7 @@ option(MTP_EXPLORER_BUILD_TESTS "Build platform-independent tests" ON)
 add_library(mtp_explorer_core
     src/core/transfer_job.cpp
     src/core/file_transfer.cpp
+    src/core/mtp_file_transfer.cpp
     src/core/safe_path.cpp
     src/core/mtp_container.cpp
     src/core/mtp_session.cpp
