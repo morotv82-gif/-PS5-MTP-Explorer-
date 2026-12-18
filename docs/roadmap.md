@@ -1,5 +1,12 @@
 # PS5 MTP Explorer
 
+## Verified implementation snapshot (2026-12-18)
+
+The repository now contains a provider-neutral transfer/copy core, MTP session and wire layers, MTP browsing and streamed upload/download providers, an append-only pending-upload journal, rooted POSIX filesystem operations, PS5 USB host adapter composition, runtime storage-root discovery, and an SDL2/DualSense GUI payload. Host CI has previously passed 39/39 CTest targets; the PS5Dev SDK probe and full PS5 Payload SDK compile/link workflow have also passed on the original development branch. Those results establish compilation and fake-transport behavior only, not physical-console compatibility.
+
+Current safety work includes moving MTP upload-size validation ahead of remote object creation and retaining a created object handle when the data phase fails. Persistent recovery still has unresolved crash windows and journal-write-failure cases. The next acceptance gate is a passing host suite on the fix branch, followed by repeatable PS5 SDK builds and physical-console tests for USB discovery, MTP sessions, storage roots, both transfer directions, reconnect, and shutdown.
+
+
 A PS5 homebrew file manager and bidirectional file-transfer project for browsing an Android phone over USB MTP.
 
 ## Product target
