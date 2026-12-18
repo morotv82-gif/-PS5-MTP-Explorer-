@@ -41,6 +41,13 @@ static void object_data(Usb& u,std::uint32_t tx,const std::vector<std::uint8_t>&
         static_cast<std::uint8_t>(tx>>16),static_cast<std::uint8_t>(tx>>24)};
     u.in.insert(u.in.end(),h.begin(),h.end());u.in.insert(u.in.end(),bytes.begin(),bytes.end());
 }
+static void response_code(Usb& u,std::uint32_t tx,std::uint16_t code) {
+    const std::array<std::uint8_t,12> h{12,0,0,0,3,0,
+        static_cast<std::uint8_t>(code),static_cast<std::uint8_t>(code>>8),
+        static_cast<std::uint8_t>(tx),static_cast<std::uint8_t>(tx>>8),
+        static_cast<std::uint8_t>(tx>>16),static_cast<std::uint8_t>(tx>>24)};
+    u.in.insert(u.in.end(),h.begin(),h.end());
+}
 static void response_params(Usb& u,std::uint32_t tx,
                             const std::vector<std::uint32_t>& params) {
     const auto n=static_cast<std::uint32_t>(12+params.size()*4);
@@ -149,4 +156,19 @@ int main(){
     assert(extra_result.ok()&&extra_result.side_effect_committed);
     assert(extra_result.code==ErrorCode::CompletedWithWarning);
     assert(extra_handle==0x78&&extra_reader.offset==upload_bytes.size()+1);
+
+    // SendObjectInfo can publish a placeholder before SendObject is rejected.
+    // Keep its returned handle and expose the committed side effect on failure.
+    Usb partial_usb;response(partial_usb,0);
+    response_params(partial_usb,1,{0x10001,0,0x79});
+    response_code(partial_usb,2,0x2005); // DeviceBusy / SendObject rejected
+    MtpSession partial_session({&partial_usb,write_usb,read_usb});
+    assert(partial_session.open().ok());
+    Reader partial_reader(upload_bytes);std::uint32_t partial_handle=0;
+    const Status partial_result=upload_file_to_mtp(partial_session,partial_reader,
+                                                   upload,partial_handle);
+    assert(!partial_result.ok());
+    assert(partial_result.side_effect_committed);
+    assert(partial_handle==0x79);
+    assert(partial_reader.offset==upload_bytes.size());
 }
