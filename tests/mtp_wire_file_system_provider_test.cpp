@@ -571,6 +571,48 @@ int main(){
         assert(!delete_object_seen);
         assert(mtp_wire_session_close(&restored_session).ok());
     }
+    // A recovered pre-creation intent has no safe object handle. It must
+    // remain visible, block further writes, and never trigger DeleteObject.
+    {
+        PendingUploadJournal journal(journal_directory_fd);
+        assert(journal.store_intent(0x11223344u, kMtpWireRootParent, 4,
+                                   "orphaned.bin", "SERIAL-A").ok());
+        FakeWire intent_fake{};
+        response(intent_fake, 0); // OpenSession
+        data(intent_fake, 0x1004, 1, storage_ids, sizeof(storage_ids));
+        response(intent_fake, 1); // GetStorageIDs
+        data(intent_fake, 0x1005, 2, storage_info, sizeof(storage_info));
+        response(intent_fake, 2); // GetStorageInfo
+        response(intent_fake, 3); // CloseSession
+        MtpWireSession intent_session{};
+        mtp_wire_session_init(&intent_session, {&intent_fake, write_wire, read_wire});
+        assert(mtp_wire_session_open(&intent_session).ok());
+        uint32_t intent_storage_ids[4]{}, intent_handles[32]{};
+        uint8_t intent_dataset[1024]{};
+        MtpWireBrowser intent_browser{};
+        assert(mtp_wire_browser_init(&intent_browser, &intent_session,
+            intent_storage_ids, 4, intent_handles, 32,
+            intent_dataset, sizeof(intent_dataset)).ok());
+        MtpWireFileSystemProvider intent_provider(intent_browser, &journal, true);
+        std::vector<StorageRoot> intent_roots;
+        assert(intent_provider.enumerate_roots(intent_roots).ok());
+        assert(intent_provider.has_pending_upload_cleanup());
+        assert(intent_provider.pending_upload_intent_unresolved());
+        assert(intent_provider.pending_cleanup_confirmation_required());
+        assert(intent_provider.retry_pending_upload_cleanup().ok());
+        std::unique_ptr<AtomicFileWriter> blocked_intent_writer;
+        assert(intent_provider.create_atomic_writer(
+            "287454020", blocked_intent_writer).code == ErrorCode::PermissionDenied);
+        assert(blocked_intent_writer == nullptr);
+        bool delete_for_intent_seen = false;
+        for (size_t i = 0; i + 8 <= intent_fake.output_size; ++i) {
+            if (intent_fake.output[i + 4] == 1 && intent_fake.output[i + 5] == 0 &&
+                intent_fake.output[i + 6] == 0x1b && intent_fake.output[i + 7] == 0x10)
+                delete_for_intent_seen = true;
+        }
+        assert(!delete_for_intent_seen);
+        assert(mtp_wire_session_close(&intent_session).ok());
+    }
     (void)::unlink((std::string(active_journal_directory) + "/.ps5-mtp-upload-journal").c_str());
     (void)::close(active_journal_directory_fd);
     (void)::rmdir(active_journal_directory);
