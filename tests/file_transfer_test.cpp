@@ -112,7 +112,8 @@ int main() {
     {
         MemoryReader reader(std::string(35000, 'x'));
         MemoryWriter writer;
-        assert(copy_stream(reader, writer, "backup/data.bin", 35000, false).ok());
+        const Status result = copy_stream(reader, writer, "backup/data.bin", 35000, false);
+        assert(result.ok());
         assert(writer.committed && !writer.aborted);
         assert(result.side_effect_committed);
         assert(writer.temporary.size() == 35000);
