@@ -184,8 +184,6 @@ public:
                            parent_fd_, final_name_.c_str()) < 0)
                 return errno_status("Atomically replacing destination file failed");
         } else {
-            // linkat is an atomic no-replace publication primitive on the same
-            // filesystem. It closes the check-then-rename overwrite race.
             if (::linkat(parent_fd_, temporary_name_.c_str(),
                          parent_fd_, final_name_.c_str(), 0) < 0)
                 return errno_status("Publishing destination without overwrite failed");
@@ -411,6 +409,68 @@ Status PosixFileSystemProvider::create_atomic_writer(
         return Status::failure(ErrorCode::IoError,
                                "Unable to duplicate the selected storage root descriptor");
     writer = std::move(created);
+    return Status::success();
+}
+
+Status PosixFileSystemProvider::create_directory(
+    const std::string& root_id, const std::string& relative_path) {
+    const Root* root = find_root(root_id);
+    if (!root)
+        return Status::failure(ErrorCode::InvalidArgument, "Unknown POSIX storage root");
+    if (!root->info.writable)
+        return Status::failure(ErrorCode::PermissionDenied, "Selected POSIX storage root is read-only");
+    const Status valid = validate_relative_path(relative_path);
+    if (!valid.ok()) return valid;
+
+    const std::size_t separator = relative_path.find_last_of('/');
+    const std::string name = separator == std::string::npos
+        ? relative_path : relative_path.substr(separator + 1);
+    const std::string parent_path = separator == std::string::npos
+        ? std::string{} : relative_path.substr(0, separator);
+    if (name.empty())
+        return Status::failure(ErrorCode::InvalidArgument, "Directory name is empty");
+
+    int parent_fd = -1;
+    Status parent = open_directory_beneath(root->fd, parent_path, parent_fd);
+    if (!parent.ok()) return parent;
+
+    struct stat existing{};
+    if (::fstatat(parent_fd, name.c_str(), &existing, AT_SYMLINK_NOFOLLOW) == 0) {
+        (void)::close(parent_fd);
+        if (S_ISDIR(existing.st_mode)) return Status::success();
+        return Status::failure(ErrorCode::IoError,
+                               "Destination exists and is not a directory");
+    }
+    if (errno != ENOENT) {
+        const Status error = errno_status("Unable to inspect destination directory");
+        (void)::close(parent_fd);
+        return error;
+    }
+
+    if (::mkdirat(parent_fd, name.c_str(), 0700) < 0) {
+        if (errno == EEXIST) {
+            if (::fstatat(parent_fd, name.c_str(), &existing, AT_SYMLINK_NOFOLLOW) == 0 &&
+                S_ISDIR(existing.st_mode)) {
+                (void)::close(parent_fd);
+                return Status::success();
+            }
+        }
+        const Status error = errno_status("Unable to create destination directory");
+        (void)::close(parent_fd);
+        return error;
+    }
+
+    // Verify the newly created entry without following a raced-in symlink.
+    const int created_fd = ::openat(parent_fd, name.c_str(),
+                                    O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+    if (created_fd < 0) {
+        const Status error = errno_status("Unable to verify created directory");
+        (void)::close(parent_fd);
+        return error;
+    }
+    (void)::close(created_fd);
+    (void)::fsync(parent_fd);
+    (void)::close(parent_fd);
     return Status::success();
 }
 
