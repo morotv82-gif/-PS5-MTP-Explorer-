@@ -1,6 +1,7 @@
 #include "mtp_explorer/file_browser_model.hpp"
 
 #include "mtp_explorer/safe_path.hpp"
+#include "mtp_explorer/storage_roots.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -10,6 +11,8 @@ namespace mtp_explorer {
 Status FileBrowserModel::load_roots(FileSystemProvider& provider) {
     std::vector<StorageRoot> next;
     Status status = provider.enumerate_roots(next);
+    if (!status.ok()) return status;
+    status = validate_storage_roots(next);
     if (!status.ok()) return status;
     roots_ = std::move(next);
     if (!selected_root_id_.empty()) {
