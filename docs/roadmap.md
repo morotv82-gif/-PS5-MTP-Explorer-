@@ -42,15 +42,15 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - High-level upload orchestration validates the SendObjectInfo response tuple before streaming SendObject.
 - The newer MTP wire provider has a streaming upload writer: it stages the source to a temporary spool, resolves and validates the remote parent, rejects collisions/overwrite, sends SendObjectInfo, validates its response tuple, then streams SendObject.
 - Commit-phase progress is reported only after MTP payload chunks have been written to the transport; cancellation is passed into the wire streaming loop.
-- Incomplete MTP uploads retain their remote object handle. Before cleanup after reconnect, the provider compares the MTP DeviceInfo serial number; a mismatch or missing serial requires explicit same-device confirmation. The incomplete object is hidden from listings and further uploads are blocked until cleanup is resolved.
+- Incomplete MTP uploads retain their remote object handle. Best-effort DeleteObject is attempted only while the original MTP session remains synchronized. After USB reconnect or provider recreation, the old handle is treated as stale even if the serial matches; the user must inspect/remove any partial file manually and acknowledge the recovery record. The pending object is hidden from listings and further uploads are blocked until review is resolved.
 - Provider-level fake-transport coverage exercises SendObjectInfo/SendObject, transmitted payload, invalid-path and oversized-file rejection, deferred progress, and same-device cleanup confirmation.
 - A composite provider namespaces Android and PS5 roots, allowing one browser and copy service to work across both providers.
 - A PS5 storage registry probes `/data`, `/mnt/ext0`, `/mnt/ext1`, and `/mnt/usb0` through `/mnt/usb7` at runtime. It exposes only openable directories and marks a root writable only when access checks and a no-overwrite hard-link probe succeed.
 - An SDL2 PS5 GUI is built against a pinned PS5 SDL fork. It supports DualSense navigation, Android MTP and PS5 root browsing, and single-file cross-root copy with rename-on-conflict, byte progress, and Circle cancellation.
-- The GUI attempts best-effort cleanup of a pending incomplete MTP upload before exit; it will not delete against a device whose serial differs from the original upload target.
-- Reconnect recovery is covered end-to-end in the host fake transport: a simulated write failure after SendObjectInfo leaves a pending object handle, the session is reinitialized, and the provider deletes the incomplete object before resuming storage enumeration.
+- The GUI attempts best-effort cleanup of a pending incomplete MTP upload before exit only while the original live session and verified device identity remain valid; stale handles from a reconnect are never deleted automatically.
+- Reconnect recovery is covered end-to-end in the host fake transport: a simulated write failure after SendObjectInfo leaves a pending object handle, the session is reinitialized, and the provider refuses to issue DeleteObject against that stale handle until the user reviews and acknowledges the record.
 - Storage access capability values 0 (read/write) and 2 (read/write-delete) are treated as writable; value 1 remains read-only.
-- Failed SendObject responses now trigger a DeleteObject cleanup attempt when the MTP session is still synchronized. If the connection is lost mid-payload, the provider retains the created object handle and retries cleanup before its next browse/transfer operation after the session is re-established.
+- Failed SendObject responses trigger a DeleteObject cleanup attempt only when the MTP session remains synchronized. If the connection is lost mid-payload, the provider retains the handle in its recovery journal for manual review after reconnect rather than retrying DeleteObject against a potentially reused handle.
 - Cancellation after the final SendObject payload byte consumes the device response first, preserving the MTP transaction channel so the incomplete object can be deleted safely.
 - ObjectHandles datasets are now parsed incrementally into caller-owned handle storage rather than first being copied into the 16 KiB dataset scratch buffer; host coverage includes a 5,000-entry directory and a capacity-overflow case that drains the response without poisoning the session.
 - Per-object ObjectInfo failures that do not desynchronize the MTP session are shown as non-actionable `Unavailable object #...` entries instead of aborting the entire directory listing.
@@ -86,12 +86,9 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 
 Still pending:
 - Validate large-directory behavior and the fixed GetObjectHandles dataset limits on actual MTP devices; the implementation does not assume unsupported pagination.
-
 - MTP SendObjectInfo/SendObject is not an atomic remote publish. The append-only recovery journal is now implemented and host-tested, but a journal append failure followed by failed remote cleanup can still leave recovery dependent on whether the record reached durable storage; on-device reconciliation remains future hardening.
 - Verify that the PS5 runtime provides a writable temporary-file location for the upload spool; host tests cannot prove this on-console behavior.
 - Verify the existing PS5 USB FS ioctl adapter on-console: USB device-node discovery, interface claim/release, bulk endpoint reads/writes, timeout behavior, and reconnect handling.
-
-
 - Verify the existing PS5 storage registry's candidate mount paths and trusted root-FD acquisition on the actual console; path presence and write permissions remain runtime-dependent.
 - Verify internal/external storage visibility and write permissions on the actual console.
 - Validate the queue-enabled GUI on the physical console: the FIFO queue, progress, speed, ETA, and cancellation compile, but controller polling and real transfer behavior remain unverified on-device.
