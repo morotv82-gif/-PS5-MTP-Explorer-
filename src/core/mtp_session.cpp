@@ -288,6 +288,7 @@ Status read_mtp_response(MtpTransport& transport, std::uint32_t max_size,
     response_code = decoded_response.code;
     return Status::success();
 }
+} // namespace
 
 Status MtpSession::send_object_info_data(std::uint32_t storage_id,
                                          std::uint32_t parent_object,
