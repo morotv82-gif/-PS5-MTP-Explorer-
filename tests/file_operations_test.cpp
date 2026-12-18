@@ -47,6 +47,12 @@ int main() {
                            plan).ok());
 
     source.readable = true;
+    source.size_known = false;
+    assert(!plan_file_copy(source, true, "", {}, CopyConflictPolicy::Skip,
+                           plan).ok());
+    source.size_known = true;
+    assert(!plan_file_copy(source, true, "", {}, static_cast<CopyConflictPolicy>(99),
+                           plan).ok());
     source.name = "../escape.txt";
     assert(!plan_file_copy(source, true, "", {}, CopyConflictPolicy::Skip,
                            plan).ok());
