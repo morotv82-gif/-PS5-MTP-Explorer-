@@ -260,45 +260,33 @@ namespace {
 Status read_mtp_response(MtpTransport& transport, std::uint32_t max_size,
                          std::uint32_t transaction, std::uint16_t& response_code,
                          std::vector<std::uint32_t>& parameters) {
-    if (!transport.bulk_read)
-        return Status::failure(ErrorCode::NotConnected, "MTP bulk IN callback is missing");
+    MtpTransportIO io(transport);
     std::array<std::uint8_t, 12> raw{};
-    std::size_t offset = 0;
-    while (offset < raw.size()) {
-        std::size_t done = 0;
-        Status s = transport.bulk_read(transport.context, raw.data() + offset,
-                                       raw.size() - offset, done);
-        if (!s.ok()) return s;
-        if (done == 0 || done > raw.size() - offset)
-            return Status::failure(ErrorCode::IoError, "Invalid MTP response read progress");
-        offset += done;
-    }
+    Status s = io.read_all(raw.data(), raw.size());
+    if (!s.ok()) return s;
+
     MtpContainerHeader h{};
     if (!decode_mtp_container_header(raw.data(), raw.size(), h, max_size) ||
         h.type != MtpContainerType::Response || h.transaction_id != transaction ||
         h.length < 12 || h.length > 32 || ((h.length - 12) % 4) != 0)
         return Status::failure(ErrorCode::ProtocolError, "Malformed MTP data-out response");
+
     const std::size_t count = (h.length - 12) / 4;
     std::array<std::uint8_t, 20> p{};
-    offset = 0;
-    while (offset < count * 4) {
-        std::size_t done = 0;
-        Status s = transport.bulk_read(transport.context, p.data() + offset,
-                                       count * 4 - offset, done);
+    const std::size_t parameter_bytes = count * 4;
+    if (parameter_bytes != 0) {
+        s = io.read_all(p.data(), parameter_bytes);
         if (!s.ok()) return s;
-        if (done == 0 || done > count * 4 - offset)
-            return Status::failure(ErrorCode::IoError, "Invalid MTP response parameter read");
-        offset += done;
     }
+
     MtpResponse decoded_response{};
-    if (!decode_mtp_response(raw.data(), raw.size(), p.data(), count * 4,
+    if (!decode_mtp_response(raw.data(), raw.size(), p.data(), parameter_bytes,
                              transaction, max_size, decoded_response))
         return Status::failure(ErrorCode::ProtocolError, "Cannot decode MTP data-out response");
     parameters.assign(decoded_response.parameters,
                       decoded_response.parameters + decoded_response.parameter_count);
     response_code = decoded_response.code;
     return Status::success();
-}
 }
 
 Status MtpSession::send_object_info_data(std::uint32_t storage_id,
