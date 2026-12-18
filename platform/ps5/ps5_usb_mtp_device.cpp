@@ -9,9 +9,9 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 
-static void close_candidate(int fd, int claimed, int interface_number) {
+static void close_candidate(int fd, int claimed, int interface_index) {
     if (fd < 0) return;
-    if (claimed) (void)ioctl(fd, USB_RELEASE_INTERFACE, &interface_number);
+    if (claimed) (void)ioctl(fd, USB_RELEASE_INTERFACE, &interface_index);
     (void)close(fd);
 }
 
@@ -41,6 +41,9 @@ int ps5_usb_mtp_open_first(Ps5UsbMtpDevice* device,
             int current_configuration = -1;
             int fd;
             int interface_number;
+            int interface_index;
+            int driver_active;
+            int claimed = 0;
             int parse_result;
 
             const int path_length = snprintf(path, sizeof(path),
@@ -84,8 +87,20 @@ int ps5_usb_mtp_open_first(Ps5UsbMtpDevice* device,
             }
 
             interface_number = mtp_interface.interface_number;
-            const int interface_index = mtp_interface.interface_index;
-            if (ioctl(fd, USB_CLAIM_INTERFACE, (void*)&interface_index) < 0) {
+            interface_index = mtp_interface.interface_index;
+            driver_active = interface_index;
+            if (ioctl(fd, USB_IFACE_DRIVER_ACTIVE, &driver_active) == 0) {
+                (void)close(fd);
+                continue;
+            }
+            if (errno != ENXIO && errno != ENOTTY && errno != ENOSYS) {
+                last_error = errno ? errno : EIO;
+                (void)close(fd);
+                continue;
+            }
+            if (ioctl(fd, USB_CLAIM_INTERFACE, &interface_index) == 0) {
+                claimed = 1;
+            } else if (errno != ENOTTY && errno != ENOSYS && errno != EOPNOTSUPP) {
                 last_error = errno ? errno : EBUSY;
                 (void)close(fd);
                 continue;
@@ -97,7 +112,7 @@ int ps5_usb_mtp_open_first(Ps5UsbMtpDevice* device,
                 alternate.uai_alt_index = mtp_interface.alternate_setting;
                 if (ioctl(fd, USB_SET_ALTINTERFACE, &alternate) < 0) {
                     last_error = errno ? errno : EIO;
-                    close_candidate(fd, 1, interface_number);
+                    close_candidate(fd, claimed, interface_index);
                     continue;
                 }
             }
@@ -113,7 +128,7 @@ int ps5_usb_mtp_open_first(Ps5UsbMtpDevice* device,
             }
 
             device->fd = fd;
-            device->claimed = 1;
+            device->claimed = claimed;
             device->interface_number = interface_number;
             device->interface_index = interface_index;
             device->configuration_index = current_configuration;
