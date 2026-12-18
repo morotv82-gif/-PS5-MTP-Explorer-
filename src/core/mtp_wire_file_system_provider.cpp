@@ -60,7 +60,11 @@ int append_device_info(void* opaque, const std::uint8_t* data, std::size_t size)
         size > kMaxDeviceInfoDataset - sink->bytes->size())
         return 1;
     if (size == 0) return 0;
-    sink->bytes->insert(sink->bytes->end(), data, data + size);
+    try {
+        sink->bytes->insert(sink->bytes->end(), data, data + size);
+    } catch (...) {
+        return 1;
+    }
     return 0;
 }
 
