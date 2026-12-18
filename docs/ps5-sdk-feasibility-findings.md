@@ -347,3 +347,15 @@ returned TransferQueueRow vector is value-owned and can be handed to the UI/rend
 thread after it has been created. Do not read or mutate the live manager queue from
 the UI thread while the worker is executing; UI input should be posted to the owner
 thread, which performs dispatch and publishes a fresh snapshot.
+
+
+## PS5 SDK USB host interface reconnaissance (2026-12-18)
+
+Inspection of the pinned PS5Dev/PS5SDK revision a2e03a2a0231a3a3397fa6cd087a01ca6d04f273 found two relevant header surfaces:
+
+- include/libusb.h declares the familiar libusb API surface, including device enumeration, descriptors, interface claim/release, and synchronous bulk transfers. However, the pinned SDK checkout does not provide a corresponding libusb implementation/library artifact that the project can link against. Header declarations alone are not an available runtime.
+- include/dev/usb/usb_ioctl.h exposes FreeBSD-style USB controller and generic-device ioctl definitions, including USB_DISCOVER, USB_DEVICEINFO, USB_CLAIM_INTERFACE, USB_FS_INIT/OPEN/START/COMPLETE, and the generic-device name ugen. These declarations suggest a possible direct ioctl-based backend, but do not establish that the corresponding device nodes, permissions, kernel interfaces, or host-controller behavior are enabled on PS5.
+
+Added tests/ps5_sdk_usb_ioctl_probe.cpp and a dedicated SDK build target. The probe includes the SDK USB ioctl header and compiles/links representative ioctl constants and ABI structures against the pinned PS5 CRT without STL. It is intentionally a compile/link compatibility probe only: it does not open a USB device, issue an ioctl, enumerate a peripheral, or perform bulk I/O. Passing this probe must not be described as runtime USB support.
+
+The next implementation decision is to build a small, isolated raw-USB adapter behind the existing MtpTransport callbacks only after the SDK probe passes. That adapter should make device-node discovery, descriptor parsing, interface claim, endpoint open, short-transfer handling, detach detection, and cleanup explicit, with all device-specific assumptions verified on actual PS5 hardware before enabling file transfers by default.
