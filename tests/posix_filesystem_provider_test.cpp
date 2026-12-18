@@ -62,7 +62,7 @@ int main() {
 
     std::vector<FileEntry> entries;
     assert(provider->list_directory("internal", "", entries).ok());
-    assert(entries.size() == 2); // The symlink is never exposed.
+    assert(entries.size() == 2);
     assert(entries[0].name == "existing.bin");
     assert(entries[1].name == "sub");
 
@@ -70,6 +70,17 @@ int main() {
     assert(provider->open_read("internal", "existing.bin", reader).ok());
     assert(read_all(*reader) == "old");
     reader.reset();
+
+    // Directory creation is root-confined, idempotent for directories, and
+    // refuses to reinterpret an existing file or symlink as a folder.
+    assert(provider->create_directory("internal", "new").ok());
+    assert(provider->create_directory("internal", "new/deep").ok());
+    assert(provider->create_directory("internal", "new").ok());
+    assert(provider->create_directory("internal", "existing.bin").code == ErrorCode::IoError);
+    assert(provider->create_directory("internal", "escape/created").code ==
+           ErrorCode::InvalidArgument);
+    assert(provider->create_directory("internal", "../outside").code ==
+           ErrorCode::InvalidArgument);
 
     std::unique_ptr<AtomicFileWriter> writer;
     assert(provider->create_atomic_writer("internal", writer).ok());
@@ -106,6 +117,8 @@ int main() {
     std::unique_ptr<AtomicFileWriter> denied;
     assert(read_only->create_atomic_writer("readonly", denied).code ==
            ErrorCode::PermissionDenied);
+    assert(read_only->create_directory("readonly", "blocked").code ==
+           ErrorCode::PermissionDenied);
 
     read_only.reset();
     provider.reset();
@@ -113,6 +126,8 @@ int main() {
     ::close(root_fd);
     ::unlink((std::string(root_path) + "/sub/new.bin").c_str());
     ::rmdir((std::string(root_path) + "/sub").c_str());
+    ::rmdir((std::string(root_path) + "/new/deep").c_str());
+    ::rmdir((std::string(root_path) + "/new").c_str());
     ::unlink((std::string(root_path) + "/existing.bin").c_str());
     ::unlink((std::string(root_path) + "/escape").c_str());
     ::rmdir(root_path);
