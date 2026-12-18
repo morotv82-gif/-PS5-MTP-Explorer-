@@ -235,8 +235,10 @@ Status PendingUploadJournal::append_record(PendingUploadJournalState state,
     std::lock_guard<std::recursive_mutex> lock(journal_mutex());
     if (!available())
         return Status::failure(ErrorCode::IoError, "Upload recovery journal directory is unavailable");
-    if (device_serial.size() > kMaxSerialSize)
-        return Status::failure(ErrorCode::InvalidArgument, "Device serial exceeds journal limit");
+    if (device_serial.size() > kMaxSerialSize ||
+        device_serial.find('\0') != std::string::npos)
+        return Status::failure(ErrorCode::InvalidArgument,
+            "Device serial exceeds journal limits or contains a NUL byte");
 
     PendingUploadJournalEntry previous{};
     bool found = false;
@@ -301,7 +303,7 @@ Status PendingUploadJournal::append_intent(std::uint32_t storage_id,
         expected_size > static_cast<std::uint64_t>(
             std::numeric_limits<std::uint32_t>::max()) - 12u ||
         device_serial.size() > kMaxSerialSize ||
-        device_serial.find('\\0') != std::string::npos)
+        device_serial.find('\0') != std::string::npos)
         return Status::failure(ErrorCode::InvalidArgument,
             "Upload intent filename, size, or device identity is invalid");
 
