@@ -56,6 +56,9 @@ public:
         pending_device_identity_verified_ = false;
     }
     Status retry_pending_upload_cleanup();
+    // Call only after the user manually inspected the recorded destination and
+    // removed any orphaned partial object. This clears metadata; it never deletes.
+    Status acknowledge_pending_upload_intent_reviewed();
 
 private:
     Status load_pending_upload_journal();
