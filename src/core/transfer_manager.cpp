@@ -1,0 +1,140 @@
+#include "mtp_explorer/transfer_manager.hpp"
+
+#include <algorithm>
+#include <utility>
+
+namespace mtp_explorer {
+
+TransferManager::TransferManager(TransferClock clock, void* clock_context) noexcept
+    : clock_(clock), clock_context_(clock_context) {}
+
+Status TransferManager::enqueue(const std::string& source,
+                                const std::string& destination,
+                                std::uint64_t total_bytes,
+                                TransferOperation operation,
+                                void* operation_context, TransferId& id,
+                                CancelCheck external_cancel,
+                                void* external_cancel_context) {
+    id = 0;
+    if (!operation || !clock_) {
+        return Status::failure(ErrorCode::InvalidArgument,
+                               "Transfer operation and monotonic clock are required");
+    }
+
+    Status status = coordinator_.enqueue(source, destination, total_bytes, id);
+    if (!status.ok()) return status;
+
+    std::unique_ptr<Task> task(new Task);
+    task->id = id;
+    task->operation = operation;
+    task->operation_context = operation_context;
+    task->external_cancel = external_cancel;
+    task->external_cancel_context = external_cancel_context;
+    tasks_.push_back(std::move(task));
+    return Status::success();
+}
+
+Status TransferManager::run_next(TransferId& id) {
+    id = 0;
+    if (!clock_) {
+        return Status::failure(ErrorCode::InvalidArgument,
+                               "Transfer manager has no monotonic clock");
+    }
+
+    Status status = coordinator_.start_next(clock_(clock_context_), id);
+    if (!status.ok()) return status;
+
+    Task* task = find_task(id);
+    if (!task) {
+        const std::string reason = "Queued transfer has no execution handler";
+        coordinator_.fail(id, reason);
+        id = 0;
+        return Status::failure(ErrorCode::InvalidArgument, reason);
+    }
+
+    running_id_ = id;
+    ProgressContext progress{this, id, Status::success()};
+    status = task->operation(task->operation_context, report_progress, &progress,
+                             check_cancelled, task);
+
+    if (status.ok() && !progress.error.ok()) status = progress.error;
+
+    if (status.code == ErrorCode::Cancelled) {
+        const Status cancelled = coordinator_.cancel(id);
+        if (!cancelled.ok()) status = cancelled;
+    } else if (!status.ok()) {
+        const std::string reason = status.message.empty()
+            ? "Transfer operation failed" : status.message;
+        const Status failed = coordinator_.fail(id, reason);
+        if (!failed.ok()) status = failed;
+    } else {
+        const Status completed = coordinator_.complete(id);
+        if (!completed.ok()) {
+            coordinator_.fail(id, completed.message.empty()
+                ? "Transfer ended before all bytes were reported"
+                : completed.message);
+            status = completed;
+        }
+    }
+
+    running_id_ = 0;
+    erase_task(id);
+    return status;
+}
+
+Status TransferManager::cancel(TransferId id) {
+    Task* task = find_task(id);
+    if (!task) {
+        return Status::failure(ErrorCode::InvalidArgument,
+                               "Transfer task does not exist or is already finished");
+    }
+
+    if (id == running_id_) {
+        task->cancel_requested.store(true, std::memory_order_relaxed);
+        return Status::success();
+    }
+
+    Status status = coordinator_.cancel(id);
+    if (status.ok()) erase_task(id);
+    return status;
+}
+
+void TransferManager::report_progress(void* opaque, std::uint64_t transferred,
+                                      std::uint64_t total) {
+    auto& context = *static_cast<ProgressContext*>(opaque);
+    if (!context.error.ok()) return;
+
+    const TransferQueueItem* item = context.manager->queue().find(context.id);
+    if (!item || total != item->job.total_bytes()) {
+        context.error = Status::failure(ErrorCode::InvalidArgument,
+                                        "Transfer progress total changed unexpectedly");
+        return;
+    }
+
+    context.error = context.manager->coordinator_.report_progress(
+        context.id, transferred,
+        context.manager->clock_(context.manager->clock_context_));
+}
+
+bool TransferManager::check_cancelled(void* opaque) {
+    auto& task = *static_cast<Task*>(opaque);
+    return task.cancel_requested.load(std::memory_order_relaxed) ||
+           (task.external_cancel &&
+            task.external_cancel(task.external_cancel_context));
+}
+
+TransferManager::Task* TransferManager::find_task(TransferId id) noexcept {
+    for (const auto& task : tasks_) {
+        if (task && task->id == id) return task.get();
+    }
+    return nullptr;
+}
+
+void TransferManager::erase_task(TransferId id) {
+    tasks_.erase(std::remove_if(tasks_.begin(), tasks_.end(),
+        [id](const std::unique_ptr<Task>& task) {
+            return task && task->id == id;
+        }), tasks_.end());
+}
+
+} // namespace mtp_explorer
