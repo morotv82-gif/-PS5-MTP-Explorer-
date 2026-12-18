@@ -38,14 +38,14 @@ A root is marked writable only if access checks pass and a temporary hard-link p
 
 ## Incomplete MTP upload safety
 
-After SendObjectInfo succeeds, a failed or interrupted SendObject may leave an incomplete object on the phone. The provider retains its object handle during the current app session and retries cleanup after reconnect.
+After SendObjectInfo succeeds, a failed or interrupted SendObject may leave an incomplete object on the phone. The provider records the storage ID, object handle, and available device serial in an append-only, checksummed recovery journal under the writable PS5 `/data` root. The journal is synced before SendObject begins, and a clear marker is synced after cleanup or a completed upload.
 
-Before deleting that object after reconnect, it compares the MTP DeviceInfo serial number with the serial captured for the original upload. If the serial is missing or different, it does not send DeleteObject automatically. The UI asks the user to verify that the same phone is connected:
+During the same app process, cleanup after reconnect compares the MTP DeviceInfo serial number with the serial captured for the original upload. If the serial is missing or different, it never sends DeleteObject automatically. A record restored from the journal after process recreation is treated more conservatively: MTP object handles can be reused, so the app requires manual inspection and acknowledgement rather than deleting by the saved handle, even if the serial matches.
 
-- Cross: confirm the same phone and retry deletion.
-- Circle: skip cleanup; the incomplete object stays hidden from listings and new uploads to that phone remain blocked until cleanup is resolved.
+- Cross: acknowledge that the user inspected the phone and manually removed any incomplete file; this retires the stale journal record.
+- Circle: skip acknowledgement; new phone uploads remain blocked while the unresolved recovery record exists.
 
-This pending handle is held in memory. If the app is terminated before cleanup and the process loses that state, the incomplete object may remain on the phone and require manual deletion.
+If the journal is unavailable, phone-bound uploads are disabled. A corrupt or torn journal fails closed rather than risking deletion of an unrelated object. A failed journal clear after a completed upload is reported as a warning because the remote file may already be complete; inspect it before acknowledging cleanup.
 
 ## Build and verification
 
