@@ -447,14 +447,6 @@ Status MtpWireFileSystemProvider::retry_pending_upload_cleanup() {
 }
 
 Status MtpWireFileSystemProvider::enumerate_roots(std::vector<StorageRoot>& roots) {
-    if (pending_upload_object_handle_ == 0 && browser_.session &&
-        browser_.session->is_open && !browser_.session->poisoned) {
-        std::string serial;
-        if (read_device_serial(browser_.session, serial).ok())
-            current_device_serial_ = std::move(serial);
-        else
-            current_device_serial_.clear();
-    }
     Status cleanup = cleanup_pending_upload();
     if (!cleanup.ok()) return cleanup;
     MtpWireStatus status = mtp_wire_browser_refresh_storages(&browser_);
