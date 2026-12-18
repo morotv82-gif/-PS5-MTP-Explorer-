@@ -400,6 +400,11 @@ private:
     void* progress_context_{nullptr};
     uint32_t& pending_storage_id_;
     uint32_t& pending_object_handle_;
+    std::string& current_device_serial_;
+    std::string& pending_device_serial_;
+    bool& pending_cleanup_confirmation_required_;
+    bool& pending_cleanup_authorized_;
+    bool& pending_device_identity_verified_;
 };
 }
 
