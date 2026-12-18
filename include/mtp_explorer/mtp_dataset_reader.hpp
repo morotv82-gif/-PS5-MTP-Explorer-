@@ -26,7 +26,8 @@ MtpDatasetReadResult mtp_dataset_read_u64(const uint8_t* data, size_t size,
 // Reads one MTP string (8-bit UTF-16 code-unit count including the final NUL)
 // and converts it to UTF-8. output_capacity includes room for the UTF-8 NUL.
 // On every failure, offset and output_size remain unchanged and output is not
-// modified. On success output_size excludes the terminating UTF-8 NUL.
+// modified. The output buffer must not overlap the input dataset. On success,
+// output_size excludes the terminating UTF-8 NUL.
 MtpDatasetReadResult mtp_dataset_read_string_utf8(
     const uint8_t* data, size_t size, size_t* offset,
     char* output, size_t output_capacity, size_t* output_size) noexcept;
