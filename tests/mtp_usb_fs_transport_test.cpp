@@ -18,6 +18,8 @@ struct FakeUsb {
     std::array<std::uint8_t, 16> output{};
     std::size_t output_size{0};
     std::uint16_t last_timeout{0};
+    bool overreport_read{false};
+    bool overreport_write{false};
 };
 
 static int fake_read(void* opaque, std::uint8_t* data, std::uint32_t size,
@@ -25,6 +27,10 @@ static int fake_read(void* opaque, std::uint8_t* data, std::uint32_t size,
     auto& fake = *static_cast<FakeUsb*>(opaque);
     fake.last_timeout = timeout;
     if (fake.read_error) return fake.read_error;
+    if (fake.overreport_read) {
+        *transferred = size + 1;
+        return 0;
+    }
     const std::size_t remain = fake.input.size() - fake.input_offset;
     const std::size_t count = size < remain ? size : remain;
     *transferred = count < fake.max_chunk ? count : fake.max_chunk;
@@ -39,6 +45,10 @@ static int fake_write(void* opaque, const std::uint8_t* data, std::uint32_t size
     auto& fake = *static_cast<FakeUsb*>(opaque);
     fake.last_timeout = timeout;
     if (fake.write_error) return fake.write_error;
+    if (fake.overreport_write) {
+        *transferred = size + 1;
+        return 0;
+    }
     *transferred = size < fake.max_chunk ? size : fake.max_chunk;
     for (std::size_t i = 0; i < *transferred; ++i)
         fake.output[fake.output_size + i] = data[i];
@@ -82,6 +92,24 @@ int main() {
     fake.max_chunk = 0;
     const Status no_progress = io.read_all(&byte, 1);
     assert(!no_progress.ok() && no_progress.code == ErrorCode::IoError);
+
+    // A platform callback must never be allowed to claim more bytes than
+    // the caller's buffer can hold.
+    fake.max_chunk = 3;
+    fake.overreport_read = true;
+    transferred = 99;
+    const Status oversized_read = context.transport().bulk_read(
+        context.transport().context, &byte, 1, transferred);
+    assert(!oversized_read.ok() && oversized_read.code == ErrorCode::IoError);
+    assert(transferred == 0);
+
+    fake.overreport_read = false;
+    fake.overreport_write = true;
+    transferred = 99;
+    const Status oversized_write = context.transport().bulk_write(
+        context.transport().context, &byte, 1, transferred);
+    assert(!oversized_write.ok() && oversized_write.code == ErrorCode::IoError);
+    assert(transferred == 0);
 
     MtpUsbFsTransportContext missing({});
     const Status absent = missing.transport().bulk_read(
