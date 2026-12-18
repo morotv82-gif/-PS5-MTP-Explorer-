@@ -247,6 +247,10 @@ public:
         if (require_durable_journal_ && (!journal_ || !journal_->available()))
             return Status::failure(ErrorCode::PermissionDenied,
                 "Uploads are disabled because durable recovery storage is unavailable");
+        if (expected_size_ > static_cast<uint64_t>(
+                std::numeric_limits<uint32_t>::max()) - kMtpContainerHeaderSize)
+            return Status::failure(ErrorCode::InvalidArgument,
+                "Object exceeds standard MTP container limit");
         if (written_ != expected_size_)
             return Status::failure(ErrorCode::IoError, "Upload byte count differs from declared file size");
         if (std::fflush(spool_) != 0)
@@ -277,7 +281,8 @@ public:
         if (!wire.ok()) return convert_status(wire);
         if (response.code != kMtpResponseOk || response.parameter_count != 3 ||
             response.parameters[0] != storage_id_ ||
-            response.parameters[1] != parent_handle_ || response.parameters[2] == 0) {
+            response.parameters[1] != parent_handle_ || response.parameters[2] == 0 ||
+            response.parameters[2] == std::numeric_limits<uint32_t>::max()) {
             return Status::failure(ErrorCode::ProtocolError,
                 "SendObjectInfo returned invalid storage, parent, or object handle");
         }
