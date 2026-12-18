@@ -19,6 +19,7 @@ struct MtpWireBrowserEntry {
     uint16_t object_format{0};
     uint16_t association_type{0};
     uint8_t is_directory{0};
+    uint8_t size_known{0};
     uint8_t metadata_valid{1};
     char filename[kMtpBrowseStringCapacity]{};
 };
