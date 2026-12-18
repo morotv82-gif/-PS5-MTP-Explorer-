@@ -9,9 +9,9 @@ The UI combines two providers:
 - Android phone storage over USB MTP.
 - PS5 directory roots discovered at runtime.
 
-It supports browsing storage roots and directories, selecting files, and copying a single file from one root to another. Copying is streamed through the bounded transfer engine, uses a 16 KiB working buffer, selects a non-overwriting renamed destination on conflicts, displays byte progress, and can be cancelled by holding Circle.
+It supports browsing storage roots and directories, selecting files, and copying between roots through the provider-neutral `TransferManager` FIFO. A selected file creates a one-job queue; selecting a directory queues up to 256 readable, size-known regular files directly inside that directory. Those direct child files are copied flat into the destination root, with non-overwriting renamed names reserved before execution. The queue executes serially on the GUI thread, renders the active job and average transfer rate plus an estimated queue ETA, and polls Circle cancellation between I/O chunks. The UI remains occupied during a batch, but the progress screen continues to update and accept cancellation.
 
-Recursive directory copy is not implemented. A selected directory can be opened, but not copied as a tree. Phone-bound uploads stage the source through the C runtime's `tmpfile()`; the availability and writable location of that temporary-file facility still require physical-console verification.
+Recursive directory-tree copy, preservation of nested folder structure, and background execution while browsing are not implemented. Subdirectories inside a selected folder are skipped. Phone-bound uploads stage the source through the C runtime's `tmpfile()`; the availability and writable location of that temporary-file facility still require physical-console verification.
 
 ## DualSense controls
 
@@ -67,3 +67,16 @@ The two directional `READY` labels mean only that the basic local prerequisites 
 - `PS5>PHONE READY`: MTP is connected, at least one local root exists, and the temporary-spool round trip succeeded.
 
 These are not guarantees that a particular phone permits writes, that a mount has enough free space, or that a large temporary spool will fit. The transfer providers still validate each operation. The diagnostics do not read or identify the PS5 firmware version and must not be treated as proof of firmware 13.60 compatibility.
+
+
+## Transfer queue behavior
+
+- Press Square on a regular file to queue that file.
+- Press Square on a directory to queue its direct readable files (maximum 256); nested directories are not traversed.
+- Choose a writable destination root and press Cross to execute the FIFO.
+- Each job streams with bounded memory, and name conflicts are resolved with a unique renamed path rather than overwrite.
+- The progress screen shows job index, current file, bytes, average bytes/second, remaining queued bytes, and a rough queue ETA derived from the active job's average rate.
+- Hold Circle to cancel the active operation. Pending jobs are marked cancelled when the active job is cancelled.
+- Queue execution currently runs synchronously on the UI thread; the UI progress callback polls input and redraws, but users cannot browse or add more jobs until the batch ends.
+
+The queue and GUI integration compile in the PS5 SDK build and are covered by the existing portable queue/manager tests. The folder-batch orchestration itself still needs on-console validation.
