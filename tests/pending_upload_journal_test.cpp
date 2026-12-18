@@ -84,6 +84,11 @@ int main() {
         assert(entry.state == PendingUploadJournalState::Pending);
         assert(entry.sequence == 4);
         assert(entry.object_handle == 88u);
+        assert(recovered.mark_manual_review().ok());
+        assert(recovered.load(entry, found).ok());
+        assert(entry.state == PendingUploadJournalState::ManualReview);
+        assert(entry.storage_id == 0);
+        assert(entry.object_handle == 0);
         assert(recovered.mark_cleared().ok());
     }
 
