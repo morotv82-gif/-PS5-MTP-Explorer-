@@ -418,6 +418,13 @@ mtp_explorer::Status execute_ui_copy_queue(
     };
     std::vector<UiCopySpec> specs;
     std::vector<std::string> directories_to_create;
+    std::string completion_warning;
+    const auto capture_warning = [&completion_warning](
+        const mtp_explorer::Status& status) {
+        if (status.code != mtp_explorer::ErrorCode::CompletedWithWarning) return;
+        if (!completion_warning.empty()) completion_warning += "; ";
+        completion_warning += status.message;
+    };
 
     if (source_entry.kind == mtp_explorer::EntryKind::File) {
         if (!source_entry.size_known || !source_entry.readable)
@@ -488,9 +495,13 @@ mtp_explorer::Status execute_ui_copy_queue(
             ++failed_jobs;
             return created;
         }
+        capture_warning(created);
         ++created_directories;
     }
-    if (specs.empty()) return mtp_explorer::Status::success();
+    if (specs.empty())
+        return completion_warning.empty()
+            ? mtp_explorer::Status::success()
+            : mtp_explorer::Status::completed_with_warning(completion_warning);
 
     std::vector<mtp_explorer::FileCopyTaskContext> tasks;
     tasks.reserve(specs.size());
@@ -542,6 +553,7 @@ mtp_explorer::Status execute_ui_copy_queue(
         mtp_explorer::TransferId id = 0;
         mtp_explorer::Status status = manager.run_next(id);
         if (status.ok()) {
+            capture_warning(status);
             ++completed_jobs;
         } else if (status.code == mtp_explorer::ErrorCode::Cancelled) {
             for (const auto& item : manager.queue().items()) {
@@ -561,7 +573,9 @@ mtp_explorer::Status execute_ui_copy_queue(
             }
         }
     }
-    return mtp_explorer::Status::success();
+    return completion_warning.empty()
+        ? mtp_explorer::Status::success()
+        : mtp_explorer::Status::completed_with_warning(completion_warning);
 }
 
 bool next_writable_destination(const std::vector<mtp_explorer::StorageRoot>& roots,
@@ -772,6 +786,8 @@ void apply_action(
                 std::to_string(skipped_jobs) + " SKIPPED / " +
                 std::to_string(failed_jobs) + " FAILED TO " +
                 destination.display_name;
+            if (status.code == mtp_explorer::ErrorCode::CompletedWithWarning)
+                status_message += " / WARNING: " + status.message;
             (void)model.refresh(*provider);
             return;
         }
