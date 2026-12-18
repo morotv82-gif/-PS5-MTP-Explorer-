@@ -46,7 +46,14 @@ int ps5_usb_mtp_connection_open(Ps5UsbMtpConnection* connection,
                                 uint32_t bulk_buffer_capacity,
                                 uint32_t max_container_size) {
     if (!connection) return EINVAL;
-    if (connection->connected) return EBUSY;
+    if (connection->connected) {
+        // A failed bulk transaction poisons the MTP channel. Tear down the
+        // stale USB ownership before scanning for a fresh device instance;
+        // never attempt to reuse the old endpoint pipes or session state.
+        if (!connection->session.poisoned && !connection->device.bulk.poisoned)
+            return EBUSY;
+        ps5_usb_mtp_connection_lost(connection);
+    }
     reset_connection(connection);
 
     const int device_error = ps5_usb_mtp_open_first(
