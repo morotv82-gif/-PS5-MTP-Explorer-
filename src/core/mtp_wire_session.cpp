@@ -476,10 +476,16 @@ MtpWireStatus mtp_wire_delete_object(MtpWireSession* session,
     }
     // DeleteObject is idempotent for recovery: an invalid handle means the
     // target object is already absent, which is the desired cleanup state.
-    if (response.code == kResponseInvalidObjectHandle) return {};
-    if (response.code != kResponseOk)
-        return failure(MtpWireError::ProtocolError);
-    return {};
+    // Both successful and idempotent responses have no response parameters.
+    if (response.code == kResponseInvalidObjectHandle ||
+        response.code == kResponseOk) {
+        if (response.parameter_count != 0) {
+            session->poisoned = 1;
+            return failure(MtpWireError::ProtocolError);
+        }
+        return {};
+    }
+    return failure(MtpWireError::ProtocolError);
 }
 
 MtpWireStatus mtp_wire_send_object_stream(MtpWireSession* session,
