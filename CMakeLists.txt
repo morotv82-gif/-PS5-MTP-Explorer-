@@ -5,6 +5,7 @@ option(MTP_EXPLORER_BUILD_TESTS "Build platform-independent tests" ON)
 
 add_library(mtp_explorer_core
     src/core/transfer_job.cpp
+    src/core/transfer_queue.cpp
     src/core/file_transfer.cpp
     src/core/mtp_file_transfer.cpp
     src/core/file_browser_model.cpp
@@ -28,6 +29,10 @@ if(MTP_EXPLORER_BUILD_TESTS)
     add_executable(transfer_job_test tests/transfer_job_test.cpp)
     target_link_libraries(transfer_job_test PRIVATE mtp_explorer_core)
     add_test(NAME transfer_job_test COMMAND transfer_job_test)
+
+    add_executable(transfer_queue_test tests/transfer_queue_test.cpp)
+    target_link_libraries(transfer_queue_test PRIVATE mtp_explorer_core)
+    add_test(NAME transfer_queue_test COMMAND transfer_queue_test)
 
     add_executable(file_transfer_test tests/file_transfer_test.cpp)
     target_link_libraries(file_transfer_test PRIVATE mtp_explorer_core)
