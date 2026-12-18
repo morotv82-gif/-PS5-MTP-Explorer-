@@ -524,6 +524,8 @@ int main(){
         assert(restored_provider.has_pending_upload_cleanup());
         assert(restored_provider.pending_cleanup_confirmation_required());
         assert(restored_provider.pending_upload_device_serial() == "SERIAL-A");
+        restored_provider.reset_device_identity_cache();
+        assert(restored_provider.pending_cleanup_confirmation_required());
 
         std::unique_ptr<AtomicFileWriter> blocked_writer;
         assert(restored_provider.create_atomic_writer("287454020", blocked_writer).code ==
