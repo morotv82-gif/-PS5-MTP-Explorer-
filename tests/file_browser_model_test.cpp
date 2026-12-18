@@ -28,7 +28,8 @@ public:
             };
         } else if (path == "Alpha") {
             entries = {
-                {"inside.bin", "", "inside", EntryKind::File, 8, true, true, false}
+                {"inside.bin", "", "inside", EntryKind::File, 8, true, true, false},
+                {"second.bin", "", "second", EntryKind::File, 4, true, true, false}
             };
         } else {
             entries.clear();
@@ -63,6 +64,8 @@ int main() {
     assert(browser.current_path() == "Alpha");
     assert(browser.entries().size() == 1);
     assert(browser.selected_entry()->name == "inside.bin");
+    assert(browser.move_selection(1));
+    assert(browser.selected_entry()->name == "second.bin");
     assert(browser.go_up(provider).ok());
     assert(browser.current_path().empty());
     // Back restores the directory we entered, even after selection moved elsewhere.
