@@ -121,12 +121,12 @@ The new artifact is `ps5-sdk-mtp-dataset-reader-probe-elf` (61,453 bytes;
 SHA-256: `29ae74f0f8d25cb05ae30e36b82425e4926eabac414775e72b94d6d5dd74b8b2`).
 It is a compile/link probe artifact, not a runtime test on a PS5.
 
-The reader is now part of the host core build, but existing DeviceInfo,
-StorageInfo, and ObjectInfo parsers have not yet been migrated to use it. Their
-public models still use STL containers and strings, so even after internal
-string-decoding deduplication those parser translation units are not yet
-standalone PS5 SDK targets. Migration should preserve existing parser behavior
-and remain covered by the existing dataset tests before any API redesign.
+At the time of the initial reader implementation, the three metadata
+parsers still had separate string decoders. They have since been migrated to
+use the shared bounded decoder internally. Their public models still use STL
+containers and strings, so those parser translation units are not standalone
+PS5 SDK targets; only the isolated dataset reader is currently proven
+compatible with the pinned SDK toolchain.
 
 
 ## Shared MTP string decoder integration (2026-12-18)
