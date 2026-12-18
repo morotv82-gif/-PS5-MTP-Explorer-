@@ -196,7 +196,7 @@ Status PendingUploadJournal::load(PendingUploadJournalEntry& entry,
         // Device identities are consumed by recovery matching. Reject embedded
         // NUL bytes when reading persisted data just as we do on append.
         if (serial_size != 0 &&
-            std::memchr(record + header_size, '\\0', serial_size) != nullptr)
+            std::memchr(record + header_size, '\0', serial_size) != nullptr)
             return Status::failure(ErrorCode::ProtocolError,
                 "Upload recovery journal device identity contains a NUL byte");
 
