@@ -41,6 +41,27 @@ static void object_data(Usb& u,std::uint32_t tx,const std::vector<std::uint8_t>&
         static_cast<std::uint8_t>(tx>>16),static_cast<std::uint8_t>(tx>>24)};
     u.in.insert(u.in.end(),h.begin(),h.end());u.in.insert(u.in.end(),bytes.begin(),bytes.end());
 }
+static void response_params(Usb& u,std::uint32_t tx,
+                            const std::vector<std::uint32_t>& params) {
+    const auto n=static_cast<std::uint32_t>(12+params.size()*4);
+    const std::array<std::uint8_t,12> h{
+        static_cast<std::uint8_t>(n),static_cast<std::uint8_t>(n>>8),
+        static_cast<std::uint8_t>(n>>16),static_cast<std::uint8_t>(n>>24),
+        3,0,1,0x20,static_cast<std::uint8_t>(tx),static_cast<std::uint8_t>(tx>>8),
+        static_cast<std::uint8_t>(tx>>16),static_cast<std::uint8_t>(tx>>24)};
+    u.in.insert(u.in.end(),h.begin(),h.end());
+    for(const auto v:params) for(unsigned i=0;i<4;++i)
+        u.in.push_back(static_cast<std::uint8_t>(v>>(8*i)));
+}
+class Reader final : public FileReader {
+public:
+    explicit Reader(std::vector<std::uint8_t> data):bytes(std::move(data)){}
+    Status read(std::uint8_t* p,std::size_t n,std::size_t& done) override {
+        done=std::min(n,bytes.size()-offset);
+        std::copy_n(bytes.data()+offset,done,p);offset+=done;return Status::success();
+    }
+    std::vector<std::uint8_t> bytes;std::size_t offset{0};
+};
 class Writer final : public AtomicFileWriter {
 public:
     Status begin(const std::string& p,std::uint64_t n,bool) override {
@@ -105,4 +126,27 @@ int main(){
     assert(managed_writer.temp==bytes);
     assert(managed_writer.committed&&!managed_writer.aborted);
     assert(managed_writer.temp==bytes);
+
+    // Uploads must verify the source ends exactly at its declared size.
+    // An oversized source is detected after SendObject has already published
+    // the remote object, and therefore returns a committed warning.
+    const std::vector<std::uint8_t> upload_bytes{1,2,3,4,5};
+    MtpObjectInfoUpload upload{"upload.bin",upload_bytes.size(),0x10001,0,kMtpFormatUndefined};
+    Usb exact_usb;response(exact_usb,0);response_params(exact_usb,1,{0x10001,0,0x77});response(exact_usb,2);
+    MtpSession exact_session({&exact_usb,write_usb,read_usb});
+    assert(exact_session.open().ok());
+    Reader exact_reader(upload_bytes);std::uint32_t exact_handle=0;
+    const Status exact_result=upload_file_to_mtp(exact_session,exact_reader,upload,exact_handle);
+    assert(exact_result.ok()&&exact_result.side_effect_committed);
+    assert(exact_result.code==ErrorCode::None&&exact_handle==0x77);
+    assert(exact_reader.offset==upload_bytes.size());
+
+    Usb extra_usb;response(extra_usb,0);response_params(extra_usb,1,{0x10001,0,0x78});response(extra_usb,2);
+    MtpSession extra_session({&extra_usb,write_usb,read_usb});
+    assert(extra_session.open().ok());
+    Reader extra_reader({1,2,3,4,5,6});std::uint32_t extra_handle=0;
+    const Status extra_result=upload_file_to_mtp(extra_session,extra_reader,upload,extra_handle);
+    assert(extra_result.ok()&&extra_result.side_effect_committed);
+    assert(extra_result.code==ErrorCode::CompletedWithWarning);
+    assert(extra_handle==0x78&&extra_reader.offset==upload_bytes.size()+1);
 }
