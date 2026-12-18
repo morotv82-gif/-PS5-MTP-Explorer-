@@ -323,9 +323,6 @@ public:
         }
         pending_storage_id_ = 0;
         pending_object_handle_ = 0;
-
-        pending_storage_id_ = 0;
-        pending_object_handle_ = 0;
         pending_device_serial_.clear();
         pending_cleanup_confirmation_required_ = false;
         pending_cleanup_authorized_ = false;
