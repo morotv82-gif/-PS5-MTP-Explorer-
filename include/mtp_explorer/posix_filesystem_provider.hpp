@@ -17,10 +17,20 @@ struct PosixStorageRootConfig {
     int root_directory_fd{-1};
 };
 
+// Optional syscall overrides make post-publication failure paths testable. The
+// context must outlive the provider; null callbacks use native POSIX calls.
+struct PosixFileSystemOperations {
+    void* context{nullptr};
+    int (*fsync_fn)(void* context, int fd){nullptr};
+    int (*unlinkat_fn)(void* context, int directory_fd,
+                       const char* path, int flags){nullptr};
+};
+
 class PosixFileSystemProvider final : public FileSystemProvider {
 public:
     static Status create(const std::vector<PosixStorageRootConfig>& configs,
-                         std::unique_ptr<PosixFileSystemProvider>& provider);
+                         std::unique_ptr<PosixFileSystemProvider>& provider,
+                         const PosixFileSystemOperations* operations = nullptr);
     ~PosixFileSystemProvider() override;
 
     PosixFileSystemProvider(const PosixFileSystemProvider&) = delete;
@@ -47,6 +57,7 @@ private:
     PosixFileSystemProvider() = default;
     const Root* find_root(const std::string& root_id) const noexcept;
     std::vector<Root> roots_;
+    PosixFileSystemOperations operations_{};
 };
 
 } // namespace mtp_explorer

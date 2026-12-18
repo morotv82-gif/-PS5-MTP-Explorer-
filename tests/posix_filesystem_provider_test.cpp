@@ -1,6 +1,7 @@
 #include "mtp_explorer/posix_filesystem_provider.hpp"
 
 #include <cassert>
+#include <cerrno>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -12,6 +13,35 @@
 #include <vector>
 
 using namespace mtp_explorer;
+
+struct InjectedFailures {
+    bool fail_next_directory_fsync{false};
+    bool fail_next_staging_unlink{false};
+};
+
+static int injected_fsync(void* opaque, int fd) {
+    auto& failures = *static_cast<InjectedFailures*>(opaque);
+    struct stat info{};
+    if (failures.fail_next_directory_fsync && ::fstat(fd, &info) == 0 &&
+        S_ISDIR(info.st_mode)) {
+        failures.fail_next_directory_fsync = false;
+        errno = EIO;
+        return -1;
+    }
+    return ::fsync(fd);
+}
+
+static int injected_unlinkat(void* opaque, int directory_fd,
+                             const char* path, int flags) {
+    auto& failures = *static_cast<InjectedFailures*>(opaque);
+    if (failures.fail_next_staging_unlink &&
+        std::string(path).find(".mtp-upload-") == 0) {
+        failures.fail_next_staging_unlink = false;
+        errno = EACCES;
+        return -1;
+    }
+    return ::unlinkat(directory_fd, path, flags);
+}
 
 static std::string read_all(FileReader& reader) {
     std::uint8_t buffer[64]{};
@@ -185,6 +215,58 @@ int main() {
     ::close(verify_after_race_fd);
     assert(std::string(link_target_verify) == "must-survive");
 
+    // Inject a parent-directory fsync failure after publication. The final
+    // file exists, so this is a completed operation with a durability warning.
+    InjectedFailures failures{};
+    failures.fail_next_directory_fsync = true;
+    const PosixFileSystemOperations injected_ops{
+        &failures, injected_fsync, injected_unlinkat
+    };
+    std::unique_ptr<PosixFileSystemProvider> fault_provider;
+    assert(PosixFileSystemProvider::create(configs, fault_provider,
+                                           &injected_ops).ok());
+    std::unique_ptr<AtomicFileWriter> fault_writer;
+    assert(fault_provider->create_atomic_writer("internal", fault_writer).ok());
+    assert(fault_writer->begin("sub/fsync-warning.bin", sizeof(payload), true).ok());
+    assert(fault_writer->write(payload, sizeof(payload), written).ok());
+    const Status fsync_warning = fault_writer->commit();
+    assert(fsync_warning.ok());
+    assert(fsync_warning.code == ErrorCode::CompletedWithWarning);
+    assert(fsync_warning.message.find("crash durability is uncertain") != std::string::npos);
+    assert(fault_provider->open_read("internal", "sub/fsync-warning.bin", reader).ok());
+    assert(read_all(*reader) == std::string(reinterpret_cast<const char*>(payload), sizeof(payload)));
+    reader.reset();
+
+    // linkat has already published the destination when staging cleanup fails.
+    // The writer retains the parent descriptor and destructor retries unlinkat.
+    failures.fail_next_staging_unlink = true;
+    assert(fault_provider->create_atomic_writer("internal", fault_writer).ok());
+    assert(fault_writer->begin("sub/unlink-warning.bin", sizeof(payload), false).ok());
+    assert(fault_writer->write(payload, sizeof(payload), written).ok());
+    const Status unlink_warning = fault_writer->commit();
+    assert(unlink_warning.ok());
+    assert(unlink_warning.code == ErrorCode::CompletedWithWarning);
+    assert(fault_provider->open_read("internal", "sub/unlink-warning.bin", reader).ok());
+    assert(read_all(*reader) == std::string(reinterpret_cast<const char*>(payload), sizeof(payload)));
+    reader.reset();
+    fault_writer.reset();
+    assert(fault_provider->list_directory("internal", "sub", entries).ok());
+    for (const auto& entry : entries)
+        assert(entry.name.find(".mtp-upload-") != 0);
+
+    // mkdirat also changes the filesystem before parent fsync; report that
+    // the directory exists while making its durability warning explicit.
+    failures.fail_next_directory_fsync = true;
+    const Status directory_warning =
+        fault_provider->create_directory("internal", "sync-warning-dir");
+    assert(directory_warning.ok());
+    assert(directory_warning.code == ErrorCode::CompletedWithWarning);
+    struct stat warning_directory_info{};
+    assert(::stat((std::string(root_path) + "/sync-warning-dir").c_str(),
+                  &warning_directory_info) == 0);
+    assert(S_ISDIR(warning_directory_info.st_mode));
+    fault_provider.reset();
+
     assert(!provider->open_read("internal", "../outside/data.bin", reader).ok());
     assert(!provider->open_read("internal", "escape/secret/data.bin", reader).ok());
     assert(!provider->list_directory("internal", "escape", entries).ok());
@@ -205,7 +287,11 @@ int main() {
     ::close(outside_fd);
     ::close(root_fd);
     ::unlink((std::string(root_path) + "/sub/new.bin").c_str());
+    ::unlink((std::string(root_path) + "/sub/race.bin").c_str());
+    ::unlink((std::string(root_path) + "/sub/fsync-warning.bin").c_str());
+    ::unlink((std::string(root_path) + "/sub/unlink-warning.bin").c_str());
     ::rmdir((std::string(root_path) + "/sub").c_str());
+    ::rmdir((std::string(root_path) + "/sync-warning-dir").c_str());
     ::rmdir((std::string(root_path) + "/new/deep").c_str());
     ::rmdir((std::string(root_path) + "/new").c_str());
     ::unlink((std::string(root_path) + "/existing.bin").c_str());

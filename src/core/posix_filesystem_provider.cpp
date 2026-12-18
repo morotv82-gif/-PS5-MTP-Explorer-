@@ -16,6 +16,15 @@
 namespace mtp_explorer {
 namespace {
 
+void append_completion_warning(Status& status, const char* message) {
+    if (status.code == ErrorCode::None) {
+        status = Status::completed_with_warning(message);
+    } else {
+        status.message += "; ";
+        status.message += message;
+    }
+}
+
 Status errno_status(const char* operation) {
     const int error = errno;
     if (error == EACCES || error == EPERM)
@@ -65,8 +74,9 @@ private:
 
 class PosixAtomicWriter final : public AtomicFileWriter {
 public:
-    PosixAtomicWriter(int root_fd, bool writable) noexcept
-        : root_fd_(::dup(root_fd)), writable_(writable) {}
+    PosixAtomicWriter(int root_fd, bool writable,
+                      PosixFileSystemOperations operations) noexcept
+        : root_fd_(::dup(root_fd)), writable_(writable), operations_(operations) {}
     ~PosixAtomicWriter() override {
         abort();
         if (root_fd_ >= 0) (void)::close(root_fd_);
@@ -171,7 +181,7 @@ public:
         if (written_ != expected_size_)
             return Status::failure(ErrorCode::IoError,
                                    "Written byte count differs from declared file size");
-        if (::fsync(fd_) < 0)
+        if (sync_fd(fd_) < 0)
             return errno_status("Flushing temporary destination file failed");
         if (::close(fd_) < 0) {
             fd_ = -1;
@@ -179,6 +189,8 @@ public:
         }
         fd_ = -1;
 
+        Status result = Status::success();
+        bool cleanup_pending = false;
         if (replace_existing_) {
             if (::renameat(parent_fd_, temporary_name_.c_str(),
                            parent_fd_, final_name_.c_str()) < 0) {
@@ -187,6 +199,7 @@ public:
                 abort();
                 return error;
             }
+            temporary_name_.clear();
         } else {
             if (::linkat(parent_fd_, temporary_name_.c_str(),
                          parent_fd_, final_name_.c_str(), 0) < 0) {
@@ -195,22 +208,30 @@ public:
                 abort();
                 return error;
             }
-            // linkat is the publication point. The final name is now valid;
-            // removing the private staging name is best-effort cleanup.
-            (void)::unlinkat(parent_fd_, temporary_name_.c_str(), 0);
+            // linkat is the publication point. Preserve the staging name and
+            // parent descriptor if cleanup fails so abort()/destruction can retry.
+            if (unlink_at(parent_fd_, temporary_name_.c_str(), 0) == 0) {
+                temporary_name_.clear();
+            } else {
+                cleanup_pending = true;
+                append_completion_warning(result,
+                    "Destination was published, but its temporary staging name could not be removed");
+            }
         }
 
-        temporary_name_.clear();
         begun_ = false;
-        Status result = Status::success();
-        if (::fsync(parent_fd_) < 0)
-            result = errno_status("Syncing destination directory after publication failed");
-        if (::close(parent_fd_) < 0 && result.ok())
-            result = errno_status("Closing destination directory failed");
-        parent_fd_ = -1;
-        final_name_.clear();
         written_ = 0;
         expected_size_ = 0;
+        if (sync_fd(parent_fd_) < 0)
+            append_completion_warning(result,
+                "Destination was published, but syncing its directory failed; crash durability is uncertain");
+        if (!cleanup_pending) {
+            if (::close(parent_fd_) < 0)
+                append_completion_warning(result,
+                    "Destination was published, but closing its directory descriptor failed");
+            parent_fd_ = -1;
+        }
+        final_name_.clear();
         return result;
     }
 
@@ -220,7 +241,7 @@ public:
             fd_ = -1;
         }
         if (parent_fd_ >= 0 && !temporary_name_.empty())
-            (void)::unlinkat(parent_fd_, temporary_name_.c_str(), 0);
+            (void)unlink_at(parent_fd_, temporary_name_.c_str(), 0);
         if (parent_fd_ >= 0) {
             (void)::close(parent_fd_);
             parent_fd_ = -1;
@@ -233,12 +254,24 @@ public:
     }
 
 private:
+    int sync_fd(int fd) const noexcept {
+        return operations_.fsync_fn
+            ? operations_.fsync_fn(operations_.context, fd) : ::fsync(fd);
+    }
+
+    int unlink_at(int directory_fd, const char* path, int flags) const noexcept {
+        return operations_.unlinkat_fn
+            ? operations_.unlinkat_fn(operations_.context, directory_fd, path, flags)
+            : ::unlinkat(directory_fd, path, flags);
+    }
+
     int root_fd_{-1};
     int parent_fd_{-1};
     int fd_{-1};
     bool writable_{false};
     bool replace_existing_{false};
     bool begun_{false};
+    PosixFileSystemOperations operations_{};
     std::string temporary_name_;
     std::string final_name_;
     std::uint64_t expected_size_{0};
@@ -249,7 +282,8 @@ private:
 
 Status PosixFileSystemProvider::create(
     const std::vector<PosixStorageRootConfig>& configs,
-    std::unique_ptr<PosixFileSystemProvider>& provider) {
+    std::unique_ptr<PosixFileSystemProvider>& provider,
+    const PosixFileSystemOperations* operations) {
     provider.reset();
     std::vector<StorageRoot> descriptions;
     descriptions.reserve(configs.size());
@@ -262,6 +296,7 @@ Status PosixFileSystemProvider::create(
 
     std::unique_ptr<PosixFileSystemProvider> created(
         new PosixFileSystemProvider());
+    if (operations) created->operations_ = *operations;
     for (std::size_t i = 0; i < configs.size(); ++i) {
         const auto& config = configs[i];
         if (config.root_directory_fd < 0)
@@ -420,7 +455,7 @@ Status PosixFileSystemProvider::create_atomic_writer(
     if (!root->info.writable)
         return Status::failure(ErrorCode::PermissionDenied, "Selected POSIX storage root is read-only");
     std::unique_ptr<PosixAtomicWriter> created(
-        new PosixAtomicWriter(root->fd, root->info.writable));
+        new PosixAtomicWriter(root->fd, root->info.writable, operations_));
     if (!created->valid())
         return Status::failure(ErrorCode::IoError,
                                "Unable to duplicate the selected storage root descriptor");
@@ -485,9 +520,16 @@ Status PosixFileSystemProvider::create_directory(
         return error;
     }
     (void)::close(created_fd);
-    (void)::fsync(parent_fd);
-    (void)::close(parent_fd);
-    return Status::success();
+    Status result = Status::success();
+    const int sync_result = operations_.fsync_fn
+        ? operations_.fsync_fn(operations_.context, parent_fd) : ::fsync(parent_fd);
+    if (sync_result < 0)
+        append_completion_warning(result,
+            "Directory was created, but syncing its parent failed; crash durability is uncertain");
+    if (::close(parent_fd) < 0)
+        append_completion_warning(result,
+            "Directory was created, but closing its parent descriptor failed");
+    return result;
 }
 
 } // namespace mtp_explorer

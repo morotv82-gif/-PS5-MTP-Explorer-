@@ -82,7 +82,7 @@ Status copy_stream(FileReader& source, AtomicFileWriter& destination,
 
     status = destination.commit();
     if (!status.ok()) return abort_with(status);
-    return Status::success();
+    return status;
 }
 
 } // namespace mtp_explorer

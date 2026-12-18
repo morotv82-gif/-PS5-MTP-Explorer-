@@ -102,7 +102,7 @@ Status copy_file_between_roots(
     if (!status.ok()) return status;
 
     result.destination_relative_path = plan.destination_relative_path;
-    return Status::success();
+    return status;
 }
 
 } // namespace mtp_explorer
