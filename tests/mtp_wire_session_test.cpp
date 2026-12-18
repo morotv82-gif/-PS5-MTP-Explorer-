@@ -208,5 +208,26 @@ int main() {
     mtp_wire_object_read_abort(&abandoned_reader);
     assert(abandoned_session.poisoned);
     assert(!mtp_wire_session_close(&abandoned_session).ok());
+
+    // A rejected SendObject response leaves the transaction stream aligned,
+    // allowing the caller to remove the object created by SendObjectInfo.
+    FakeWire failed_upload;
+    append_response(failed_upload, 0);
+    append_response(failed_upload, 1, 0x2009);
+    append_response(failed_upload, 2);
+    append_response(failed_upload, 3);
+    MtpWireSession failed_upload_session{};
+    mtp_wire_session_init(&failed_upload_session,
+                          {&failed_upload, fake_write, fake_read});
+    assert(mtp_wire_session_open(&failed_upload_session).ok());
+    Source failed_source{upload, sizeof(upload), 0};
+    const MtpWireStatus send_failed = mtp_wire_send_object_stream(
+        &failed_upload_session, sizeof(upload), produce, &failed_source);
+    assert(!send_failed.ok());
+    assert(send_failed.error == MtpWireError::ProtocolError);
+    assert(!failed_upload_session.poisoned);
+    assert(mtp_wire_delete_object(&failed_upload_session, 0x1234).ok());
+    assert(mtp_wire_session_close(&failed_upload_session).ok());
+    assert(failed_upload.input_offset == failed_upload.input_size);
     return 0;
 }
