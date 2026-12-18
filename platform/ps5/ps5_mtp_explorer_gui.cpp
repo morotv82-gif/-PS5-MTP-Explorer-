@@ -616,6 +616,7 @@ int main(int, char**) {
     if (composite) (void)model.load_roots(*composite);
     bool root_view = true;
     bool copy_mode = false;
+    bool pending_cleanup_confirmation = false;
     std::size_t root_selection = 0;
     std::size_t copy_destination_index = 0;
     std::string copy_source_root;
@@ -623,7 +624,8 @@ int main(int, char**) {
     bool running = true;
 
     (void)connect_mtp(connection, phone_provider, ps5_provider.get(),
-                      composite, model, status_message);
+                      composite, model, pending_cleanup_confirmation,
+                      status_message);
     if (!local_status_message.empty())
         status_message += " | " + local_status_message;
     const mtp_explorer::BrowserButtonBindings bindings{1u, 2u, 4u, 8u, 16u, 32u};
@@ -670,7 +672,8 @@ int main(int, char**) {
                          root_selection, copy_destination_index,
                          copy_source_root, copy_source_entry, model,
                          composite.get(), connection, phone_provider,
-                         ps5_provider.get(), composite, renderer, joystick,
+                         ps5_provider.get(), composite,
+                         pending_cleanup_confirmation, renderer, joystick,
                          status_message, running);
         }
         previous_buttons = current_buttons;
