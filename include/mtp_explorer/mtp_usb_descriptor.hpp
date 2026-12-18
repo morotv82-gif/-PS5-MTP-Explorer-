@@ -21,6 +21,7 @@ constexpr std::uint8_t kUsbEndpointDirectionIn = 0x80;
 struct MtpUsbInterface {
     std::uint8_t configuration_value{0};
     std::uint8_t interface_number{0};
+    std::uint8_t interface_index{0};
     std::uint8_t alternate_setting{0};
     std::uint8_t bulk_in_endpoint{0};
     std::uint8_t bulk_out_endpoint{0};
