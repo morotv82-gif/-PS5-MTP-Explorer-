@@ -46,7 +46,11 @@ bool append_mtp_string(const std::string& input, std::vector<std::uint8_t>& out)
         if (units.size() > 254) return false; // count byte includes terminating NUL
         i += count;
     }
-    if (units.empty()) return false;
+    // Empty optional MTP strings (DateCreated, DateModified, Keywords) use a zero count.
+    if (units.empty()) {
+        out.push_back(0);
+        return true;
+    }
     out.push_back(static_cast<std::uint8_t>(units.size() + 1));
     for (std::uint16_t unit : units) put_u16(out, unit);
     put_u16(out, 0);
