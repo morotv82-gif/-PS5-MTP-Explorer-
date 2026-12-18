@@ -8,6 +8,7 @@ namespace {
 constexpr uint16_t kOpenSession = 0x1002;
 constexpr uint16_t kCloseSession = 0x1003;
 constexpr uint16_t kGetObject = 0x1009;
+constexpr uint16_t kDeleteObject = 0x100b;
 constexpr uint16_t kSendObject = 0x100d;
 constexpr uint16_t kResponseOk = 0x2001;
 constexpr size_t kChunkSize = 16 * 1024;
@@ -433,6 +434,25 @@ MtpWireStatus mtp_wire_send_data(MtpWireSession* session, uint16_t operation,
     status = read_response(session, transaction, response);
     if (!status.ok()) session->poisoned = 1;
     return status;
+}
+
+MtpWireStatus mtp_wire_delete_object(MtpWireSession* session,
+                                     uint32_t object_handle) noexcept {
+    if (!session || !session->is_open || object_handle == 0)
+        return failure(MtpWireError::InvalidArgument);
+    uint32_t transaction = 0;
+    MtpWireStatus status = send_command(session, kDeleteObject, &object_handle, 1,
+                                        &transaction);
+    if (!status.ok()) return status;
+    MtpWireDataResponse response{};
+    status = read_response(session, transaction, &response);
+    if (!status.ok()) {
+        session->poisoned = 1;
+        return status;
+    }
+    if (response.code != kResponseOk)
+        return failure(MtpWireError::ProtocolError);
+    return {};
 }
 
 MtpWireStatus mtp_wire_send_object_stream(MtpWireSession* session,
