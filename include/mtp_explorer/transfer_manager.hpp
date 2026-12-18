@@ -69,7 +69,7 @@ private:
     TransferClock clock_{nullptr};
     void* clock_context_{nullptr};
     TransferCoordinator coordinator_;
-    std::vector<std::unique_ptr<Task>> tasks_;
+    std::vector<std::shared_ptr<Task>> tasks_;
     // Stable task allocation lets cancel() set this flag while an operation is running.
     std::shared_ptr<Task> running_task_;
 };
