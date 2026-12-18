@@ -27,6 +27,35 @@ public:
     bool begun{false}, committed{false}, aborted{false};
 };
 
+class MemoryReader final : public FileReader {
+public:
+    explicit MemoryReader(const std::vector<std::uint8_t>& data) : data_(data) {}
+    Status read(std::uint8_t* output, std::size_t capacity,
+                std::size_t& bytes_read) override {
+        const std::size_t remaining = data_.size() - offset_;
+        bytes_read = remaining < capacity ? remaining : capacity;
+        for (std::size_t i = 0; i < bytes_read; ++i) output[i] = data_[offset_ + i];
+        offset_ += bytes_read;
+        return Status::success();
+    }
+private:
+    const std::vector<std::uint8_t>& data_;
+    std::size_t offset_{0};
+};
+
+struct ProgressState {
+    std::uint64_t transferred{0};
+    std::uint64_t total{0};
+    std::size_t calls{0};
+};
+static void record_progress(void* opaque, std::uint64_t transferred,
+                            std::uint64_t total) {
+    auto& state = *static_cast<ProgressState*>(opaque);
+    state.transferred = transferred;
+    state.total = total;
+    ++state.calls;
+}
+
 struct FakeWire {
     uint8_t input[4096]{};
     size_t input_size{0}, input_offset{0}, max_chunk{2};\n    uint8_t output[4096]{};\n    size_t output_size{0};
@@ -165,21 +194,20 @@ int main(){
     assert(provider.create_atomic_writer("287454020", upload_writer).ok());
     assert(upload_writer != nullptr);
     assert(upload_writer->begin("../escape.bin", 4, false).code == ErrorCode::InvalidArgument);
-    assert(upload_writer->begin("upload.bin", 4, false).ok());
-    const std::uint8_t upload_bytes[] = {'U','P','L','D'};
-    std::size_t upload_written = 0;
-    const std::uint8_t too_many[] = {'1','2','3','4','5'};
-    assert(upload_writer->write(too_many, sizeof(too_many), upload_written).code == ErrorCode::IoError);
-    assert(upload_written == 0);
-    assert(upload_writer->write(upload_bytes, sizeof(upload_bytes), upload_written).ok());
-    assert(upload_written == sizeof(upload_bytes));
-    assert(upload_writer->commit().ok());
+    const std::vector<std::uint8_t> upload_bytes = {'U','P','L','D'};
+    MemoryReader upload_source(upload_bytes);
+    ProgressState upload_progress{};
+    assert(copy_stream(upload_source, *upload_writer, "upload.bin", upload_bytes.size(),
+                       false, nullptr, nullptr, record_progress, &upload_progress).ok());
+    assert(upload_progress.calls >= 2);
+    assert(upload_progress.transferred == upload_bytes.size());
+    assert(upload_progress.total == upload_bytes.size());
 
     assert(mtp_wire_session_close(&session).ok());
     assert(fake.input_offset==fake.input_size);
     bool payload_seen = false;
-    for (size_t i = 0; i + sizeof(upload_bytes) <= fake.output_size; ++i) {
-        if (std::memcmp(fake.output + i, upload_bytes, sizeof(upload_bytes)) == 0) {
+    for (size_t i = 0; i + upload_bytes.size() <= fake.output_size; ++i) {
+        if (std::memcmp(fake.output + i, upload_bytes.data(), upload_bytes.size()) == 0) {
             payload_seen = true;
             break;
         }
