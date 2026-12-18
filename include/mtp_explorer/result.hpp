@@ -23,6 +23,9 @@ enum class ErrorCode {
 struct Status {
     ErrorCode code{ErrorCode::None};
     std::string message;
+    // True only when the operation's externally visible side effect is known
+    // to have been published. Cancellation must not relabel it as uncommitted.
+    bool side_effect_committed{false};
 
     bool ok() const noexcept {
         return code == ErrorCode::None || code == ErrorCode::CompletedWithWarning;
@@ -30,10 +33,10 @@ struct Status {
 
     static Status success() { return {}; }
     static Status failure(ErrorCode code, std::string message) {
-        return {code, std::move(message)};
+        return {code, std::move(message), false};
     }
     static Status completed_with_warning(std::string message) {
-        return {ErrorCode::CompletedWithWarning, std::move(message)};
+        return {ErrorCode::CompletedWithWarning, std::move(message), true};
     }
 };
 
