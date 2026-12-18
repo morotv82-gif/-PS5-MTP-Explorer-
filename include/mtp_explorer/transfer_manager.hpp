@@ -49,12 +49,20 @@ public:
 
 private:
     struct Task {
+        enum class State : std::uint8_t {
+            Queued,
+            Running,
+            CancelRequested,
+            Finishing,
+            Finished
+        };
+
         TransferId id{0};
         TransferOperation operation{nullptr};
         void* operation_context{nullptr};
         CancelCheck external_cancel{nullptr};
         void* external_cancel_context{nullptr};
-        std::atomic<bool> cancel_requested{false};
+        std::atomic<State> state{State::Queued};
     };
 
     struct ProgressContext {
