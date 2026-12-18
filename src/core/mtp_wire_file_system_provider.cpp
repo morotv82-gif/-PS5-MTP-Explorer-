@@ -307,6 +307,9 @@ private:
             size_t count = 0;
             wire = mtp_wire_browser_get_page(&browser_, offset, entry, 1, &count);
             if (!wire.ok()) return convert_status(wire);
+            if (count && !entry[0].metadata_valid)
+                return Status::failure(ErrorCode::ProtocolError,
+                    "Cannot verify destination-name conflicts because an existing MTP object's metadata is unavailable");
             if (count && filename_ == entry[0].filename)
                 return Status::failure(ErrorCode::IoError,
                     "An object with this name already exists; overwrite is disabled");
