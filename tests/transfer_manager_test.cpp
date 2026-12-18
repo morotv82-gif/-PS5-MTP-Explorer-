@@ -1,7 +1,10 @@
 #include "mtp_explorer/transfer_manager.hpp"
 
 #include <cassert>
+#include <condition_variable>
 #include <cstdint>
+#include <mutex>
+#include <thread>
 
 using namespace mtp_explorer;
 
@@ -40,6 +43,25 @@ static Status run_operation(void* opaque, TransferProgress progress,
     progress(progress_context, context.bytes, context.total);
     if (context.fail)
         return Status::failure(ErrorCode::IoError, "Injected transfer failure");
+    return Status::success();
+}
+
+struct ConcurrentOperationContext {
+    std::mutex mutex;
+    std::condition_variable condition;
+    bool entered{false};
+    bool release{false};
+};
+
+static Status wait_for_concurrent_cancel(void* opaque, TransferProgress,
+                                         void*, CancelCheck, void*) {
+    auto& context = *static_cast<ConcurrentOperationContext*>(opaque);
+    std::unique_lock<std::mutex> lock(context.mutex);
+    context.entered = true;
+    context.condition.notify_all();
+    context.condition.wait(lock, [&context] { return context.release; });
+    // Deliberately return success: TransferManager must honor the cancellation
+    // request that arrived while this operation was active.
     return Status::success();
 }
 
@@ -104,5 +126,34 @@ int main() {
                            &empty_context, upload).ok());
     assert(manager.run_next(executed).ok());
     assert(manager.queue().find(upload)->job.state() == TransferState::Completed);
+
+    // A real concurrent cancellation must see the active task from the
+    // moment run_next() promotes it, and must not race the final success.
+    TransferId concurrent_id = 0;
+    ConcurrentOperationContext concurrent_context;
+    assert(manager.enqueue("ps5:/concurrent", "mtp:/concurrent", 0,
+                           wait_for_concurrent_cancel, &concurrent_context,
+                           concurrent_id).ok());
+    Status concurrent_result = Status::success();
+    TransferId concurrent_executed = 0;
+    std::thread worker([&] {
+        concurrent_result = manager.run_next(concurrent_executed);
+    });
+    {
+        std::unique_lock<std::mutex> lock(concurrent_context.mutex);
+        concurrent_context.condition.wait(lock, [&] {
+            return concurrent_context.entered;
+        });
+    }
+    assert(manager.cancel(concurrent_id).ok());
+    {
+        std::lock_guard<std::mutex> lock(concurrent_context.mutex);
+        concurrent_context.release = true;
+    }
+    concurrent_context.condition.notify_all();
+    worker.join();
+    assert(concurrent_executed == concurrent_id);
+    assert(concurrent_result.code == ErrorCode::Cancelled);
+    assert(manager.queue().find(concurrent_id)->job.state() == TransferState::Cancelled);
     return 0;
 }
