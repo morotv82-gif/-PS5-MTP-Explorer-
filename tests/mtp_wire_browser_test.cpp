@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cstdint>
 #include <cstring>
+#include <cstdio>
 
 using namespace mtp_explorer;
 
@@ -115,6 +116,9 @@ int main() {
     assert(std::strcmp(page[0].filename,"Games")==0);
     assert(page[1].handle==8 && page[1].is_directory==0);
     assert(page[1].size_bytes==123 && std::strcmp(page[1].filename,"save.dat")==0);
+    std::fprintf(stderr, "third handle=%u valid=%u name=%s count=%zu poisoned=%u\\n",
+                 page[2].handle, page[2].metadata_valid, page[2].filename,
+                 written, static_cast<unsigned>(session.poisoned));
     assert(page[2].handle==9 && page[2].metadata_valid==0);
     assert(std::strncmp(page[2].filename,"Unavailable object #9",21)==0);
 
