@@ -288,9 +288,12 @@ MtpWireStatus mtp_wire_get_object_stream(MtpWireSession* session,
     status = stream_in_payload(session, data.length - kMtpContainerHeaderSize,
                                sink, sink_context, is_cancelled, cancel_context);
     if (!status.ok()) { session->poisoned = 1; return status; }
-    status = read_response(session, transaction, nullptr);
-    if (!status.ok()) session->poisoned = 1;
-    return status;
+    MtpWireDataResponse response{};
+    status = read_response(session, transaction, &response);
+    if (!status.ok()) { session->poisoned = 1; return status; }
+    if (response.code != kResponseOk)
+        return failure(MtpWireError::ProtocolError);
+    return {};
 }
 
 MtpWireStatus mtp_wire_send_data(MtpWireSession* session, uint16_t operation,
@@ -374,9 +377,12 @@ MtpWireStatus mtp_wire_send_object_stream(MtpWireSession* session,
         remaining -= produced;
     }
 
-    status = read_response(session, transaction, nullptr);
-    if (!status.ok()) session->poisoned = 1;
-    return status;
+    MtpWireDataResponse response{};
+    status = read_response(session, transaction, &response);
+    if (!status.ok()) { session->poisoned = 1; return status; }
+    if (response.code != kResponseOk)
+        return failure(MtpWireError::ProtocolError);
+    return {};
 }
 
 } // namespace mtp_explorer
