@@ -1,5 +1,6 @@
 #include "mtp_explorer/pending_upload_journal.hpp"
 
+#include <atomic>
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
@@ -71,6 +72,57 @@ Status write_all(int fd, const std::uint8_t* bytes, std::size_t size) {
             return Status::failure(ErrorCode::IoError, "Writing upload recovery journal failed");
         offset += static_cast<std::size_t>(written);
     }
+    return Status::success();
+}
+std::vector<std::uint8_t> encode_record(
+    PendingUploadJournalState state, std::uint64_t sequence,
+    std::uint32_t storage_id, std::uint32_t object_handle,
+    const std::string& device_serial) {
+    const std::size_t size = kHeaderSize + device_serial.size() + kChecksumSize;
+    std::vector<std::uint8_t> record(size, 0);
+    put32(record.data(), kMagic);
+    put16(record.data() + 4, kVersion);
+    put16(record.data() + 6, static_cast<std::uint16_t>(state));
+    put64(record.data() + 8, sequence);
+    put32(record.data() + 16, storage_id);
+    put32(record.data() + 20, object_handle);
+    put16(record.data() + 24, static_cast<std::uint16_t>(device_serial.size()));
+    if (!device_serial.empty())
+        std::memcpy(record.data() + kHeaderSize, device_serial.data(), device_serial.size());
+    put32(record.data() + kHeaderSize + device_serial.size(),
+          checksum(record.data(), kHeaderSize + device_serial.size()));
+    return record;
+}
+
+Status replace_with_snapshot(int directory_fd, const std::string& file_name,
+                              const PendingUploadJournalEntry& entry) {
+    static std::atomic<std::uint64_t> temporary_sequence{1};
+    const auto record = encode_record(entry.state, entry.sequence,
+        entry.storage_id, entry.object_handle, entry.device_serial);
+    const std::string temporary_name = file_name + ".tmp-" +
+        std::to_string(::getpid()) + "-" +
+        std::to_string(temporary_sequence.fetch_add(1, std::memory_order_relaxed));
+    const int fd = ::openat(directory_fd, temporary_name.c_str(),
+        O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+    if (fd < 0)
+        return Status::failure(ErrorCode::IoError, "Creating compacted upload recovery journal failed");
+
+    Status written = write_all(fd, record.data(), record.size());
+    if (written.ok() && ::fsync(fd) != 0)
+        written = Status::failure(ErrorCode::IoError, "Syncing compacted upload recovery journal failed");
+    if (::close(fd) != 0 && written.ok())
+        written = Status::failure(ErrorCode::IoError, "Closing compacted upload recovery journal failed");
+    if (!written.ok()) {
+        (void)::unlinkat(directory_fd, temporary_name.c_str(), 0);
+        return written;
+    }
+    if (::renameat(directory_fd, temporary_name.c_str(),
+                   directory_fd, file_name.c_str()) != 0) {
+        (void)::unlinkat(directory_fd, temporary_name.c_str(), 0);
+        return Status::failure(ErrorCode::IoError, "Publishing compacted upload recovery journal failed");
+    }
+    if (::fsync(directory_fd) != 0)
+        return Status::failure(ErrorCode::IoError, "Syncing compacted upload recovery journal directory failed");
     return Status::success();
 }
 } // namespace
@@ -190,18 +242,8 @@ Status PendingUploadJournal::append_record(PendingUploadJournalState state,
 
     const std::uint64_t sequence = found ? previous.sequence + 1 : 1;
     const std::size_t record_size = kHeaderSize + device_serial.size() + kChecksumSize;
-    std::vector<std::uint8_t> record(record_size, 0);
-    put32(record.data(), kMagic);
-    put16(record.data() + 4, kVersion);
-    put16(record.data() + 6, static_cast<std::uint16_t>(state));
-    put64(record.data() + 8, sequence);
-    put32(record.data() + 16, storage_id);
-    put32(record.data() + 20, object_handle);
-    put16(record.data() + 24, static_cast<std::uint16_t>(device_serial.size()));
-    if (!device_serial.empty())
-        std::memcpy(record.data() + kHeaderSize, device_serial.data(), device_serial.size());
-    put32(record.data() + kHeaderSize + device_serial.size(),
-          checksum(record.data(), kHeaderSize + device_serial.size()));
+    const std::vector<std::uint8_t> record =
+        encode_record(state, sequence, storage_id, object_handle, device_serial);
 
     bool created = false;
     int fd = ::openat(directory_fd_, file_name_.c_str(),
@@ -242,7 +284,20 @@ Status PendingUploadJournal::store_pending(std::uint32_t storage_id,
 }
 
 Status PendingUploadJournal::mark_cleared() {
-    return append_record(PendingUploadJournalState::Cleared, 0, 0, {});
+    Status appended = append_record(PendingUploadJournalState::Cleared, 0, 0, {});
+    if (!appended.ok()) return appended;
+
+    // The durable clear marker is written first. Only then replace the history
+    // with a single checksummed snapshot; a crash during compaction leaves the
+    // already-durable append-only history intact.
+    PendingUploadJournalEntry latest{};
+    bool found = false;
+    Status loaded = load(latest, found);
+    if (!loaded.ok()) return loaded;
+    if (!found || latest.state != PendingUploadJournalState::Cleared)
+        return Status::failure(ErrorCode::ProtocolError,
+                               "Upload recovery journal clear snapshot is unavailable");
+    return replace_with_snapshot(directory_fd_, file_name_, latest);
 }
 
 } // namespace mtp_explorer
