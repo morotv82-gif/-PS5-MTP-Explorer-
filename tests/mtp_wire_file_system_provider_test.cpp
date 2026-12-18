@@ -72,7 +72,8 @@ static void container(FakeWire& f,uint32_t length,MtpContainerType type,uint16_t
     assert(encode_mtp_container_header({length,type,code,tx},h,sizeof(h),UINT32_MAX));
     append(f,h,sizeof(h));
 }
-static void response(FakeWire& f,uint32_t tx){container(f,12,MtpContainerType::Response,0x2001,tx);}
+static void response_code(FakeWire& f,uint32_t tx,uint16_t code){container(f,12,MtpContainerType::Response,code,tx);}
+static void response(FakeWire& f,uint32_t tx){response_code(f,tx,0x2001);}
 static void response_params(FakeWire& f,uint32_t tx,const uint32_t* params,size_t count){
     assert(count<=5);
     container(f,static_cast<uint32_t>(12+count*4),MtpContainerType::Response,0x2001,tx);
@@ -146,7 +147,18 @@ int main(){
     const uint32_t send_info_params[]={0x11223344u,kMtpWireRootParent,9u};
     response_params(fake,25,send_info_params,3);
     response(fake,26);
-    response(fake,27);
+    // A second upload is rejected by the device after its payload is sent.
+    // The provider must issue DeleteObject before returning the failure.
+    data(fake,0x1005,27,storage_info,sizeof(storage_info));response(fake,27);
+    data(fake,0x1007,28,root_handles,sizeof(root_handles));response(fake,28);
+    data(fake,0x1008,29,folder,folder_n);response(fake,29);
+    data(fake,0x1008,30,file,file_n);response(fake,30);
+    const uint32_t failed_send_info_params[]={0x11223344u,kMtpWireRootParent,10u};
+    response_params(fake,31,failed_send_info_params,3);
+    response_code(fake,32,0x2009);
+    response(fake,33); // DeleteObject cleanup
+    response(fake,34); // CloseSession
+
 
     MtpWireSession session{};
     mtp_wire_session_init(&session,{&fake,write_wire,read_wire});
@@ -207,6 +219,15 @@ int main(){
     assert(upload_progress.calls >= 2);
     assert(upload_progress.transferred == upload_bytes.size());
     assert(upload_progress.total == upload_bytes.size());
+
+    std::unique_ptr<AtomicFileWriter> rejected_upload_writer;
+    assert(provider.create_atomic_writer("287454020", rejected_upload_writer).ok());
+    MemoryReader rejected_upload_source(upload_bytes);
+    const Status rejected_upload = copy_stream(
+        rejected_upload_source, *rejected_upload_writer, "rejected.bin",
+        upload_bytes.size(), false);
+    assert(!rejected_upload.ok());
+    assert(rejected_upload.code == ErrorCode::ProtocolError);
 
     assert(mtp_wire_session_close(&session).ok());
     assert(fake.input_offset==fake.input_size);
