@@ -29,7 +29,8 @@ Status convert_status(MtpWireStatus status) {
     case MtpWireError::Cancelled:
         return Status::failure(ErrorCode::Cancelled, "MTP operation cancelled");
     case MtpWireError::OutputTooSmall:
-        return Status::failure(ErrorCode::ProtocolError, "MTP result exceeds caller buffer capacity");
+        return Status::failure(ErrorCode::ProtocolError,
+            "MTP result exceeds configured caller buffer capacity; increase the storage or object-handle buffer");
     case MtpWireError::MalformedDataset:
     case MtpWireError::ProtocolError:
     case MtpWireError::SinkError:
