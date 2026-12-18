@@ -45,7 +45,7 @@ Before deleting that object after reconnect, it compares the MTP DeviceInfo seri
 - Cross: confirm the same phone and retry deletion.
 - Circle: skip cleanup; the incomplete object stays hidden from listings and new uploads to that phone remain blocked until cleanup is resolved.
 
-A persistent append-only journal now records the pending storage ID, object handle, and originating device serial in the configured trusted directory. After process recreation, the record is restored for manual review and is never deleted automatically. The journal currently does not persist the intended filename/size or a pre-creation intent, and write-failure/crash windows remain under investigation; do not assume every interrupted upload can be reconciled automatically. If the journal is unavailable or corrupt, uploads requiring durable recovery are blocked.
+A persistent append-only journal records a pre-creation intent before SendObjectInfo, including storage ID, parent handle, expected size, destination filename, and device serial. After SendObjectInfo returns a valid object handle, a version-1 pending-handle record is appended; the reader supports both legacy version-1 records and version-2 intent records. If the app restarts with an intent but no handle, the UI reports that state, blocks further phone writes, and does not guess an object handle or send DeleteObject. The user must inspect the recorded destination manually. If the journal is unavailable or corrupt, uploads requiring durable recovery are blocked. Further crash-window and journal-write fault injection is still required.
 
 ## Build and verification
 
