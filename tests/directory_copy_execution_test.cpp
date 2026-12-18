@@ -31,7 +31,7 @@ public:
     Status begin(const std::string& path, std::uint64_t size, bool replace) override;
     Status write(const std::uint8_t* data, std::size_t size, std::size_t& written) override;
     Status commit() override;
-    void abort() noexcept override { aborted = true; bytes.clear(); }
+    void abort() noexcept override;
     bool committed{false};
     bool aborted{false};
 private:
@@ -46,7 +46,7 @@ public:
     std::map<std::string, std::vector<FileEntry>> dirs{{"", {}}};
     std::map<std::string, std::vector<std::uint8_t>> files;
     std::string fail_open_path;
-    TreeWriter* last_writer{nullptr};
+    bool last_writer_aborted{false};
 
     static std::string parent_of(const std::string& path) {
         const auto slash = path.find_last_of('/');
@@ -87,7 +87,7 @@ public:
     Status create_atomic_writer(const std::string& root,
                                std::unique_ptr<AtomicFileWriter>& writer) override {
         if(root!="root") return Status::failure(ErrorCode::InvalidArgument,"bad root");
-        auto p=std::make_unique<TreeWriter>(*this); last_writer=p.get();
+        auto p=std::make_unique<TreeWriter>(*this);
         writer=std::move(p); return Status::success();
     }
     Status create_directory(const std::string& root,const std::string& path) override {
@@ -100,6 +100,7 @@ public:
         add_dir(path); return Status::success();
     }
 };
+void TreeWriter::abort() noexcept { aborted=true; bytes.clear(); owner_.last_writer_aborted=true; }
 Status TreeWriter::begin(const std::string& path,std::uint64_t size,bool replace) {
     if(size>100000000) return Status::failure(ErrorCode::InvalidArgument,"test size limit");
     path_=path; replace_=replace; bytes.clear(); bytes.reserve(static_cast<std::size_t>(size));
@@ -139,7 +140,7 @@ int main() {
     destination.add_file("root.txt",{99});
 
     DirectoryCopyPlan plan; DirectoryCopyLimits limits;
-    assert(plan_directory_copy(source,"root","","root"==""?source:destination,
+    assert(plan_directory_copy(source,"root","",destination,
         "root",true,"",limits,plan).ok());
     assert(plan.destination_directories.size()==3);
     assert(plan.files.size()==3);
@@ -163,7 +164,7 @@ int main() {
     failing_source.add_file("z.txt",{3,4});
     failing_source.fail_open_path="z.txt";
     DirectoryCopyPlan fail_plan;
-    assert(plan_directory_copy(failing_source,"root","","root"==""?failing_source:failing_destination,
+    assert(plan_directory_copy(failing_source,"root","",failing_destination,
         "root",true,"",limits,fail_plan).ok());
     DirectoryCopyExecutionResult fail_result;
     const Status failed=execute_directory_copy_plan(failing_source,"root",failing_destination,
@@ -175,7 +176,7 @@ int main() {
     MemoryTreeProvider cancel_source,cancel_destination;
     cancel_source.add_file("large.bin",std::vector<std::uint8_t>(50000,0x5a));
     DirectoryCopyPlan cancel_plan;
-    assert(plan_directory_copy(cancel_source,"root","","root"==""?cancel_source:cancel_destination,
+    assert(plan_directory_copy(cancel_source,"root","",cancel_destination,
         "root",true,"",limits,cancel_plan).ok());
     CancelAfter cancel;
     DirectoryCopyExecutionResult cancel_result;
@@ -184,6 +185,6 @@ int main() {
     assert(cancelled.code==ErrorCode::Cancelled);
     assert(cancel_result.completed_files==0);
     assert(cancel_destination.files.count("large.bin")==0);
-    assert(cancel_destination.last_writer && cancel_destination.last_writer->aborted);
+    assert(cancel_destination.last_writer_aborted);
     return 0;
 }
