@@ -144,6 +144,44 @@ Status plan_directory_copy(
     return Status::success();
 }
 
+Status make_directory_copy_task_context(
+    const DirectoryCopyFile& file,
+    FileSystemProvider& source_provider, const std::string& source_root_id,
+    FileSystemProvider& destination_provider, const std::string& destination_root_id,
+    bool destination_root_writable, FileCopyTaskContext& task) {
+    task = {};
+    if (source_root_id.empty() || destination_root_id.empty())
+        return Status::failure(ErrorCode::InvalidArgument, "Copy roots are required");
+    Status valid = validate_relative_path(file.source_relative_path);
+    if (!valid.ok()) return valid;
+    valid = validate_relative_path(file.destination_relative_path);
+    if (!valid.ok()) return valid;
+    if (file.source_entry.kind != EntryKind::File ||
+        !file.source_entry.readable || !file.source_entry.size_known)
+        return Status::failure(ErrorCode::InvalidArgument,
+                               "Planned source must be a readable known-size file");
+    const std::size_t slash = file.destination_relative_path.find_last_of('/');
+    const std::string parent = slash == std::string::npos
+        ? std::string{} : file.destination_relative_path.substr(0, slash);
+    const std::string name = slash == std::string::npos
+        ? file.destination_relative_path : file.destination_relative_path.substr(slash + 1);
+    if (name.empty() || !validate_relative_path(name).ok() ||
+        name.find('/') != std::string::npos)
+        return Status::failure(ErrorCode::InvalidArgument,
+                               "Planned destination basename is invalid");
+    task.source_provider = &source_provider;
+    task.source_root_id = source_root_id;
+    task.source_relative_path = file.source_relative_path;
+    task.source_entry = file.source_entry;
+    task.source_entry.name = name;
+    task.destination_provider = &destination_provider;
+    task.destination_root_id = destination_root_id;
+    task.destination_root_writable = destination_root_writable;
+    task.destination_directory = parent;
+    task.conflict_policy = CopyConflictPolicy::Rename;
+    return Status::success();
+}
+
 Status execute_directory_copy_plan(
     FileSystemProvider& source_provider, const std::string& source_root_id,
     FileSystemProvider& destination_provider, const std::string& destination_root_id,
@@ -171,21 +209,15 @@ Status execute_directory_copy_plan(
             return fail(file.destination_relative_path,
                         Status::failure(ErrorCode::Cancelled,
                                         "Directory copy cancelled before file transfer"));
-        const std::size_t slash = file.destination_relative_path.find_last_of('/');
-        const std::string parent = slash == std::string::npos
-            ? std::string{} : file.destination_relative_path.substr(0, slash);
-        const std::string name = slash == std::string::npos
-            ? file.destination_relative_path : file.destination_relative_path.substr(slash + 1);
-        FileEntry destination_entry = file.source_entry;
-        destination_entry.name = name;
-        FileCopyResult copy_result;
-        Status status = copy_file_between_roots(
-            source_provider, source_root_id, file.source_relative_path,
-            destination_entry, destination_provider, destination_root_id,
-            true, parent, {}, CopyConflictPolicy::Rename, copy_result,
-            cancel_check, cancel_context, progress, progress_context);
+        FileCopyTaskContext task;
+        Status status = make_directory_copy_task_context(
+            file, source_provider, source_root_id, destination_provider,
+            destination_root_id, true, task);
         if (!status.ok()) return fail(file.destination_relative_path, status);
-        if (copy_result.skipped)
+        status = execute_file_copy_task(&task, progress, progress_context,
+                                         cancel_check, cancel_context);
+        if (!status.ok()) return fail(file.destination_relative_path, status);
+        if (task.result.skipped)
             return fail(file.destination_relative_path,
                         Status::failure(ErrorCode::IoError,
                                         "Planned file was unexpectedly skipped"));
