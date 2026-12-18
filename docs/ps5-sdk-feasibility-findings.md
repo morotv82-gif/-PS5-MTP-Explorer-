@@ -402,3 +402,27 @@ This creates a viable no-STL protocol path, but it is not yet a full replacement
 Added a no-STL connection wrapper that composes the `/dev/ugen` scanner, bulk endpoint adapter, and MtpWireSession. A caller zero-initializes Ps5UsbMtpConnection, supplies a bounded bus/unit scan range and transfer buffer size, and the wrapper opens the first matching MTP device, creates MtpWireTransport directly from ps5_usb_mtp_bulk_write/read callbacks, and issues OpenSession. Close attempts CloseSession only while the session is synchronized, then releases endpoint resources, the interface reservation if supported, and the file descriptor. A detach notification permanently invalidates the wire session and tears down the USB device. The wrapper never resets the USB device or forcibly detaches a kernel driver.
 
 The complete low-level chain (raw descriptor parser, device scanner, USB FS bulk adapter, and allocation-free MTP session) is now compiled together in the dedicated PS5 SDK probe with C++ exceptions and RTTI disabled, matching the SDK's lack of those runtime facilities. This is still compile/link validation: the scan path, interface-active/claim ioctls, endpoint completion behavior, and MTP OpenSession have not been executed on a physical PS5.
+
+
+## Allocation-free MTP storage and object browsing (2026-12-18)
+
+Added `MtpWireBrowse` in `include/mtp_explorer/mtp_wire_browse.hpp` and
+`src/core/mtp_wire_browse.cpp`. This is a no-STL layer over the allocation-free
+wire session and bounded dataset reader. It parses StorageIDs and ObjectHandles
+into caller-provided arrays, and decodes StorageInfo and ObjectInfo into fixed
+capacity structures with UTF-8 filename, date, description, and volume fields.
+
+The wire wrappers now issue the MTP GetStorageIDs (0x1004), GetStorageInfo
+(0x1005), GetObjectHandles (0x1007), and GetObjectInfo (0x1008) operations,
+validate the final OK response, and pass data through caller-owned bounded
+buffers. Object handle queries accept storage ID, format, association type,
+and parent handle filters. The API uses no heap allocation and is included in
+the PS5 SDK compile/link probe.
+
+Host tests cover storage-ID and object-handle arrays, capacity failures,
+StorageInfo numeric fields, ObjectInfo fields, and malformed/truncated input.
+The host and SDK workflows are required to pass before this layer is treated
+as integrated. The browsing API is currently a bounded first step: individual
+datasets larger than the supplied buffer are rejected, and this is not yet a
+complete paginated UI/browser. No physical PS5 USB or MTP runtime test is
+claimed.
