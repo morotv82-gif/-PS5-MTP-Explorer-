@@ -36,3 +36,35 @@ The SDK tree contains FreeBSD-derived USB headers, including `libusb.h` and `dev
 4. Keep PS4 USB APIs out of the PS5 backend unless PS5 symbols and ABI are independently verified.
 
 No production USB backend, full PS5 application, or successful PS5 runtime execution is claimed by these findings.
+
+
+## Latest CI verification (2026-12-18)
+
+The current branch `ci/ps5-sdk-posix-link-probe` at commit
+`c91f8079f49d4548d60f4a8a534803937d24a6fb` has two successful CI runs:
+
+- PS5 SDK compile/link probes: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50199017247
+- Host build and test suite: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50199017352
+
+The PS5 SDK workflow successfully built the pinned SDK CRT, configured the project probes, compiled and linked both probe targets, verified their output formats, and uploaded both ELF artifacts:
+
+- `ps5-sdk-posix-probe-elf` — 59,700 bytes; SHA-256: `e0b1da2f3a8403a68ee07f7e3d995dece52db7e0de803f0bb4c9fc70fafaa2b5`.
+- `ps5-sdk-mtp-container-probe-elf` — 60,649 bytes; SHA-256: `68803da12eb6f54c982fdf8b9d8111e93cfd81329b7ba4afa82ebecf0d4d6511`.
+
+The MTP probe compiles and links the actual `src/core/mtp_container.cpp` implementation together with `tests/ps5_sdk_mtp_container_probe.cpp`. The codec header and implementation use C headers (`stddef.h` and `stdint.h`) and fixed-width/global integer types rather than C++ STL headers or containers. The probe exercises encoding and decoding of the real 12-byte MTP container header; it is not a second, copied implementation of the codec.
+
+This result establishes compile/link compatibility for this isolated codec translation unit with the pinned PS5Dev SDK. It does not establish that the full MTP session/core builds, that the codec executes correctly on a PS5, or that any USB/MTP device access is available at runtime.
+
+## Remaining MTP core STL boundary
+
+A source-level review of the adjacent MTP units shows that the next protocol layers are not currently similarly isolated:
+
+- `mtp_session.hpp/.cpp` use `std::vector` extensively; the session implementation also includes `<array>`.
+- `mtp_device_info.hpp/.cpp` use `std::string` and `std::vector`.
+- `mtp_storage_info.hpp/.cpp` use `std::string` and `std::vector`.
+- `mtp_object_info.hpp/.cpp` use `std::string` and `std::vector`.
+- `mtp_object_info_upload.hpp/.cpp` use `std::string` and/or `std::vector`.
+
+These are not safe candidates for a mechanical header substitution: their public data models and parsing logic depend on dynamic containers and strings. The fixed-size container codec was a narrow, low-risk first extraction. Further work should identify stable wire-format primitives or design an explicit bounded-buffer API, with tests for capacity limits and malformed input, before attempting to replace the existing container-based APIs.
+
+The POSIX `_openat` import caveat and USB runtime limitations described above remain unresolved. No production USB backend, complete PS5 application, or successful PS5 runtime execution is claimed.
