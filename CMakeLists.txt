@@ -12,6 +12,7 @@ add_library(mtp_explorer_core
     src/core/transfer_rate_meter.cpp
     src/core/transfer_queue_view.cpp
     src/core/transfer_coordinator.cpp
+    src/core/transfer_manager.cpp
     src/core/file_transfer.cpp
     src/core/file_operations.cpp
     src/core/file_copy_service.cpp
@@ -128,6 +129,10 @@ if(MTP_EXPLORER_BUILD_TESTS)
     add_executable(transfer_coordinator_test tests/transfer_coordinator_test.cpp)
     target_link_libraries(transfer_coordinator_test PRIVATE mtp_explorer_core)
     add_test(NAME transfer_coordinator_test COMMAND transfer_coordinator_test)
+
+    add_executable(transfer_manager_test tests/transfer_manager_test.cpp)
+    target_link_libraries(transfer_manager_test PRIVATE mtp_explorer_core)
+    add_test(NAME transfer_manager_test COMMAND transfer_manager_test)
 
     add_executable(file_transfer_test tests/file_transfer_test.cpp)
     target_link_libraries(file_transfer_test PRIVATE mtp_explorer_core)
