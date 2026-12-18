@@ -153,7 +153,7 @@ int main(){
     std::size_t upload_written = 0;
     assert(upload_writer->write(upload_bytes, sizeof(upload_bytes), upload_written).ok());
     assert(upload_written == sizeof(upload_bytes));
-    assert(upload_writer->commit().code == ErrorCode::IoError); // staged count is checked only after MTP resolution
+    assert(upload_writer->commit().code == ErrorCode::IoError); // incomplete staged size is rejected before any MTP transaction
     upload_writer->abort();
 
     assert(mtp_wire_session_close(&session).ok());
