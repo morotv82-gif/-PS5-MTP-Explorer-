@@ -321,7 +321,6 @@ int main(){
     response(reconnected_fake,2);
     data(reconnected_fake,0x1005,3,storage_info,sizeof(storage_info));
     response(reconnected_fake,3);
-    response_code(reconnected_fake,4,0x2009); // Already absent: confirmed cleanup is idempotent.
     // A later upload receives a malformed SendObjectInfo tuple. The provider
     // must reject it before sending any object payload.
     data(reconnected_fake,0x1005,5,storage_info,sizeof(storage_info));response(reconnected_fake,5);
@@ -342,9 +341,31 @@ int main(){
     assert(provider.pending_cleanup_confirmation_required());
     assert(provider.pending_upload_device_serial()=="SERIAL-A");
     assert(provider.current_device_serial()=="SERIAL-B");
+    bool delete_before_confirmation = false;
+    for (size_t i = 0; i + 8 <= reconnected_fake.output_size; ++i) {
+        if (reconnected_fake.output[i + 4] == 1 &&
+            reconnected_fake.output[i + 5] == 0 &&
+            reconnected_fake.output[i + 6] == 0x0b &&
+            reconnected_fake.output[i + 7] == 0x10) {
+            delete_before_confirmation = true;
+            break;
+        }
+    }
+    assert(!delete_before_confirmation);
     provider.authorize_pending_upload_cleanup();
     assert(provider.retry_pending_upload_cleanup().ok());
     assert(!provider.has_pending_upload_cleanup());
+    bool delete_after_confirmation = false;
+    for (size_t i = 0; i + 8 <= reconnected_fake.output_size; ++i) {
+        if (reconnected_fake.output[i + 4] == 1 &&
+            reconnected_fake.output[i + 5] == 0 &&
+            reconnected_fake.output[i + 6] == 0x0b &&
+            reconnected_fake.output[i + 7] == 0x10) {
+            delete_after_confirmation = true;
+            break;
+        }
+    }
+    assert(!delete_after_confirmation);
     PendingUploadJournalEntry cleaned_record{};
     bool cleaned_record_found = false;
     assert(active_journal.load(cleaned_record, cleaned_record_found).ok());
