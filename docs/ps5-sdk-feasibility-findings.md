@@ -179,3 +179,22 @@ transactional-output tests, and the PS5 SDK workflow builds a standalone
 This remains a compile/link and host-test result only. It does not establish
 runtime behavior on PS5 hardware, USB host-controller access, or end-to-end MTP
 communication on the console.
+
+## Fixed-capacity MTP command encoder
+
+A fixed-capacity command encoder is now available in
+`include/mtp_explorer/mtp_command.hpp` and `src/core/mtp_command.cpp`.
+It serializes an MTP Command container and zero to five 32-bit parameters into
+caller-owned storage, validates capacity and configured container limits, and
+does not modify the destination buffer or output size on failure.
+
+The main session command paths (generic transactions, GetObject,
+SendObjectInfo, and SendObject) now use this shared encoder. Data-container
+headers remain encoded through the existing container-header codec because
+they are not Command containers. Host tests cover zero and maximum parameter
+counts, little-endian serialization, invalid arguments, capacity limits, and
+failure atomicity. A standalone PS5 SDK probe is included in the CI workflow.
+
+This is still a host-test and SDK compile/link result, not a runtime test on
+console hardware. The session as a whole continues to use STL and is not yet a
+standalone target for the current PS5 SDK toolchain.
