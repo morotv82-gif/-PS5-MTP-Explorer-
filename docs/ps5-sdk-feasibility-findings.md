@@ -395,3 +395,10 @@ Added MtpWireSession as a no-STL transaction engine built on the already SDK-com
 The host suite now includes a fake-wire integration test covering session open/close, data-in payload delivery, streamed object reads, streamed object writes, short transport progress, malformed transaction IDs, and zero-progress rejection. The same MtpWireSession source is included in the PS5 SDK USB probe, so the SDK workflow now checks that this MTP transaction layer compiles without C++ STL alongside the raw USB FS adapter and descriptor parser.
 
 This creates a viable no-STL protocol path, but it is not yet a full replacement for the higher-level STL-based MtpSession, FileEntry, filesystem, transfer manager, or UI models. The PS5-side scanner and bulk adapter are still not validated against an actual PS5 USB device, and the complete application is not yet buildable as one PS5 payload.
+
+
+## PS5 USB-to-MTP connection composition (2026-12-18)
+
+Added a no-STL connection wrapper that composes the `/dev/ugen` scanner, bulk endpoint adapter, and MtpWireSession. A caller zero-initializes Ps5UsbMtpConnection, supplies a bounded bus/unit scan range and transfer buffer size, and the wrapper opens the first matching MTP device, creates MtpWireTransport directly from ps5_usb_mtp_bulk_write/read callbacks, and issues OpenSession. Close attempts CloseSession only while the session is synchronized, then releases endpoint resources, the interface reservation if supported, and the file descriptor. A detach notification permanently invalidates the wire session and tears down the USB device. The wrapper never resets the USB device or forcibly detaches a kernel driver.
+
+The complete low-level chain (raw descriptor parser, device scanner, USB FS bulk adapter, and allocation-free MTP session) is now compiled together in the dedicated PS5 SDK probe with C++ exceptions and RTTI disabled, matching the SDK's lack of those runtime facilities. This is still compile/link validation: the scan path, interface-active/claim ioctls, endpoint completion behavior, and MTP OpenSession have not been executed on a physical PS5.
