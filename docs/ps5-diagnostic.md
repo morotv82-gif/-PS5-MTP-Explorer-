@@ -17,7 +17,7 @@ It does not upload, download, delete, rename, or modify files on the Android dev
 
 ## Build artifact
 
-The GitHub Actions workflow **PS5 Payload SDK Full C++ Core Build** creates an artifact named `ps5-mtp-diagnostic-payload`. The artifact contains the ELF file `ps5_mtp_diagnostic_payload`.
+The GitHub Actions workflow **PS5 Payload SDK Full C++ Core Build** creates an artifact named `ps5-mtp-diagnostic-payload`. The artifact contains the ELF file `ps5_mtp_diagnostic_payload.elf`.
 
 The workflow uses the pinned PS5 Payload SDK v0.50 and links the complete core library plus the PS5 USB adapter sources. A successful CI build verifies compilation, linking, and ELF format only; it does not prove that USB enumeration or MTP communication works on a physical console.
 
