@@ -6,7 +6,7 @@ A PS5 homebrew file manager and bidirectional file-transfer project for browsing
 
 **The target is a PS5 homebrew ELF/payload**, not a desktop program, Android app, or PS4 port. The initial runtime target is a compatible PS5 payload loader in the user's jailbroken PS5 environment. A host build exists only for unit tests.
 
-For development, the Android phone-to-PS5 USB Host connection is treated as available. The MTP protocol is being implemented against a bulk-transfer callback interface; the final callback adapter must be connected to the PS5 runtime's actual USB API.
+For development, the Android phone-to-PS5 USB Host connection is treated as available. The MTP protocol uses a PS5 USB FS ioctl-backed bulk-transfer adapter. SDK compile/link probes pass, but device-node access, interface claiming, endpoint I/O, and phone enumeration still require physical-console verification.
 
 ## Planned features
 
@@ -84,17 +84,17 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - The expanded file-transfer tests now cover cancellation after the final data byte, source read failure, destination begin/write failure, and commit failure; every failure after a successful begin must abort the temporary destination.
 
 Still pending:
-- Safe large-directory limits and robust per-entry error policy; GetObjectHandles returns one dataset and no unsupported pagination is assumed.
+- Validate large-directory behavior and the fixed GetObjectHandles dataset limits on actual MTP devices; the implementation does not assume unsupported pagination.
 - Expand fake-transport coverage for cancellation during a multi-chunk SendObject and additional malformed device responses.
-- MTP SendObjectInfo/SendObject does not provide an atomic remote publish/rollback guarantee in this implementation: a transport failure after SendObjectInfo may leave an incomplete remote object. Add a supported cleanup strategy (where the target implements DeleteObject) or clearly surface/reconcile partial uploads before calling the path production-safe.
+- MTP SendObjectInfo/SendObject is not an atomic remote publish. Best-effort DeleteObject cleanup and same-device identity checks are implemented, but a process crash can lose the in-memory pending handle; persistent recovery metadata and on-device reconciliation remain future hardening.
 - Verify that the PS5 runtime provides a writable temporary-file location for the upload spool; host tests cannot prove this on-console behavior.
-- Implement the concrete PS5 USB Host adapter against a verified runtime API.
+- Verify the existing PS5 USB FS ioctl adapter on-console: USB device-node discovery, interface claim/release, bulk endpoint reads/writes, timeout behavior, and reconnect handling.
 - The inspected PS5SDK `include/sys/fcntl.h` declares `openat` when BSD or POSIX.1-2008 visibility is enabled, while `O_NOFOLLOW` and `O_DIRECTORY` are guarded by `__BSD_VISIBLE`. Added an opt-in `ps5_sdk_posix_probe` target (`-DMTP_EXPLORER_BUILD_PS5_POSIX_PROBE=ON`) that checks those flags and forces link references to `openat`, `dup`, and `close`; it must be built with the actual PS5 SDK toolchain. Header inspection alone is not a successful compatibility test. Runtime behavior still requires target verification.
 - Run the optional POSIX probe with the actual PS5 SDK toolchain; resolve feature-visibility or missing-symbol failures before enabling the rooted helper in a console build.
-- Implement the PS5-specific trusted root-FD acquisition and storage registration for supported internal/external locations. The generic rooted POSIX provider is implemented, but no console mount paths are assumed or automatically exposed yet.
+- Verify the existing PS5 storage registry's candidate mount paths and trusted root-FD acquisition on the actual console; path presence and write permissions remain runtime-dependent.
 - Verify internal/external storage visibility and write permissions on the actual console.
-- PS5 graphical file-manager UI and rendered transfer queue screen.
-- Verify the PS5 controller pad ABI and connect its actual button masks to the portable logical action mapper.
+- Integrate the existing FIFO transfer queue/rate model into the GUI; the current visible copy flow is synchronous and does not yet expose a multi-job queue, speed, or ETA.
+- Verify the PS5 controller pad ABI and actual button masks on-console; the portable edge mapper and SDL input path compile, but the mapping is not runtime-confirmed.
 - Run the read-only MTP diagnostic ELF on the physical PS5 and confirm USB enumeration, MTP session setup, storage listing, and clean shutdown.
 - On-console upload/download tests, storage permission checks, and final packaging.
 
