@@ -70,7 +70,8 @@ private:
     void* clock_context_{nullptr};
     TransferCoordinator coordinator_;
     std::vector<std::unique_ptr<Task>> tasks_;
-    TransferId running_id_{0};
+    // Stable task allocation lets cancel() set this flag while an operation is running.
+    std::atomic<Task*> running_task_{nullptr};
 };
 
 } // namespace mtp_explorer
