@@ -26,16 +26,17 @@ Status errno_status(const char* operation) {
     return Status::failure(ErrorCode::IoError, operation);
 }
 
-int duplicate_directory(int root_fd, const std::string& relative_path) {
-    if (relative_path.empty()) return ::dup(root_fd);
-    int fd = -1;
-    const Status status = open_file_beneath(
-        root_fd, relative_path, O_RDONLY | O_DIRECTORY, 0, fd);
-    if (!status.ok()) {
-        errno = status.code == ErrorCode::PermissionDenied ? EACCES : ENOENT;
-        return -1;
+Status open_directory_beneath(int root_fd, const std::string& relative_path,
+                              int& directory_fd) {
+    directory_fd = -1;
+    if (relative_path.empty()) {
+        directory_fd = ::dup(root_fd);
+        if (directory_fd < 0)
+            return errno_status("Unable to duplicate storage root descriptor");
+        return Status::success();
     }
-    return fd;
+    return open_file_beneath(root_fd, relative_path,
+                             O_RDONLY | O_DIRECTORY, 0, directory_fd);
 }
 
 class PosixFileReader final : public FileReader {
@@ -71,6 +72,8 @@ public:
         if (root_fd_ >= 0) (void)::close(root_fd_);
     }
 
+    bool valid() const noexcept { return root_fd_ >= 0; }
+
     Status begin(const std::string& relative_path, std::uint64_t expected_size,
                  bool replace_existing) override {
         abort();
@@ -92,9 +95,8 @@ public:
             return Status::failure(ErrorCode::InvalidArgument,
                                    "Destination filename is empty");
 
-        parent_fd_ = duplicate_directory(root_fd_, parent_path);
-        if (parent_fd_ < 0)
-            return errno_status("Unable to open destination directory beneath storage root");
+        Status parent_status = open_directory_beneath(root_fd_, parent_path, parent_fd_);
+        if (!parent_status.ok()) return parent_status;
         const auto fail_begin = [this](Status failure) {
             abort();
             return failure;
@@ -300,9 +302,9 @@ Status PosixFileSystemProvider::list_directory(
         if (!valid.ok()) return valid;
     }
 
-    const int directory_fd = duplicate_directory(root->fd, relative_path);
-    if (directory_fd < 0)
-        return errno_status("Unable to open directory beneath storage root");
+    int directory_fd = -1;
+    Status directory_status = open_directory_beneath(root->fd, relative_path, directory_fd);
+    if (!directory_status.ok()) return directory_status;
     DIR* directory = ::fdopendir(directory_fd);
     if (!directory) {
         const Status error = errno_status("Unable to enumerate storage directory");
@@ -403,7 +405,12 @@ Status PosixFileSystemProvider::create_atomic_writer(
         return Status::failure(ErrorCode::InvalidArgument, "Unknown POSIX storage root");
     if (!root->info.writable)
         return Status::failure(ErrorCode::PermissionDenied, "Selected POSIX storage root is read-only");
-    writer.reset(new PosixAtomicWriter(root->fd, root->info.writable));
+    std::unique_ptr<PosixAtomicWriter> created(
+        new PosixAtomicWriter(root->fd, root->info.writable));
+    if (!created->valid())
+        return Status::failure(ErrorCode::IoError,
+                               "Unable to duplicate the selected storage root descriptor");
+    writer = std::move(created);
     return Status::success();
 }
 
