@@ -19,6 +19,7 @@ add_library(mtp_explorer_core
     src/core/storage_roots.cpp
     src/core/controller_browser.cpp
     src/core/safe_path.cpp
+    src/core/posix_rooted_fs.cpp
     src/core/mtp_container.cpp
     src/core/mtp_session.cpp
     src/core/mtp_device_info.cpp
@@ -85,6 +86,10 @@ if(MTP_EXPLORER_BUILD_TESTS)
     add_executable(safe_path_test tests/safe_path_test.cpp)
     target_link_libraries(safe_path_test PRIVATE mtp_explorer_core)
     add_test(NAME safe_path_test COMMAND safe_path_test)
+
+    add_executable(posix_rooted_fs_test tests/posix_rooted_fs_test.cpp)
+    target_link_libraries(posix_rooted_fs_test PRIVATE mtp_explorer_core)
+    add_test(NAME posix_rooted_fs_test COMMAND posix_rooted_fs_test)
 
     add_executable(controller_browser_test tests/controller_browser_test.cpp)
     target_link_libraries(controller_browser_test PRIVATE mtp_explorer_core)
