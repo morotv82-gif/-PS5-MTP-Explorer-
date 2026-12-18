@@ -51,8 +51,8 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 
 ## Verification status
 
-- The latest confirmed GitHub Actions run before the newest failure-injection test additions is run 50193616992: configure, build, and all 19 CTest targets passed.
-- Additional regression cases now cover cancellation after the final data byte, source read failure, destination begin/write failure, and commit failure. These newest additions still require their own CI result.
+- GitHub Actions run 50193983259 (run #128) passed configure, build, and all 19 CTest targets after adding failure-injection coverage.
+- The expanded file-transfer tests now cover cancellation after the final data byte, source read failure, destination begin/write failure, and commit failure; every failure after a successful begin must abort the temporary destination.
 
 Still pending:
 - Safe large-directory limits and robust per-entry error policy; GetObjectHandles returns one dataset and no unsupported pagination is assumed.
