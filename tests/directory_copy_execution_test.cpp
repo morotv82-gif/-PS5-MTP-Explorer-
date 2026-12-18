@@ -186,5 +186,20 @@ int main() {
     assert(cancel_result.completed_files==0);
     assert(cancel_destination.files.count("large.bin")==0);
     assert(cancel_destination.last_writer_aborted);
+
+    // Cancellation after one directory has been created must expose the
+    // partial filesystem mutation rather than claiming that nothing happened.
+    DirectoryCopyPlan directory_cancel_plan;
+    directory_cancel_plan.destination_directories={"first","second"};
+    CancelAfter directory_cancel; directory_cancel.threshold=2;
+    DirectoryCopyExecutionResult directory_cancel_result;
+    const Status directory_cancelled=execute_directory_copy_plan(
+        cancel_source,"root",cancel_destination,"root",directory_cancel_plan,
+        directory_cancel_result,cancel_after,&directory_cancel);
+    assert(directory_cancelled.code==ErrorCode::Cancelled);
+    assert(directory_cancel_result.created_directories==1);
+    assert(directory_cancel_result.partial);
+    assert(cancel_destination.dirs.count("first")==1);
+    assert(cancel_destination.dirs.count("second")==0);
     return 0;
 }
