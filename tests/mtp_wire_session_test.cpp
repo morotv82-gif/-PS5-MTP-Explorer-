@@ -92,6 +92,11 @@ static void cancel_when_complete(void* opaque, std::uint64_t transferred,
     if (transferred == total)
         static_cast<CancelAfterFinalProgress*>(opaque)->cancelled = true;
 }
+static void cancel_after_first_chunk(void* opaque, std::uint64_t transferred,
+                                     std::uint64_t) {
+    if (transferred != 0)
+        static_cast<CancelAfterFinalProgress*>(opaque)->cancelled = true;
+}
 static int produce(void* opaque, std::uint8_t* output,
                    std::size_t capacity, std::size_t* produced) {
     auto& source = *static_cast<Source*>(opaque);
@@ -264,5 +269,24 @@ int main() {
     assert(mtp_wire_delete_object(&cancelled_at_end_session, 0x1234).ok());
     assert(mtp_wire_session_close(&cancelled_at_end_session).ok());
     assert(cancelled_at_end.input_offset == cancelled_at_end.input_size);
+
+    // Mid-stream cancellation cannot complete the declared MTP data container;
+    // poison the session and defer DeleteObject until a reconnect.
+    FakeWire cancelled_mid_stream;
+    append_response(cancelled_mid_stream, 0);
+    MtpWireSession cancelled_mid_session{};
+    mtp_wire_session_init(&cancelled_mid_session,
+                          {&cancelled_mid_stream, fake_write, fake_read});
+    assert(mtp_wire_session_open(&cancelled_mid_session).ok());
+    Source mid_source{upload, sizeof(upload), 0};
+    CancelAfterFinalProgress mid_cancel_state{};
+    const MtpWireStatus mid_cancel_status = mtp_wire_send_object_stream(
+        &cancelled_mid_session, sizeof(upload), produce, &mid_source,
+        cancel_after_final_progress, &mid_cancel_state,
+        cancel_after_first_chunk, &mid_cancel_state);
+    assert(!mid_cancel_status.ok());
+    assert(mid_cancel_status.error == MtpWireError::Cancelled);
+    assert(cancelled_mid_session.poisoned);
+    assert(cancelled_mid_stream.input_offset == cancelled_mid_stream.input_size);
     return 0;
 }
