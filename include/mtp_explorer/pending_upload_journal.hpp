@@ -11,7 +11,8 @@ enum class PendingUploadJournalState : std::uint16_t {
     Empty = 0,
     Pending = 1,
     Cleared = 2,
-    Intent = 3
+    Intent = 3,
+    ManualReview = 4
 };
 
 struct PendingUploadJournalEntry {
@@ -45,6 +46,7 @@ public:
     Status store_pending(std::uint32_t storage_id, std::uint32_t object_handle,
                          const std::string& device_serial);
     Status mark_cleared();
+    Status mark_manual_review();
 
 private:
     Status append_intent(std::uint32_t storage_id, std::uint32_t parent_handle,
