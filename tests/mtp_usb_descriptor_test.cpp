@@ -25,6 +25,20 @@ int main() {
     assert(info.bulk_in_max_packet_size == 64);
     assert(info.bulk_out_max_packet_size == 64);
 
+    const std::array<std::uint8_t, 41> second_interface = {
+        9, 2, 41, 0, 2, 1, 0, 0x80, 50,
+        9, 4, 0, 0, 0, 3, 1, 1, 0,
+        9, 4, 4, 0, 2, 6, 1, 1, 0,
+        7, 5, 0x84, 2, 64, 0, 0,
+        7, 5, 0x04, 2, 64, 0, 0
+    };
+    assert(find_mtp_usb_interface(second_interface.data(),
+                                  second_interface.size(), info).ok());
+    assert(info.interface_number == 4);
+    assert(info.interface_index == 1);
+    assert(info.bulk_in_endpoint == 0x84);
+    assert(info.bulk_out_endpoint == 0x04);
+
     assert(!find_mtp_usb_interface(nullptr, 0, info).ok());
     assert(!find_mtp_usb_interface(valid.data(), 8, info).ok());
 
