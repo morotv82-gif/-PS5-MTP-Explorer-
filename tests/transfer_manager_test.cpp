@@ -155,5 +155,47 @@ int main() {
     assert(concurrent_executed == concurrent_id);
     assert(concurrent_result.code == ErrorCode::Cancelled);
     assert(manager.queue().find(concurrent_id)->job.state() == TransferState::Cancelled);
+
+    // A cancellation racing with the final publication must not turn an
+    // already-committed destination into a Cancelled job.
+    TransferId committed_id = 0;
+    ConcurrentOperationContext committed_context;
+    auto committed_operation = [](void* opaque, TransferProgress, void*,
+                                  CancelCheck, void*) -> Status {
+        auto& context = *static_cast<ConcurrentOperationContext*>(opaque);
+        std::unique_lock<std::mutex> lock(context.mutex);
+        context.entered = true;
+        context.condition.notify_all();
+        context.condition.wait(lock, [&context] { return context.release; });
+        Status result = Status::success();
+        result.side_effect_committed = true;
+        return result;
+    };
+    assert(manager.enqueue("ps5:/committed", "mtp:/committed", 0,
+                           committed_operation, &committed_context,
+                           committed_id).ok());
+    Status committed_result = Status::failure(ErrorCode::IoError, "not run");
+    TransferId committed_executed = 0;
+    std::thread committed_worker([&] {
+        committed_result = manager.run_next(committed_executed);
+    });
+    {
+        std::unique_lock<std::mutex> lock(committed_context.mutex);
+        committed_context.condition.wait(lock, [&] {
+            return committed_context.entered;
+        });
+    }
+    assert(manager.cancel(committed_id).ok());
+    {
+        std::lock_guard<std::mutex> lock(committed_context.mutex);
+        committed_context.release = true;
+    }
+    committed_context.condition.notify_all();
+    committed_worker.join();
+    assert(committed_executed == committed_id);
+    assert(committed_result.ok());
+    assert(committed_result.code == ErrorCode::CompletedWithWarning);
+    assert(committed_result.side_effect_committed);
+    assert(manager.queue().find(committed_id)->job.state() == TransferState::Completed);
     return 0;
 }
