@@ -90,6 +90,11 @@ int main() {
         assert(entry.storage_id == 0);
         assert(entry.object_handle == 0);
         assert(recovered.mark_cleared().ok());
+        assert(recovered.store_intent(0x11223344u, 0xffffffffu, 64,
+                                      "after-review.bin", "SERIAL-A").ok());
+        assert(recovered.load(entry, found).ok());
+        assert(entry.state == PendingUploadJournalState::Intent);
+        assert(entry.sequence == 7);
     }
 
     // Intent records must reject traversal, absolute paths, empty path
