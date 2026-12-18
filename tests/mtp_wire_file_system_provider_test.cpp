@@ -66,12 +66,14 @@ int main(){
     data(fake,0x1008,5,folder,folder_n);response(fake,5);
     data(fake,0x1008,6,file,file_n);response(fake,6);
     data(fake,0x1005,7,storage_info,sizeof(storage_info));response(fake,7);
-    data(fake,0x1007,8,empty_handles,sizeof(empty_handles));response(fake,8);
-    data(fake,0x1005,9,storage_info,sizeof(storage_info));response(fake,9);
-    data(fake,0x1007,10,root_handles,sizeof(root_handles));response(fake,10);
-    data(fake,0x1008,11,folder,folder_n);response(fake,11);
-    data(fake,0x1008,12,file,file_n);response(fake,12);
-    response(fake,13);
+    data(fake,0x1007,8,root_handles,sizeof(root_handles));response(fake,8);
+    data(fake,0x1008,9,folder,folder_n);response(fake,9);
+    data(fake,0x1007,10,empty_handles,sizeof(empty_handles));response(fake,10);
+    data(fake,0x1005,11,storage_info,sizeof(storage_info));response(fake,11);
+    data(fake,0x1007,12,root_handles,sizeof(root_handles));response(fake,12);
+    data(fake,0x1008,13,folder,folder_n);response(fake,13);
+    data(fake,0x1008,14,file,file_n);response(fake,14);
+    response(fake,15);
 
     MtpWireSession session{};
     mtp_wire_session_init(&session,{&fake,write_wire,read_wire});
