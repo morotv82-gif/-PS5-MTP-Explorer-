@@ -552,8 +552,10 @@ Status MtpWireFileSystemProvider::cleanup_pending_upload() {
             !current_device_serial_.empty() &&
             pending_upload_device_serial_ == current_device_serial_;
         if (!same_device) {
-            // Never issue DeleteObject against a newly connected device unless
-            // its serial matches or the user explicitly confirms device identity.
+            // A different or unverifiable device makes the saved handle stale.
+            // Even after user review, retire the journal only; never delete by
+            // handle because the newly connected device may have reused it.
+            pending_upload_restored_from_journal_ = true;
             pending_cleanup_confirmation_required_ = true;
             return Status::success();
         }
