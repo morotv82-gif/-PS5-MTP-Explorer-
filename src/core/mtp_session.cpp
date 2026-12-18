@@ -1,6 +1,7 @@
 #include "mtp_explorer/mtp_session.hpp"
 #include "mtp_explorer/mtp_object_info.hpp"
 #include "mtp_explorer/mtp_object_info_upload.hpp"
+#include "mtp_explorer/mtp_response.hpp"
 
 #include <array>
 #include <limits>
@@ -171,11 +172,16 @@ Status MtpSession::transact(std::uint16_t operation,
         }
     }
 
-    response_parameters.clear();
-    for (std::size_t i = 0; i < count; ++i) {
-        response_parameters.push_back(get_u32(raw_parameters.data() + i * 4));
+    MtpResponse decoded_response{};
+    if (!decode_mtp_response(raw_header.data(), raw_header.size(),
+                             raw_parameters.data(), count * 4,
+                             transaction, max_container_size_, decoded_response)) {
+        poisoned_ = true;
+        return protocol_error("Cannot decode MTP response parameters");
     }
-    response_code = response.code;
+    response_parameters.assign(decoded_response.parameters,
+                                decoded_response.parameters + decoded_response.parameter_count);
+    response_code = decoded_response.code;
     return Status::success();
 }
 
@@ -228,7 +234,14 @@ Status MtpSession::get_object_stream(std::uint32_t object_handle,
             s = read_all(error_parameters.data(), parameter_bytes);
             if (!s.ok()) { poisoned_ = true; return s; }
         }
-        return data.code == kMtpResponseOk
+        MtpResponse error_response{};
+        if (!decode_mtp_response(raw.data(), raw.size(), error_parameters.data(),
+                                 parameter_bytes, transaction, max_container_size_,
+                                 error_response)) {
+            poisoned_ = true;
+            return protocol_error("Malformed direct GetObject response parameters");
+        }
+        return error_response.code == kMtpResponseOk
             ? protocol_error("GetObject returned success without data")
             : protocol_error("Android device rejected GetObject");
     }
@@ -272,7 +285,13 @@ Status MtpSession::get_object_stream(std::uint32_t object_handle,
         s = read_all(params.data(), parameter_bytes);
         if (!s.ok()) { poisoned_ = true; return s; }
     }
-    if (response.code != kMtpResponseOk) {
+    MtpResponse decoded_response{};
+    if (!decode_mtp_response(raw.data(), raw.size(), params.data(), parameter_bytes,
+                             transaction, max_container_size_, decoded_response)) {
+        poisoned_ = true;
+        return protocol_error("Cannot decode GetObject response parameters");
+    }
+    if (decoded_response.code != kMtpResponseOk) {
         return protocol_error("Android device rejected GetObject after data phase");
     }
     return Status::success();
@@ -313,10 +332,13 @@ Status read_mtp_response(MtpTransport& transport, std::uint32_t max_size,
             return Status::failure(ErrorCode::IoError, "Invalid MTP response parameter read");
         offset += done;
     }
-    parameters.clear();
-    for (std::size_t i = 0; i < count; ++i)
-        parameters.push_back(get_u32(p.data() + i * 4));
-    response_code = h.code;
+    MtpResponse decoded_response{};
+    if (!decode_mtp_response(raw.data(), raw.size(), p.data(), count * 4,
+                             transaction, max_size, decoded_response))
+        return Status::failure(ErrorCode::ProtocolError, "Cannot decode MTP data-out response");
+    parameters.assign(decoded_response.parameters,
+                      decoded_response.parameters + decoded_response.parameter_count);
+    response_code = decoded_response.code;
     return Status::success();
 }
 }
