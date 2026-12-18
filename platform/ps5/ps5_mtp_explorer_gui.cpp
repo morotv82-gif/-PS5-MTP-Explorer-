@@ -194,7 +194,7 @@ bool connect_mtp(
         phone_provider && phone_provider->pending_cleanup_confirmation_required();
     status_message = pending_cleanup_confirmation
         ? (phone_provider->pending_upload_intent_unresolved()
-            ? "UPLOAD INTENT RECOVERED WITHOUT OBJECT HANDLE - NO AUTOMATIC DELETE; MANUALLY INSPECT PHONE DESTINATION; NEW UPLOADS BLOCKED"
+            ? "UPLOAD INTENT HAS NO HANDLE - INSPECT PHONE MANUALLY; REMOVE ANY PARTIAL FILE, THEN CROSS TO ACKNOWLEDGE (NO REMOTE DELETE)"
             : "RECOVERY RECORD NEEDS REVIEW - VERIFY SAME PHONE AND CHECK OBJECT IS INCOMPLETE BEFORE CROSS DELETES; CIRCLE SKIPS")
         : (!phone_provider->upload_recovery_available()
             ? "CONNECTED - UPLOADS DISABLED: DURABLE RECOVERY STORAGE UNAVAILABLE"
@@ -705,7 +705,16 @@ void apply_action(
     if (action == mtp_explorer::BrowserAction::Confirm) {
         if (pending_cleanup_confirmation && phone_provider &&
             phone_provider->pending_upload_intent_unresolved()) {
-            status_message = "UNRESOLVED UPLOAD INTENT HAS NO SAVED OBJECT HANDLE - NO DELETE WILL BE SENT; INSPECT PHONE DESTINATION MANUALLY; NEW UPLOADS REMAIN BLOCKED";
+            status_message = "ACKNOWLEDGING ONLY AFTER MANUAL PHONE REVIEW - NO DELETE COMMAND WILL BE SENT";
+            const mtp_explorer::Status reviewed =
+                phone_provider->acknowledge_pending_upload_intent_reviewed();
+            if (!reviewed.ok()) {
+                status_message = "RECOVERY ACKNOWLEDGEMENT FAILED - " + reviewed.message;
+                return;
+            }
+            pending_cleanup_confirmation = false;
+            status_message = "INTENT ACKNOWLEDGED - NO REMOTE DELETE SENT; ANY LEFTOVER FILE MUST BE REMOVED MANUALLY";
+            if (provider) (void)model.load_roots(*provider);
             return;
         }
         if (pending_cleanup_confirmation && phone_provider &&
