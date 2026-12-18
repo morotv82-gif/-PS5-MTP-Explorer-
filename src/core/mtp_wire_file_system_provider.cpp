@@ -613,6 +613,28 @@ Status MtpWireFileSystemProvider::retry_pending_upload_cleanup() {
     return cleanup_pending_upload();
 }
 
+Status MtpWireFileSystemProvider::acknowledge_pending_upload_intent_reviewed() {
+    const Status loaded = load_pending_upload_journal();
+    if (!loaded.ok()) return loaded;
+    if (!pending_upload_intent_unresolved_ || pending_upload_object_handle_ != 0)
+        return Status::failure(ErrorCode::InvalidArgument,
+            "There is no unresolved pre-creation upload intent to acknowledge");
+    if (!journal_)
+        return Status::failure(ErrorCode::PermissionDenied,
+            "The upload intent cannot be acknowledged without its durable journal");
+    const Status cleared = journal_->mark_cleared();
+    if (!cleared.ok()) return cleared;
+    pending_upload_storage_id_ = 0;
+    pending_upload_object_handle_ = 0;
+    pending_upload_device_serial_.clear();
+    pending_cleanup_confirmation_required_ = false;
+    pending_cleanup_authorized_ = false;
+    pending_device_identity_verified_ = false;
+    pending_upload_restored_from_journal_ = false;
+    pending_upload_intent_unresolved_ = false;
+    return Status::success();
+}
+
 Status MtpWireFileSystemProvider::enumerate_roots(std::vector<StorageRoot>& roots) {
     Status cleanup = cleanup_pending_upload();
     if (!cleanup.ok()) return cleanup;
