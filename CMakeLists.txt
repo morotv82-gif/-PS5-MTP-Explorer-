@@ -46,7 +46,10 @@ if(MTP_EXPLORER_BUILD_PS5_POSIX_PROBE)
 
     # Compile the SDK's raw USB host ioctl ABI declarations without STL.
     # This proves header/toolchain compatibility only, not device-node or runtime support.
-    add_executable(ps5_sdk_usb_ioctl_probe\n        tests/ps5_sdk_usb_ioctl_probe.cpp\n        platform/ps5/ps5_usb_fs_bulk.cpp\n    )
+    add_executable(ps5_sdk_usb_ioctl_probe
+        tests/ps5_sdk_usb_ioctl_probe.cpp
+        platform/ps5/ps5_usb_fs_bulk.cpp
+    )
     target_include_directories(ps5_sdk_usb_ioctl_probe PRIVATE
         "$ENV{PS5SDK}"
         "$ENV{PS5SDK}/include"
