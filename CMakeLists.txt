@@ -82,6 +82,10 @@ if(MTP_EXPLORER_BUILD_TESTS)
     target_link_libraries(storage_roots_test PRIVATE mtp_explorer_core)
     add_test(NAME storage_roots_test COMMAND storage_roots_test)
 
+    add_executable(safe_path_test tests/safe_path_test.cpp)
+    target_link_libraries(safe_path_test PRIVATE mtp_explorer_core)
+    add_test(NAME safe_path_test COMMAND safe_path_test)
+
     add_executable(controller_browser_test tests/controller_browser_test.cpp)
     target_link_libraries(controller_browser_test PRIVATE mtp_explorer_core)
     add_test(NAME controller_browser_test COMMAND controller_browser_test)
