@@ -142,6 +142,12 @@ void mtp_wire_session_init(MtpWireSession* session, MtpWireTransport transport,
         ? kDefaultMaxMtpContainerSize : max_container_size;
 }
 
+void mtp_wire_session_transport_lost(MtpWireSession* session) noexcept {
+    if (!session) return;
+    session->is_open = 0;
+    session->poisoned = 1;
+}
+
 MtpWireStatus mtp_wire_session_open(MtpWireSession* session) noexcept {
     if (!session) return failure(MtpWireError::InvalidArgument);
     if (session->poisoned) return failure(MtpWireError::ProtocolError);
