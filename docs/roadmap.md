@@ -198,7 +198,7 @@ The provider-level directory-creation foundation is now implemented, but the GUI
 
 - POSIX provider tests cover nested directory creation, idempotent existing directories, file conflicts, symlink traversal rejection, parent-path escape rejection, and read-only roots.
 - Composite provider tests verify namespace-correct forwarding.
-- MTP ObjectInfo dataset tests verify folder format, zero size, Generic Folder association, parser round-trip, and rejection of malformed association metadata.
+- MTP ObjectInfo dataset tests verify folder format, zero size, Generic Folder association, parser round-trip, rejection of malformed association metadata, and valid supplementary-plane UTF-8 filenames using explicit byte sequences.
 
 The MTP operation is covered at the ObjectInfo dataset level; a full fake-transport test of SendObjectInfo response mismatches is still required. The new provider operations have not yet been verified by a fresh CI run after these commits.
 
