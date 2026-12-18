@@ -6,6 +6,8 @@
 #include <cstring>
 #include <fcntl.h>
 #include <string>
+#include <thread>
+#include <vector>
 #include <stdlib.h>
 #include <unistd.h>
 
@@ -118,6 +120,35 @@ int main() {
                                        0xffffffffu, "oversized.bin",
                                        "SERIAL-A").code ==
                ErrorCode::InvalidArgument);
+    }
+
+    // Concurrent journal instances in this process must allocate unique,
+    // strictly increasing sequence numbers without corrupting the append log.
+    {
+        constexpr int kWriters = 4;
+        constexpr int kRecordsPerWriter = 6;
+        std::vector<std::thread> writers;
+        for (int writer = 0; writer < kWriters; ++writer) {
+            writers.emplace_back([directory_fd, writer]() {
+                PendingUploadJournal concurrent(directory_fd);
+                assert(concurrent.available());
+                for (int record = 0; record < kRecordsPerWriter; ++record) {
+                    const std::uint32_t handle = static_cast<std::uint32_t>(
+                        1000 + writer * kRecordsPerWriter + record);
+                    assert(concurrent.store_pending(0x11223344u, handle,
+                                                    "SERIAL-CONCURRENT").ok());
+                }
+            });
+        }
+        for (auto& writer : writers) writer.join();
+        PendingUploadJournal recovered(directory_fd);
+        PendingUploadJournalEntry entry{};
+        bool found = false;
+        assert(recovered.load(entry, found).ok());
+        assert(found);
+        assert(entry.state == PendingUploadJournalState::Pending);
+        assert(entry.sequence == 31);
+        assert(entry.device_serial == "SERIAL-CONCURRENT");
     }
 
     // A torn/corrupt tail must fail closed; it must never be interpreted as a
