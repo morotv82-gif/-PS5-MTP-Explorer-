@@ -247,6 +247,21 @@ int main() {
     assert(mtp_wire_session_close(&failed_upload_session).ok());
     assert(failed_upload.input_offset == failed_upload.input_size);
 
+    // Recovery cleanup is idempotent: a device reporting InvalidObjectHandle
+    // means the incomplete object was already removed by an earlier attempt.
+    FakeWire already_deleted;
+    append_response(already_deleted, 0);
+    append_response(already_deleted, 1, 0x2009);
+    append_response(already_deleted, 2);
+    MtpWireSession already_deleted_session{};
+    mtp_wire_session_init(&already_deleted_session,
+                          {&already_deleted, fake_write, fake_read});
+    assert(mtp_wire_session_open(&already_deleted_session).ok());
+    assert(mtp_wire_delete_object(&already_deleted_session, 0x1234).ok());
+    assert(!already_deleted_session.poisoned);
+    assert(mtp_wire_session_close(&already_deleted_session).ok());
+    assert(already_deleted.input_offset == already_deleted.input_size);
+
     // Cancellation requested by the final progress notification must consume
     // the SendObject response and leave the channel usable for DeleteObject.
     FakeWire cancelled_at_end;
