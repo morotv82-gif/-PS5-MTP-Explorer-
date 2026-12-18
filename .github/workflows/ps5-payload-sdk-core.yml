@@ -52,4 +52,6 @@ jobs:
       - name: Verify payload ELF
         run: |
           file build-ps5-payload/ps5_payload_core_link_probe
-          "$PS5_PAYLOAD_SDK/bin/prospero-llvm" readelf -h build-ps5-payload/ps5_payload_core_link_probe
+          readelf -h build-ps5-payload/ps5_payload_core_link_probe | tee "$RUNNER_TEMP/ps5-core-elf-header.txt"
+          grep -q "Class:.*ELF64" "$RUNNER_TEMP/ps5-core-elf-header.txt"
+          grep -q "Machine:.*X86-64" "$RUNNER_TEMP/ps5-core-elf-header.txt"
