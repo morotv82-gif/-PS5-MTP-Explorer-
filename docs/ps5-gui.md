@@ -55,3 +55,15 @@ The GitHub Actions workflow **PS5 Payload SDK Full C++ Core Build** builds the c
 - `ps5-mtp-explorer-gui`
 
 A successful build verifies compile, link, and ELF structure only. It does not prove that the video driver, DualSense input, USB host adapter, mount discovery, or file transfers work on a physical PS5. On-console testing is still required before calling the GUI runtime-ready.
+
+
+## Runtime capability line
+
+At startup, the GUI now probes the C runtime temporary-file facility with a one-byte write/flush/rewind/read/close round trip. It also samples SDL video initialization, controller availability, MTP connection state, and the storage registry's discovered/writable root counts. A compact `RUNTIME` line is rendered above the browser panel and refreshed when controller or MTP state changes.
+
+The two directional `READY` labels mean only that the basic local prerequisites are present:
+
+- `PHONE>PS5 READY`: MTP is connected and at least one local root passed the writable-root probe.
+- `PS5>PHONE READY`: MTP is connected, at least one local root exists, and the temporary-spool round trip succeeded.
+
+These are not guarantees that a particular phone permits writes, that a mount has enough free space, or that a large temporary spool will fit. The transfer providers still validate each operation. The diagnostics do not read or identify the PS5 firmware version and must not be treated as proof of firmware 13.60 compatibility.
