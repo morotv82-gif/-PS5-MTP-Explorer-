@@ -41,6 +41,11 @@ static void container(FakeWire& f,uint32_t length,MtpContainerType type,uint16_t
     append(f,h,sizeof(h));
 }
 static void response(FakeWire& f,uint32_t tx){container(f,12,MtpContainerType::Response,0x2001,tx);}
+static void response_params(FakeWire& f,uint32_t tx,const uint32_t* params,size_t count){
+    assert(count<=5);
+    container(f,static_cast<uint32_t>(12+count*4),MtpContainerType::Response,0x2001,tx);
+    for(size_t i=0;i<count;++i){uint8_t value[4]{};u32(value,params[i]);append(f,value,4);}
+}
 static void data(FakeWire& f,uint16_t op,uint32_t tx,const uint8_t* p,size_t n){
     container(f,static_cast<uint32_t>(12+n),MtpContainerType::Data,op,tx);append(f,p,n);
 }
@@ -97,7 +102,14 @@ int main(){
     data(fake,0x1008,19,file,file_n);response(fake,19);
     const uint8_t file_payload[]={'D','A','T','A'};
     data(fake,0x1009,20,file_payload,sizeof(file_payload));response(fake,20);
-    response(fake,21);
+    data(fake,0x1005,21,storage_info,sizeof(storage_info));response(fake,21);
+    data(fake,0x1007,22,root_handles,sizeof(root_handles));response(fake,22);
+    data(fake,0x1008,23,folder,folder_n);response(fake,23);
+    data(fake,0x1008,24,file,file_n);response(fake,24);
+    const uint32_t send_info_params[]={0x11223344u,kMtpWireRootParent,9u};
+    response_params(fake,25,send_info_params,3);
+    response(fake,26);
+    response(fake,27);
 
     MtpWireSession session{};
     mtp_wire_session_init(&session,{&fake,write_wire,read_wire});
@@ -148,13 +160,12 @@ int main(){
     assert(provider.create_atomic_writer("287454020", upload_writer).ok());
     assert(upload_writer != nullptr);
     assert(upload_writer->begin("../escape.bin", 4, false).code == ErrorCode::InvalidArgument);
-    assert(upload_writer->begin("upload.bin", 5, false).ok());
+    assert(upload_writer->begin("upload.bin", 4, false).ok());
     const std::uint8_t upload_bytes[] = {'U','P','L','D'};
     std::size_t upload_written = 0;
     assert(upload_writer->write(upload_bytes, sizeof(upload_bytes), upload_written).ok());
     assert(upload_written == sizeof(upload_bytes));
-    assert(upload_writer->commit().code == ErrorCode::IoError); // incomplete staged size is rejected before any MTP transaction
-    upload_writer->abort();
+    assert(upload_writer->commit().ok());
 
     assert(mtp_wire_session_close(&session).ok());
     assert(fake.input_offset==fake.input_size);
