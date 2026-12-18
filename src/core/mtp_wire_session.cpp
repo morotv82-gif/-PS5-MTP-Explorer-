@@ -11,6 +11,7 @@ constexpr uint16_t kGetObject = 0x1009;
 constexpr uint16_t kDeleteObject = 0x100b;
 constexpr uint16_t kSendObject = 0x100d;
 constexpr uint16_t kResponseOk = 0x2001;
+constexpr uint16_t kResponseInvalidObjectHandle = 0x2009;
 constexpr size_t kChunkSize = 16 * 1024;
 
 MtpWireStatus failure(MtpWireError error, int system_error = 0) noexcept {
@@ -457,6 +458,9 @@ MtpWireStatus mtp_wire_delete_object(MtpWireSession* session,
         session->poisoned = 1;
         return status;
     }
+    // DeleteObject is idempotent for recovery: an invalid handle means the
+    // target object is already absent, which is the desired cleanup state.
+    if (response.code == kResponseInvalidObjectHandle) return {};
     if (response.code != kResponseOk)
         return failure(MtpWireError::ProtocolError);
     return {};
