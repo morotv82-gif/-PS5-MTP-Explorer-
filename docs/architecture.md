@@ -9,12 +9,12 @@ For implementation planning, the Android phone is treated as already connected t
 ## Layers
 
 1. **PS5 presentation layer**
-   - Controller-friendly device, storage, and directory navigation.
+   - Controller-friendly device, storage, and directory navigation, driven by provider-neutral browser state.
    - Transfer queue, progress, speed, cancellation, and actionable errors.
    - UI framework/runtime must be selected from what is actually available to PS5 homebrew; do not assume PS4 UI APIs or a full native application framework.
 
 2. **Application services**
-   - File-browser state and navigation.
+   - File-browser state and navigation through the provider-neutral `FileBrowserModel`.
    - Transfer queue and cancellation.
    - Conflict handling (skip / rename / replace only after confirmation).
    - Streaming copy orchestration; do not buffer entire files in RAM.
