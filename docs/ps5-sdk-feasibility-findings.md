@@ -339,3 +339,11 @@ destination path, pending and completed states, progress percentage, manager
 cancellation, and the guard against accidentally running synchronous I/O on the
 UI dispatch path. This remains a presentation model; no specific console UI
 framework or physical PS5 runtime is claimed.
+
+
+Thread ownership note: the manager-backed view and its snapshot/dispatch methods
+must be used on the same owner worker thread as TransferManager operations. The
+returned TransferQueueRow vector is value-owned and can be handed to the UI/render
+thread after it has been created. Do not read or mutate the live manager queue from
+the UI thread while the worker is executing; UI input should be posted to the owner
+thread, which performs dispatch and publishes a fresh snapshot.
