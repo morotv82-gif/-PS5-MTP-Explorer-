@@ -132,7 +132,6 @@ bool connect_mtp(
     mtp_explorer::FileBrowserModel& model,
     std::string& status_message) {
     composite.reset();
-    phone_provider.reset();
     if (connection.connected)
         (void)ps5_usb_mtp_connection_close(&connection);
 
@@ -164,14 +163,14 @@ bool connect_mtp(
         return false;
     }
 
-    phone_provider.reset(new mtp_explorer::MtpWireFileSystemProvider(browser));
+    if (!phone_provider)
+        phone_provider.reset(new mtp_explorer::MtpWireFileSystemProvider(browser));
     rebuild_composite_provider(phone_provider.get(), ps5_provider, composite);
     model = mtp_explorer::FileBrowserModel{};
     const mtp_explorer::Status roots = model.load_roots(*composite);
     if (!roots.ok()) {
         status_message = "STORAGE ENUMERATION FAILED - " + roots.message;
         composite.reset();
-        phone_provider.reset();
         (void)ps5_usb_mtp_connection_close(&connection);
         load_local_roots();
         return false;
