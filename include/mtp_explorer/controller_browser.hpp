@@ -13,7 +13,8 @@ enum class BrowserAction {
     MoveDown,
     Confirm,
     Back,
-    Refresh
+    Refresh,
+    Copy
 };
 
 // The PS5 adapter supplies masks from its verified controller ABI. This core
@@ -24,6 +25,8 @@ struct BrowserButtonBindings {
     std::uint32_t confirm{0};
     std::uint32_t back{0};
     std::uint32_t refresh{0};
+    // Optional: zero disables copy for adapters that do not expose this button.
+    std::uint32_t copy{0};
 };
 
 bool map_browser_button_press(std::uint32_t current_buttons,
