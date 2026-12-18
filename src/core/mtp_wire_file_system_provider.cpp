@@ -168,8 +168,11 @@ public:
                         std::string& pending_device_serial,
                         bool& pending_cleanup_confirmation_required,
                         bool& pending_cleanup_authorized,
-                        bool& pending_device_identity_verified) noexcept
+                        bool& pending_device_identity_verified,
+                        PendingUploadJournal* journal,
+                        bool require_durable_journal) noexcept
         : browser_(browser), storage_id_(storage_id),
+          journal_(journal), require_durable_journal_(require_durable_journal),
           pending_storage_id_(pending_storage_id),
           pending_object_handle_(pending_object_handle),
           current_device_serial_(current_device_serial),
@@ -239,6 +242,9 @@ public:
             return Status::failure(ErrorCode::InvalidArgument, "MTP upload writer is not active");
         if (cancel_requested())
             return Status::failure(ErrorCode::Cancelled, "MTP upload cancelled before remote object creation");
+        if (require_durable_journal_ && (!journal_ || !journal_->available()))
+            return Status::failure(ErrorCode::PermissionDenied,
+                "Uploads are disabled because durable recovery storage is unavailable");
         if (written_ != expected_size_)
             return Status::failure(ErrorCode::IoError, "Upload byte count differs from declared file size");
         if (std::fflush(spool_) != 0)
@@ -290,6 +296,29 @@ public:
         pending_cleanup_confirmation_required_ = false;
         pending_cleanup_authorized_ = false;
         pending_device_identity_verified_ = !current_device_serial_.empty();
+        if (journal_) {
+            const Status persisted = journal_->store_pending(
+                pending_storage_id_, pending_object_handle_, pending_device_serial_);
+            if (!persisted.ok()) {
+                const MtpWireStatus cleanup =
+                    mtp_wire_delete_object(browser_.session, created_object_handle);
+                if (cleanup.ok()) {
+                    pending_storage_id_ = 0;
+                    pending_object_handle_ = 0;
+                    pending_device_serial_.clear();
+                    pending_cleanup_confirmation_required_ = false;
+                    pending_cleanup_authorized_ = false;
+                    pending_device_identity_verified_ = false;
+                } else {
+                    pending_cleanup_confirmation_required_ = true;
+                }
+                Status failure = persisted;
+                failure.message += cleanup.ok()
+                    ? "; remote placeholder was deleted because the journal could not be saved"
+                    : "; remote placeholder remains and requires manual cleanup because journal persistence failed";
+                return failure;
+            }
+        }
         wire = mtp_wire_send_object_stream(browser_.session, expected_size_,
             read_spool, &source, &MtpWireUploadWriter::cancel_callback, this,
             progress_callback_, progress_context_);
@@ -305,6 +334,15 @@ public:
                 const MtpWireStatus cleanup =
                     mtp_wire_delete_object(browser_.session, created_object_handle);
                 if (cleanup.ok()) {
+                    if (journal_) {
+                        const Status cleared = journal_->mark_cleared();
+                        if (!cleared.ok()) {
+                            pending_cleanup_confirmation_required_ = true;
+                            transfer_failure.message +=
+                                "; remote object was deleted but its journal marker could not be synced";
+                            return transfer_failure;
+                        }
+                    }
                     pending_storage_id_ = 0;
                     pending_object_handle_ = 0;
                     pending_device_serial_.clear();
@@ -321,12 +359,28 @@ public:
             }
             return transfer_failure;
         }
-        pending_storage_id_ = 0;
-        pending_object_handle_ = 0;
-        pending_device_serial_.clear();
-        pending_cleanup_confirmation_required_ = false;
-        pending_cleanup_authorized_ = false;
-        pending_device_identity_verified_ = false;
+        if (journal_) {
+            const Status cleared = journal_->mark_cleared();
+            if (!cleared.ok()) {
+                pending_cleanup_confirmation_required_ = true;
+                pending_cleanup_authorized_ = false;
+                pending_device_identity_verified_ = false;
+            } else {
+                pending_storage_id_ = 0;
+                pending_object_handle_ = 0;
+                pending_device_serial_.clear();
+                pending_cleanup_confirmation_required_ = false;
+                pending_cleanup_authorized_ = false;
+                pending_device_identity_verified_ = false;
+            }
+        } else {
+            pending_storage_id_ = 0;
+            pending_object_handle_ = 0;
+            pending_device_serial_.clear();
+            pending_cleanup_confirmation_required_ = false;
+            pending_cleanup_authorized_ = false;
+            pending_device_identity_verified_ = false;
+        }
         std::fclose(spool_);
         spool_ = nullptr;
         begun_ = false;
@@ -387,6 +441,8 @@ private:
 
     MtpWireBrowser& browser_;
     uint32_t storage_id_{0};
+    PendingUploadJournal* journal_{nullptr};
+    bool require_durable_journal_{false};
     std::FILE* spool_{nullptr};
     std::string parent_path_;
     std::string filename_;
@@ -408,7 +464,31 @@ private:
 };
 }
 
+Status MtpWireFileSystemProvider::load_pending_upload_journal() {
+    if (pending_journal_loaded_) return Status::success();
+    pending_journal_loaded_ = true;
+    if (!journal_) return Status::success();
+
+    PendingUploadJournalEntry entry{};
+    bool found = false;
+    const Status loaded = journal_->load(entry, found);
+    if (!loaded.ok()) return loaded;
+    if (found && entry.state == PendingUploadJournalState::Pending) {
+        pending_upload_storage_id_ = entry.storage_id;
+        pending_upload_object_handle_ = entry.object_handle;
+        pending_upload_device_serial_ = entry.device_serial;
+        // A record recovered after provider recreation is never deleted
+        // automatically, even if the serial matches. The user must review it.
+        pending_cleanup_confirmation_required_ = true;
+        pending_cleanup_authorized_ = false;
+        pending_device_identity_verified_ = false;
+    }
+    return Status::success();
+}
+
 Status MtpWireFileSystemProvider::cleanup_pending_upload() {
+    const Status loaded = load_pending_upload_journal();
+    if (!loaded.ok()) return loaded;
     if (pending_upload_object_handle_ == 0) {
         pending_cleanup_confirmation_required_ = false;
         pending_cleanup_authorized_ = false;
@@ -449,6 +529,20 @@ Status MtpWireFileSystemProvider::cleanup_pending_upload() {
     if (!cleanup.ok()) {
         return Status::failure(ErrorCode::ProtocolError,
             "Unable to remove the incomplete MTP upload; cleanup remains pending");
+    }
+    if (journal_) {
+        const Status cleared = journal_->mark_cleared();
+        if (!cleared.ok()) {
+            // The remote object is gone; keep the durable record for manual
+            // review after restart rather than retrying DeleteObject in-process.
+            pending_upload_storage_id_ = 0;
+            pending_upload_object_handle_ = 0;
+            pending_upload_device_serial_.clear();
+            pending_cleanup_confirmation_required_ = false;
+            pending_cleanup_authorized_ = false;
+            pending_device_identity_verified_ = false;
+            return cleared;
+        }
     }
     pending_upload_storage_id_ = 0;
     pending_upload_object_handle_ = 0;
@@ -694,11 +788,14 @@ Status MtpWireFileSystemProvider::create_atomic_writer(
         pending_cleanup_confirmation_required_)
         return Status::failure(ErrorCode::PermissionDenied,
             "A previous incomplete upload needs same-device confirmation before another upload");
+    if (require_durable_journal_ && (!journal_ || !journal_->available()))
+        return Status::failure(ErrorCode::PermissionDenied,
+            "Uploads are disabled because durable recovery storage is unavailable");
     writer.reset(new MtpWireUploadWriter(browser_, storage_id,
         pending_upload_storage_id_, pending_upload_object_handle_,
         current_device_serial_, pending_upload_device_serial_,
         pending_cleanup_confirmation_required_, pending_cleanup_authorized_,
-        pending_device_identity_verified_));
+        pending_device_identity_verified_, journal_, require_durable_journal_));
     return Status::success();
 }
 
