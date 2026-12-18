@@ -12,6 +12,7 @@ typedef struct Ps5UsbMtpDevice {
     int fd;
     int claimed;
     int interface_number;
+    int interface_index;
     int configuration_index;
     char device_path[64];
     Ps5UsbFsBulkDevice bulk;
