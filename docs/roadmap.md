@@ -39,6 +39,9 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - Fake-transport tests covering partial reads/writes, data phase, malformed operation codes, and a 35,000-byte streamed upload.
 - MTP ObjectInfo upload dataset builder with strict UTF-8 validation and UTF-16LE encoding.
 - High-level upload orchestration validates the SendObjectInfo response tuple before streaming SendObject.
+- The newer MTP wire provider now has an upload writer: it stages the source to a bounded-memory temporary spool, resolves and validates the remote parent, rejects collisions/overwrite, sends SendObjectInfo, validates its response tuple, then streams SendObject.
+- Commit-phase progress is reported only after MTP payload chunks have been written to the transport; cancellation is passed into the wire streaming loop.
+- Provider-level fake-transport coverage exercises the SendObjectInfo/SendObject transaction sequence, the transmitted payload, invalid-path and oversized-file rejection, and deferred progress through the generic copy service.
 - Generic file streaming with bounded buffers, partial I/O, cancellation, progress, exact-size checks, and temporary-write/commit/abort semantics.
 - Safe file-copy planning with writable-root checks, regular/readable/known-size source validation, path validation, and explicit skip/rename/replace conflict policies; rename preserves filename extensions and never silently overwrites.
 - Provider-to-provider file-copy service opens a source reader and destination atomic writer, then streams through the bounded copy engine with cancellation and progress callbacks; rejects a same-provider same-root self-copy.
@@ -59,7 +62,9 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 
 Still pending:
 - Safe large-directory limits and robust per-entry error policy; GetObjectHandles returns one dataset and no unsupported pagination is assumed.
-- Expand fake-transport coverage for upload bridge edge cases and malformed device responses.
+- Expand fake-transport coverage for upload bridge edge cases, cancellation during SendObject, failed SendObject responses, and malformed device responses.
+- MTP SendObjectInfo/SendObject does not provide an atomic remote publish/rollback guarantee in this implementation: a transport failure after SendObjectInfo may leave an incomplete remote object. Add a supported cleanup strategy (where the target implements DeleteObject) or clearly surface/reconcile partial uploads before calling the path production-safe.
+- Verify that the PS5 runtime provides a writable temporary-file location for the upload spool; host tests cannot prove this on-console behavior.
 - Implement the concrete PS5 USB Host adapter against a verified runtime API.
 - The inspected PS5SDK `include/sys/fcntl.h` declares `openat` when BSD or POSIX.1-2008 visibility is enabled, while `O_NOFOLLOW` and `O_DIRECTORY` are guarded by `__BSD_VISIBLE`. Added an opt-in `ps5_sdk_posix_probe` target (`-DMTP_EXPLORER_BUILD_PS5_POSIX_PROBE=ON`) that checks those flags and forces link references to `openat`, `dup`, and `close`; it must be built with the actual PS5 SDK toolchain. Header inspection alone is not a successful compatibility test. Runtime behavior still requires target verification.
 - Run the optional POSIX probe with the actual PS5 SDK toolchain; resolve feature-visibility or missing-symbol failures before enabling the rooted helper in a console build.
