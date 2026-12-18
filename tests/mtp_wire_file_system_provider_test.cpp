@@ -350,6 +350,11 @@ int main(){
         mismatched_source,*mismatched_writer,"bad-parent.bin",upload_bytes.size(),false);
     assert(!mismatched_status.ok());
     assert(mismatched_status.code==ErrorCode::ProtocolError);
+    PendingUploadJournalEntry malformed_intent_record{};
+    bool malformed_intent_found = false;
+    assert(active_journal.load(malformed_intent_record, malformed_intent_found).ok());
+    assert(malformed_intent_found);
+    assert(malformed_intent_record.state == PendingUploadJournalState::Intent);
     bool mismatched_payload_seen=false;
     for(size_t i=0;i+upload_bytes.size()<=reconnected_fake.output_size;++i) {
         if(std::memcmp(reconnected_fake.output+i,upload_bytes.data(),upload_bytes.size())==0) {
