@@ -39,6 +39,49 @@ MtpWireStatus parse_failure(MtpDatasetReadResult result) noexcept {
     return {result == MtpDatasetReadResult::OutputTooSmall ? MtpWireError::OutputTooSmall :
             MtpWireError::MalformedDataset, 0};
 }
+
+struct ObjectHandlesStream {
+    uint32_t* handles{nullptr};
+    size_t capacity{0};
+    size_t declared_count{0};
+    size_t parsed_count{0};
+    uint8_t word[4]{};
+    size_t word_size{0};
+    bool count_read{false};
+    bool overflow{false};
+    bool malformed{false};
+};
+
+int collect_object_handles(void* opaque, const uint8_t* data, size_t size) noexcept {
+    auto* state = static_cast<ObjectHandlesStream*>(opaque);
+    if (!state || (!data && size)) return 1;
+    for (size_t i = 0; i < size; ++i) {
+        state->word[state->word_size++] = data[i];
+        if (state->word_size != 4) continue;
+        const uint32_t value =
+            static_cast<uint32_t>(state->word[0]) |
+            (static_cast<uint32_t>(state->word[1]) << 8) |
+            (static_cast<uint32_t>(state->word[2]) << 16) |
+            (static_cast<uint32_t>(state->word[3]) << 24);
+        state->word_size = 0;
+        if (!state->count_read) {
+            state->declared_count = value;
+            state->count_read = true;
+            if (state->declared_count > 65536) state->malformed = true;
+            continue;
+        }
+        if (state->parsed_count >= state->declared_count) {
+            state->malformed = true;
+            continue;
+        }
+        if (state->parsed_count < state->capacity)
+            state->handles[state->parsed_count] = value;
+        else
+            state->overflow = true;
+        ++state->parsed_count;
+    }
+    return 0;
+}
 }
 
 MtpDatasetReadResult mtp_wire_parse_storage_ids(const uint8_t* data, size_t size,
@@ -136,11 +179,23 @@ MtpWireStatus mtp_wire_get_storage_info(MtpWireSession* s,uint32_t id,
 MtpWireStatus mtp_wire_get_object_handles_into(MtpWireSession* s,uint32_t storage,uint32_t format,
                                                 uint32_t association_parent,MtpWireDatasetBuffer* b,
                                                 uint32_t* handles,size_t cap,size_t* count) noexcept {
-    if(!handles||!count||!b) return {MtpWireError::InvalidArgument,0};
+    if(!s||!handles||!count||!b) return {MtpWireError::InvalidArgument,0};
+    b->size = 0;
+    ObjectHandlesStream state{};
+    state.handles = handles;
+    state.capacity = cap;
     const uint32_t params[]={storage,format,association_parent};
-    MtpWireStatus st=get_dataset(s,kGetObjectHandles,params,3,b); if(!st.ok()) return st;
-    const MtpDatasetReadResult parsed=mtp_wire_parse_object_handles(b->data,b->size,handles,cap,count);
-    return parsed==MtpDatasetReadResult::Ok ? MtpWireStatus{} : parse_failure(parsed);
+    MtpWireDataResponse response{};
+    MtpWireStatus status = mtp_wire_get_data(
+        s,kGetObjectHandles,params,3,collect_object_handles,&state,&response);
+    if(!status.ok()) return status;
+    if(response.code!=kResponseOk) return {MtpWireError::ProtocolError,0};
+    if(!state.count_read || state.word_size!=0 ||
+       state.parsed_count!=state.declared_count || state.malformed)
+        return {MtpWireError::MalformedDataset,0};
+    if(state.overflow) return {MtpWireError::OutputTooSmall,0};
+    *count=state.declared_count;
+    return {};
 }
 MtpWireStatus mtp_wire_get_object_handles(MtpWireSession* s,uint32_t storage,uint32_t format,
                                           uint32_t association_parent,uint32_t* handles,
