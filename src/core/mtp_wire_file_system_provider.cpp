@@ -115,8 +115,12 @@ Status find_and_enter(MtpWireBrowser& browser, const std::string& folder_name) {
 // prevents failed local reads/copies from creating a partial remote file.
 class MtpWireUploadWriter final : public AtomicFileWriter {
 public:
-    MtpWireUploadWriter(MtpWireBrowser& browser, uint32_t storage_id) noexcept
-        : browser_(browser), storage_id_(storage_id) {}
+    MtpWireUploadWriter(MtpWireBrowser& browser, uint32_t storage_id,
+                        uint32_t& pending_storage_id,
+                        uint32_t& pending_object_handle) noexcept
+        : browser_(browser), storage_id_(storage_id),
+          pending_storage_id_(pending_storage_id),
+          pending_object_handle_(pending_object_handle) {}
     ~MtpWireUploadWriter() override { abort(); }
 
     Status begin(const std::string& relative_path, std::uint64_t expected_size,
@@ -218,10 +222,36 @@ public:
             *produced = std::fread(buffer, 1, capacity, input->file);
             return (*produced == 0 && std::ferror(input->file)) ? 1 : 0;
         };
+        const uint32_t created_object_handle = response.parameters[2];
         wire = mtp_wire_send_object_stream(browser_.session, expected_size_,
             read_spool, &source, &MtpWireUploadWriter::cancel_callback, this,
             progress_callback_, progress_context_);
-        if (!wire.ok()) return convert_status(wire);
+        if (!wire.ok()) {
+            // SendObjectInfo already created the remote object. Try DeleteObject
+            // immediately while the session is synchronized; otherwise retain
+            // the handle so the provider can retry after reconnect.
+            pending_storage_id_ = storage_id_;
+            pending_object_handle_ = created_object_handle;
+            Status transfer_failure = convert_status(wire);
+            if (browser_.session && browser_.session->is_open &&
+                !browser_.session->poisoned) {
+                const MtpWireStatus cleanup =
+                    mtp_wire_delete_object(browser_.session, created_object_handle);
+                if (cleanup.ok()) {
+                    pending_storage_id_ = 0;
+                    pending_object_handle_ = 0;
+                    return transfer_failure;
+                }
+                transfer_failure.message +=
+                    "; deleting the incomplete remote object failed, cleanup remains pending";
+            } else {
+                transfer_failure.message +=
+                    "; the connection is unsynchronized, incomplete remote object cleanup is pending until reconnect";
+            }
+            return transfer_failure;
+        }
+        pending_storage_id_ = 0;
+        pending_object_handle_ = 0;
 
         std::fclose(spool_);
         spool_ = nullptr;
@@ -291,10 +321,31 @@ private:
     void* cancel_context_{nullptr};
     TransferProgress progress_callback_{nullptr};
     void* progress_context_{nullptr};
+    uint32_t& pending_storage_id_;
+    uint32_t& pending_object_handle_;
 };
 }
 
+Status MtpWireFileSystemProvider::cleanup_pending_upload() {
+    if (pending_upload_object_handle_ == 0) return Status::success();
+    if (!browser_.session || !browser_.session->is_open || browser_.session->poisoned) {
+        return Status::failure(ErrorCode::NotConnected,
+            "An incomplete MTP upload is awaiting cleanup; reconnect the device and retry");
+    }
+    const MtpWireStatus cleanup =
+        mtp_wire_delete_object(browser_.session, pending_upload_object_handle_);
+    if (!cleanup.ok()) {
+        return Status::failure(ErrorCode::ProtocolError,
+            "Unable to remove the incomplete MTP upload; cleanup remains pending");
+    }
+    pending_upload_storage_id_ = 0;
+    pending_upload_object_handle_ = 0;
+    return Status::success();
+}
+
 Status MtpWireFileSystemProvider::enumerate_roots(std::vector<StorageRoot>& roots) {
+    Status cleanup = cleanup_pending_upload();
+    if (!cleanup.ok()) return cleanup;
     MtpWireStatus status = mtp_wire_browser_refresh_storages(&browser_);
     if (!status.ok()) return convert_status(status);
     std::vector<StorageRoot> next;
@@ -316,6 +367,8 @@ Status MtpWireFileSystemProvider::enumerate_roots(std::vector<StorageRoot>& root
 Status MtpWireFileSystemProvider::list_directory(const std::string& root_id,
                                                   const std::string& relative_path,
                                                   std::vector<FileEntry>& entries) {
+    Status cleanup = cleanup_pending_upload();
+    if (!cleanup.ok()) return cleanup;
     uint32_t storage_id = 0;
     if (!parse_storage_id(root_id, storage_id))
         return Status::failure(ErrorCode::InvalidArgument, "Invalid MTP storage identifier");
@@ -367,6 +420,8 @@ Status MtpWireFileSystemProvider::open_read(const std::string& root_id,
                                              const std::string& relative_path,
                                              std::unique_ptr<FileReader>& reader) {
     reader.reset();
+    Status cleanup = cleanup_pending_upload();
+    if (!cleanup.ok()) return cleanup;
     uint32_t storage_id = 0;
     if (!parse_storage_id(root_id, storage_id))
         return Status::failure(ErrorCode::InvalidArgument, "Invalid MTP storage identifier");
@@ -422,10 +477,13 @@ Status MtpWireFileSystemProvider::open_read(const std::string& root_id,
 Status MtpWireFileSystemProvider::create_atomic_writer(
     const std::string& root_id, std::unique_ptr<AtomicFileWriter>& writer) {
     writer.reset();
+    Status cleanup = cleanup_pending_upload();
+    if (!cleanup.ok()) return cleanup;
     uint32_t storage_id = 0;
     if (!parse_storage_id(root_id, storage_id))
         return Status::failure(ErrorCode::InvalidArgument, "Invalid MTP storage identifier");
-    writer.reset(new MtpWireUploadWriter(browser_, storage_id));
+    writer.reset(new MtpWireUploadWriter(browser_, storage_id,
+        pending_upload_storage_id_, pending_upload_object_handle_));
     return Status::success();
 }
 
