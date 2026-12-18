@@ -35,8 +35,10 @@ public:
     // supplied cancellation callback between I/O chunks.
     Status run_next(TransferId& id);
 
-    // Pending jobs are cancelled immediately. Active jobs receive a
+    // Pending jobs are cancelled immediately. Active jobs receive an atomic
     // cancellation request and remain active until their executor unwinds.
+    // Enqueue, run_next, pending cancellation, and queue inspection belong to
+    // one owner thread; only active cancel requests may be made concurrently.
     Status cancel(TransferId id);
 
     const TransferCoordinator& coordinator() const noexcept { return coordinator_; }
