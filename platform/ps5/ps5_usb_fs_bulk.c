@@ -10,8 +10,6 @@
 #define PS5_USB_IN_INDEX 0
 #define PS5_USB_OUT_INDEX 1
 
-static struct usb_fs_endpoint g_endpoints[2];
-
 static int valid_device(const Ps5UsbFsBulkDevice* device) {
     return device && device->initialized && !device->poisoned && device->fd >= 0;
 }
@@ -31,7 +29,7 @@ static int transfer(Ps5UsbFsBulkDevice* device, int index, void* buffer,
 
     device->buffers[index] = buffer;
     device->lengths[index] = size;
-    device->endpoint_storage[index].aFrames = 0;
+    device->endpoints[index].aFrames = 0;
     device->endpoint_storage[index].status = 0;
     device->endpoint_storage[index].timeout = timeout_ms;
     device->endpoint_storage[index].flags =
@@ -104,30 +102,27 @@ int ps5_usb_fs_bulk_init(Ps5UsbFsBulkDevice* device, int fd,
         return EINVAL;
 
     memset(device, 0, sizeof(*device));
-    memset(g_endpoints, 0, sizeof(g_endpoints));
     device->fd = fd;
-    device->endpoint_storage = g_endpoints;
     device->endpoint_addresses[PS5_USB_IN_INDEX] = bulk_in_address;
     device->endpoint_addresses[PS5_USB_OUT_INDEX] = bulk_out_address;
     device->capacities[PS5_USB_IN_INDEX] = buffer_capacity;
     device->capacities[PS5_USB_OUT_INDEX] = buffer_capacity;
 
-    g_endpoints[PS5_USB_IN_INDEX].ppBuffer = &device->buffers[PS5_USB_IN_INDEX];
+    device->endpoints[PS5_USB_IN_INDEX].ppBuffer = &device->buffers[PS5_USB_IN_INDEX];
     g_endpoints[PS5_USB_IN_INDEX].pLength = &device->lengths[PS5_USB_IN_INDEX];
     g_endpoints[PS5_USB_IN_INDEX].nFrames = 1;
     g_endpoints[PS5_USB_IN_INDEX].flags = USB_FS_FLAG_SINGLE_SHORT_OK;
 
-    g_endpoints[PS5_USB_OUT_INDEX].ppBuffer = &device->buffers[PS5_USB_OUT_INDEX];
+    device->endpoints[PS5_USB_OUT_INDEX].ppBuffer = &device->buffers[PS5_USB_OUT_INDEX];
     g_endpoints[PS5_USB_OUT_INDEX].pLength = &device->lengths[PS5_USB_OUT_INDEX];
     g_endpoints[PS5_USB_OUT_INDEX].nFrames = 1;
 
     memset(&init, 0, sizeof(init));
-    init.pEndpoints = g_endpoints;
+    init.pEndpoints = device->endpoints;
     init.ep_index_max = 2;
     if (ioctl(fd, USB_FS_INIT, &init) < 0) {
         error = errno ? errno : EIO;
         device->fd = -1;
-        device->endpoint_storage = NULL;
         return error;
     }
     device->initialized = 1;
