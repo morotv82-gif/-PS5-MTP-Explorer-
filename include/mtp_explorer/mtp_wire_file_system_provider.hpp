@@ -23,12 +23,33 @@ public:
     Status create_atomic_writer(const std::string& root_id,
                                 std::unique_ptr<AtomicFileWriter>& writer) override;
 
+    bool has_pending_upload_cleanup() const noexcept {
+        return pending_upload_object_handle_ != 0;
+    }
+    bool pending_cleanup_confirmation_required() const noexcept {
+        return pending_cleanup_confirmation_required_;
+    }
+    const std::string& pending_upload_device_serial() const noexcept {
+        return pending_upload_device_serial_;
+    }
+    const std::string& current_device_serial() const noexcept {
+        return current_device_serial_;
+    }
+    void authorize_pending_upload_cleanup() noexcept {
+        pending_cleanup_authorized_ = true;
+    }
+    Status retry_pending_upload_cleanup();
+
 private:
     Status cleanup_pending_upload();
 
     MtpWireBrowser& browser_;
     uint32_t pending_upload_storage_id_{0};
     uint32_t pending_upload_object_handle_{0};
+    std::string current_device_serial_;
+    std::string pending_upload_device_serial_;
+    bool pending_cleanup_confirmation_required_{false};
+    bool pending_cleanup_authorized_{false};
 };
 
 } // namespace mtp_explorer
