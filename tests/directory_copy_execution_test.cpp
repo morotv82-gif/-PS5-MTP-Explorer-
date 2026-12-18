@@ -149,6 +149,21 @@ int main() {
     assert(root_job!=plan.files.end());
     assert(root_job->destination_relative_path=="root (1).txt");
 
+    const auto nested_job=std::find_if(plan.files.begin(),plan.files.end(),
+        [](const DirectoryCopyFile& f){return f.source_relative_path=="alpha/nested/deep.txt";});
+    assert(nested_job!=plan.files.end());
+    FileCopyTaskContext mapped_task;
+    assert(make_directory_copy_task_context(*nested_job,source,"root",destination,
+        "root",true,mapped_task).ok());
+    assert(mapped_task.source_relative_path=="alpha/nested/deep.txt");
+    assert(mapped_task.source_entry.name=="deep.txt");
+    assert(mapped_task.destination_directory=="alpha/nested");
+    assert(mapped_task.conflict_policy==CopyConflictPolicy::Rename);
+    DirectoryCopyFile unsafe_mapping=*nested_job;
+    unsafe_mapping.destination_relative_path="../escape";
+    assert(!make_directory_copy_task_context(unsafe_mapping,source,"root",destination,
+        "root",true,mapped_task).ok());
+
     DirectoryCopyExecutionResult result;
     assert(execute_directory_copy_plan(source,"root",destination,"root",plan,result).ok());
     assert(result.completed_files==3 && result.created_directories==3 && !result.partial);
