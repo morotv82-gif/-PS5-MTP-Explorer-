@@ -71,7 +71,7 @@ MtpWireStatus mtp_wire_get_data(MtpWireSession* session, uint16_t operation,
                                 const uint32_t* parameters, size_t parameter_count,
                                 MtpWireDataSink sink, void* sink_context,
                                 MtpWireDataResponse* response) noexcept;
-MtpWireStatus mtp_wire_object_read_begin(MtpWireSession* session, uint32_t object_handle,\n                                         MtpWireObjectRead* reader) noexcept;\nMtpWireStatus mtp_wire_object_read(MtpWireObjectRead* reader, uint8_t* output,\n                                   size_t capacity, size_t* bytes_read) noexcept;\nMtpWireStatus mtp_wire_object_read_finish(MtpWireObjectRead* reader) noexcept;\nvoid mtp_wire_object_read_abort(MtpWireObjectRead* reader) noexcept;\nMtpWireStatus mtp_wire_object_read_begin(MtpWireSession* session, uint32_t object_handle,
+MtpWireStatus mtp_wire_object_read_begin(MtpWireSession* session, uint32_t object_handle,
                                          MtpWireObjectRead* reader) noexcept;
 MtpWireStatus mtp_wire_object_read(MtpWireObjectRead* reader, uint8_t* output,
                                    size_t capacity, size_t* bytes_read) noexcept;
