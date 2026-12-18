@@ -55,7 +55,7 @@ Status TransferManager::run_next(TransferId& id) {
     std::atomic_store_explicit(&running_task_, task, std::memory_order_release);
     ProgressContext progress{this, id, Status::success()};
     status = task->operation(task->operation_context, report_progress, &progress,
-                             check_cancelled, task);
+                             check_cancelled, task.get());
 
     if (status.ok() && !progress.error.ok()) status = progress.error;
 
