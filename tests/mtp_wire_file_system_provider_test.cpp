@@ -285,13 +285,16 @@ int main(){
     mtp_wire_session_transport_lost(&session);
     FakeWire reconnected_fake{};
     response(reconnected_fake,0); // OpenSession
-    data(reconnected_fake,0x1001,1,device_info_data,device_info_size);
-    response(reconnected_fake,1); // Same phone serial verifies cleanup target.
-    response(reconnected_fake,2); // DeleteObject for pending handle 11
-    data(reconnected_fake,0x1004,3,storage_ids,sizeof(storage_ids));
+    uint8_t different_device_info[256]{};
+    const size_t different_device_info_size =
+        device_info_dataset(different_device_info,"SERIAL-B");
+    data(reconnected_fake,0x1001,1,different_device_info,different_device_info_size);
+    response(reconnected_fake,1); // Different serial must not be deleted automatically.
+    data(reconnected_fake,0x1004,2,storage_ids,sizeof(storage_ids));
+    response(reconnected_fake,2);
+    data(reconnected_fake,0x1005,3,storage_info,sizeof(storage_info));
     response(reconnected_fake,3);
-    data(reconnected_fake,0x1005,4,storage_info,sizeof(storage_info));
-    response(reconnected_fake,4);
+    response(reconnected_fake,4); // DeleteObject only after explicit confirmation.
     response(reconnected_fake,5); // CloseSession
     mtp_wire_session_init(&session,{&reconnected_fake,write_wire,read_wire});
     assert(mtp_wire_session_open(&session).ok());
@@ -299,6 +302,13 @@ int main(){
     assert(provider.enumerate_roots(recovered_roots).ok());
     assert(recovered_roots.size()==1);
     assert(recovered_roots[0].id=="287454020");
+    assert(provider.has_pending_upload_cleanup());
+    assert(provider.pending_cleanup_confirmation_required());
+    assert(provider.pending_upload_device_serial()=="SERIAL-A");
+    assert(provider.current_device_serial()=="SERIAL-B");
+    provider.authorize_pending_upload_cleanup();
+    assert(provider.retry_pending_upload_cleanup().ok());
+    assert(!provider.has_pending_upload_cleanup());
     assert(mtp_wire_session_close(&session).ok());
     assert(reconnected_fake.input_offset==reconnected_fake.input_size);
 
