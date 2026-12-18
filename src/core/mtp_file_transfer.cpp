@@ -128,4 +128,33 @@ Status upload_file_to_mtp(MtpSession& session, FileReader& source,
     return Status::success();
 }
 
+
+Status execute_mtp_upload_task(void* opaque, TransferProgress progress,
+                               void* progress_context, CancelCheck is_cancelled,
+                               void* cancel_context) {
+    if (!opaque)
+        return Status::failure(ErrorCode::InvalidArgument, "MTP upload task context is missing");
+    auto& task = *static_cast<MtpUploadTaskContext*>(opaque);
+    task.created_object_handle = 0;
+    if (!task.session || !task.source)
+        return Status::failure(ErrorCode::InvalidArgument, "MTP upload task dependencies are missing");
+    return upload_file_to_mtp(*task.session, *task.source, task.upload,
+                              task.created_object_handle, is_cancelled,
+                              cancel_context, progress, progress_context);
+}
+
+Status execute_mtp_download_task(void* opaque, TransferProgress progress,
+                                 void* progress_context, CancelCheck is_cancelled,
+                                 void* cancel_context) {
+    if (!opaque)
+        return Status::failure(ErrorCode::InvalidArgument, "MTP download task context is missing");
+    auto& task = *static_cast<MtpDownloadTaskContext*>(opaque);
+    if (!task.session || !task.destination)
+        return Status::failure(ErrorCode::InvalidArgument, "MTP download task dependencies are missing");
+    return download_mtp_object(*task.session, task.object_handle, *task.destination,
+                               task.relative_path, task.expected_size,
+                               task.replace_existing, is_cancelled, cancel_context,
+                               progress, progress_context);
+}
+
 } // namespace mtp_explorer
