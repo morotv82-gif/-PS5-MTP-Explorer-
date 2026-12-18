@@ -8,6 +8,7 @@
 #include "mtp_explorer/mtp_wire_browser.hpp"
 #include "mtp_explorer/mtp_wire_file_system_provider.hpp"
 #include "mtp_explorer/posix_filesystem_provider.hpp"
+#include "mtp_explorer/runtime_compatibility.hpp"
 
 #include <SDL.h>
 
@@ -536,7 +537,8 @@ void render_ui(SDL_Renderer* renderer, const mtp_explorer::FileBrowserModel& mod
                std::size_t root_selection, std::size_t copy_destination_index,
                const std::string& copy_source_root,
                const std::string& copy_source_name,
-               const std::string& status_message, bool controller_connected) {
+               const std::string& status_message, bool controller_connected,
+               const mtp_explorer::RuntimeCapabilities& runtime_capabilities) {
     const SDL_Color background{12, 18, 30, 255};
     const SDL_Color panel{23, 33, 49, 255};
     const SDL_Color accent{35, 105, 170, 255};
@@ -559,6 +561,16 @@ void render_ui(SDL_Renderer* renderer, const mtp_explorer::FileBrowserModel& mod
     draw_text(renderer, 38, 184,
               controller_connected ? "DUALSENSE CONNECTED" : "KEYBOARD FALLBACK",
               1, muted, 60);
+    const std::string runtime_line = !runtime_capabilities.input_valid
+        ? "RUNTIME CHECK INVALID - STORAGE CAPABILITY COUNTS INCONSISTENT"
+        : "RUNTIME VIDEO " + std::string(runtime_capabilities.can_render ? "OK" : "NO") +
+          " MTP " + (runtime_capabilities.can_browse_phone ? "OK" : "NO") +
+          " SPOOL " + (runtime_capabilities.temporary_spool_available ? "OK" : "NO") +
+          " ROOTS " + std::to_string(runtime_capabilities.discovered_roots) +
+          " WRITABLE " + std::to_string(runtime_capabilities.writable_roots) +
+          " PHONE>PS5 " + (runtime_capabilities.can_attempt_phone_to_ps5 ? "READY" : "NO") +
+          " PS5>PHONE " + (runtime_capabilities.can_attempt_ps5_to_phone ? "READY" : "NO");
+    draw_text(renderer, 38, 204, runtime_line, 1, muted, 180);
 
     fill_rect(renderer, 24, 220, kScreenWidth - 48, 760, panel);
     const int first_y = 246;
@@ -677,6 +689,19 @@ int main(int, char**) {
                       status_message);
     if (!local_status_message.empty())
         status_message += " | " + local_status_message;
+
+    mtp_explorer::RuntimeProbeInput runtime_input{};
+    runtime_input.video_initialized = (SDL_WasInit(SDL_INIT_VIDEO) & SDL_INIT_VIDEO) != 0;
+    runtime_input.controller_connected = controller_connected;
+    runtime_input.mtp_connected = connection.connected != 0;
+    runtime_input.temporary_spool_available = mtp_explorer::probe_temporary_spool();
+    runtime_input.discovered_roots = root_registry.configs().size();
+    for (const auto& root : root_registry.configs()) {
+        if (root.writable) ++runtime_input.writable_roots;
+    }
+    mtp_explorer::RuntimeCapabilities runtime_capabilities =
+        mtp_explorer::evaluate_runtime_capabilities(runtime_input);
+
     const mtp_explorer::BrowserButtonBindings bindings{1u, 2u, 4u, 8u, 16u, 32u};
     std::uint32_t previous_buttons = 0;
 
@@ -724,13 +749,20 @@ int main(int, char**) {
                          ps5_provider.get(), composite,
                          pending_cleanup_confirmation, renderer, joystick,
                          status_message, running);
+            runtime_input.controller_connected = joystick != nullptr;
+            runtime_input.mtp_connected = connection.connected != 0;
+            runtime_capabilities =
+                mtp_explorer::evaluate_runtime_capabilities(runtime_input);
         }
         previous_buttons = current_buttons;
 
+        runtime_input.controller_connected = controller_connected;
+        runtime_capabilities =
+            mtp_explorer::evaluate_runtime_capabilities(runtime_input);
         render_ui(renderer, model, root_view, copy_mode,
                   root_selection, copy_destination_index,
                   copy_source_root, copy_source_entry.name,
-                  status_message, controller_connected);
+                  status_message, controller_connected, runtime_capabilities);
         SDL_Delay(16);
     }
 
