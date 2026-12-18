@@ -338,6 +338,7 @@ public:
                         const Status cleared = journal_->mark_cleared();
                         if (!cleared.ok()) {
                             pending_cleanup_confirmation_required_ = true;
+                            pending_upload_restored_from_journal_ = true;
                             transfer_failure.message +=
                                 "; remote object was deleted but its journal marker could not be synced";
                             return transfer_failure;
@@ -363,6 +364,7 @@ public:
             const Status cleared = journal_->mark_cleared();
             if (!cleared.ok()) {
                 pending_cleanup_confirmation_required_ = true;
+                pending_upload_restored_from_journal_ = true;
                 pending_cleanup_authorized_ = false;
                 pending_device_identity_verified_ = false;
             } else {
