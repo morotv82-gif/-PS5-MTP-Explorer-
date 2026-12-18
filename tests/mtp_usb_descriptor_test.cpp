@@ -82,5 +82,17 @@ int main() {
     reserved_packet_bits[23] = 0x08;
     assert(!find_mtp_usb_interface(reserved_packet_bits.data(),
                                    reserved_packet_bits.size(), info).ok());
+
+    const std::array<std::uint8_t, 39> with_interrupt_event_endpoint = {
+        9, 2, 39, 0, 1, 1, 0, 0x80, 50,
+        9, 4, 2, 0, 3, 6, 1, 1, 0,
+        7, 5, 0x81, 2, 64, 0, 0,
+        7, 5, 0x83, 3, 16, 0, 4,
+        7, 5, 0x02, 2, 64, 0, 0
+    };
+    assert(find_mtp_usb_interface(with_interrupt_event_endpoint.data(),
+                                  with_interrupt_event_endpoint.size(), info).ok());
+    assert(info.bulk_in_endpoint == 0x81);
+    assert(info.bulk_out_endpoint == 0x02);
     return 0;
 }
