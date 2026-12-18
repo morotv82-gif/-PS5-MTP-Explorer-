@@ -193,6 +193,7 @@ The bounded recursive planner, sequential execution API, and PS5 GUI integration
 - Unsupported, unreadable, and unknown-size files are skipped with reasons.
 - `execute_directory_copy_plan` creates planned directories before streaming files through the existing bounded-memory copy service. It reports completed files, created directories, failed path, and partial completion. Completed work is not rolled back.
 - The PS5 GUI routes selected folders through the recursive planner. Current limits are 32 levels, 4,096 entries, and 256 file jobs.
+- A shared `make_directory_copy_task_context` maps planner output to TransferManager task context; both the core executor and GUI use it, preserving the original source path while applying the planned destination basename. It rejects mismatched source metadata, unsafe destination paths, and read-only destinations.
 - GUI jobs execute serially through the FIFO TransferManager. The progress screen shows the active job, byte progress, average speed, remaining bytes, ETA, and pending destinations. Holding Circle cancels the active transfer and remaining pending jobs.
 - The GUI now reports how many files and destination directories were already created when a copy is cancelled or fails, making partial results visible rather than implying rollback.
 - The queue remains synchronous on the GUI thread: browsing and adding more jobs are unavailable until the batch finishes.
@@ -206,9 +207,9 @@ The bounded recursive planner, sequential execution API, and PS5 GUI integration
 
 ### Latest verification
 
-- Host Tests run #571 passed all 38 CTest targets, including cancellation after partial directory creation: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50358267804
-- PS5 SDK POSIX and MTP probes run #424 passed: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50358267812
-- PS5 Payload SDK Full C++ Core Build run #87 passed full C++ core/GUI compilation and linking, ELF verification, and uploaded both payload artifacts (`ps5-mtp-diagnostic-payload` and `ps5-mtp-explorer-gui`): https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50357908638
+- Host Tests run #581 passed all 38 CTest targets, including zero-byte recursive copies, partial-directory cancellation, read-only task rejection, and planner-to-task mapping checks: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50358880545
+- PS5 SDK POSIX and MTP probes run #434 passed: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50358880510
+- PS5 Payload SDK Full C++ Core Build run #92 passed full C++ core/GUI compilation and linking, ELF verification, and uploaded both payload artifacts (`ps5-mtp-diagnostic-payload` and `ps5-mtp-explorer-gui`): https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50358811767
 
 ### Remaining acceptance work
 
