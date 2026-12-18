@@ -48,6 +48,8 @@ int main() {
            static_cast<ssize_t>(sizeof(secret_data) - 1));
     ::close(secret_fd);
     assert(::symlink(outside_path, (std::string(root_path) + "/escape").c_str()) == 0);
+    assert(::symlink((std::string(outside_path) + "/secret/data.bin").c_str(),
+                     (std::string(root_path) + "/linked.bin").c_str()) == 0);
 
     std::unique_ptr<PosixFileSystemProvider> provider;
     const std::vector<PosixStorageRootConfig> configs{
@@ -95,6 +97,40 @@ int main() {
     assert(read_all(*reader) == "safe");
     reader.reset();
 
+    // Abort must remove the private temporary file and leave no visible
+    // partial destination behind.
+    assert(provider->create_atomic_writer("internal", writer).ok());
+    assert(writer->begin("sub/aborted.bin", 4, false).ok());
+    const std::uint8_t partial_payload[] = {'n', 'o'};
+    assert(writer->write(partial_payload, sizeof(partial_payload), written).ok());
+    writer->abort();
+    assert(provider->list_directory("internal", "sub", entries).ok());
+    assert(entries.size() == 1 && entries[0].name == "new.bin");
+
+    // A destination created after begin() must still win the no-overwrite
+    // race: linkat publication fails without replacing the raced-in file.
+    assert(provider->create_atomic_writer("internal", writer).ok());
+    assert(writer->begin("sub/race.bin", 3, false).ok());
+    const std::uint8_t proposed[] = {'n', 'e', 'w'};
+    assert(writer->write(proposed, sizeof(proposed), written).ok());
+    const int raced_fd = ::open((std::string(root_path) + "/sub/race.bin").c_str(),
+        O_WRONLY | O_CREAT | O_EXCL, 0600);
+    assert(raced_fd >= 0);
+    const char raced_data[] = "racer";
+    assert(::write(raced_fd, raced_data, sizeof(raced_data) - 1) ==
+           static_cast<ssize_t>(sizeof(raced_data) - 1));
+    assert(::close(raced_fd) == 0);
+    assert(!writer->commit().ok());
+    writer->abort();
+    assert(provider->open_read("internal", "sub/race.bin", reader).ok());
+    assert(read_all(*reader) == "racer");
+    reader.reset();
+
+    // Replacing a symlink is refused rather than following it outside root.
+    assert(provider->create_atomic_writer("internal", writer).ok());
+    assert(writer->begin("linked.bin", 3, true).code ==
+           ErrorCode::InvalidArgument);
+
     assert(provider->create_atomic_writer("internal", writer).ok());
     assert(writer->begin("existing.bin", 3, false).code == ErrorCode::IoError);
     assert(writer->begin("existing.bin", 3, true).ok());
@@ -129,6 +165,8 @@ int main() {
     ::rmdir((std::string(root_path) + "/new/deep").c_str());
     ::rmdir((std::string(root_path) + "/new").c_str());
     ::unlink((std::string(root_path) + "/existing.bin").c_str());
+    ::unlink((std::string(root_path) + "/linked.bin").c_str());
+    ::unlink((std::string(root_path) + "/sub/race.bin").c_str());
     ::unlink((std::string(root_path) + "/escape").c_str());
     ::rmdir(root_path);
     ::unlink((std::string(outside_path) + "/secret/data.bin").c_str());
