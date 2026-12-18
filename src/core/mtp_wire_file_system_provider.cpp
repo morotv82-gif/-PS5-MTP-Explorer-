@@ -480,6 +480,7 @@ Status MtpWireFileSystemProvider::load_pending_upload_journal() {
         pending_upload_storage_id_ = entry.storage_id;
         pending_upload_object_handle_ = entry.object_handle;
         pending_upload_device_serial_ = entry.device_serial;
+        pending_upload_restored_from_journal_ = true;
         // A record recovered after provider recreation is never deleted
         // automatically, even if the serial matches. The user must review it.
         pending_cleanup_confirmation_required_ = true;
@@ -553,6 +554,7 @@ Status MtpWireFileSystemProvider::cleanup_pending_upload() {
     pending_cleanup_confirmation_required_ = false;
     pending_cleanup_authorized_ = false;
     pending_device_identity_verified_ = false;
+    pending_upload_restored_from_journal_ = false;
     return Status::success();
 }
 
