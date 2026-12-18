@@ -38,6 +38,7 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - MTP-to-filesystem and filesystem-to-MTP bridge functions, plus a provider-neutral PS5 storage-root/filesystem adapter contract.
 - Path validation and bridge tests for streamed download, size mismatch, and traversal rejection.
 - File-to-MTP upload bridge tests for partial source reads, progress, cancellation, metadata-response mismatch, source failure, and zero-byte files.
+- Provider-neutral file-browser state for root selection, directory navigation, refresh, stable selection, and controller-style movement.
 - Architecture and roadmap explicitly target PS5 homebrew.
 
 Still pending:
