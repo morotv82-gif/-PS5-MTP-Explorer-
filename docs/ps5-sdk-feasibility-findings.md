@@ -300,3 +300,12 @@ A host test suite was added for success, partial progress followed by failure,
 active cancellation, pending cancellation, and zero-byte transfers. This layer
 is provider-neutral and host-tested; it does not prove a PS5 USB host backend or
 physical PS5 MTP operation.
+
+
+The transfer manager is now connected to the real MTP file-transfer entry points
+through `execute_mtp_upload_task` and `execute_mtp_download_task`. Platform
+code can enqueue these adapters directly, preserving the existing streaming,
+atomic-download, and cancellation behavior while receiving queue-level
+progress and completion state. The upload adapter has an integration test
+that exercises the manager, session, fake transport, and streamed file reader
+together; this remains a host-side simulation, not a physical USB test.
