@@ -68,3 +68,19 @@ A source-level review of the adjacent MTP units shows that the next protocol lay
 These are not safe candidates for a mechanical header substitution: their public data models and parsing logic depend on dynamic containers and strings. The fixed-size container codec was a narrow, low-risk first extraction. Further work should identify stable wire-format primitives or design an explicit bounded-buffer API, with tests for capacity limits and malformed input, before attempting to replace the existing container-based APIs.
 
 The POSIX `_openat` import caveat and USB runtime limitations described above remain unresolved. No production USB backend, complete PS5 application, or successful PS5 runtime execution is claimed.
+
+
+## Candidate for the next no-STL extraction
+
+Review of the current dataset parsers found repeated MTP UTF-16LE-to-UTF-8 string decoding logic in `mtp_object_info.cpp` and `mtp_storage_info.cpp`; `mtp_device_info.cpp` contains a separate reader with similar UTF-16 surrogate handling. The implementations already reject malformed surrogate pairs and require the MTP string terminator, but they build results in `std::string` and use dynamic containers.
+
+A reasonable next isolated primitive is a bounded MTP dataset reader/string decoder with caller-owned output buffers and explicit capacity reporting. It should:
+- accept a byte pointer, dataset size, and caller-maintained offset;
+- decode little-endian scalar fields without unaligned integer loads;
+- decode one MTP UTF-16LE string, including surrogate pairs, into a caller-owned UTF-8 buffer;
+- report malformed input separately from insufficient output capacity;
+- never allocate, own memory, or include C++ STL headers.
+
+Before integrating it into the existing parsers, add host tests for empty strings, ASCII, multibyte BMP characters, valid supplementary-plane surrogate pairs, isolated high/low surrogates, missing terminators, truncated input, and insufficient output capacity. Then build the same implementation in a small PS5 SDK compile/link probe. Existing parsers should only be migrated after behavior-equivalence tests pass; their public `std::string`/`std::vector` APIs will remain STL-dependent unless separately redesigned.
+
+This is a proposed next extraction, not an implemented feature or a claim of PS5 runtime support.
