@@ -4,6 +4,8 @@ project(ps5_mtp_explorer_core VERSION 0.1.0 LANGUAGES CXX)
 option(MTP_EXPLORER_BUILD_TESTS "Build platform-independent tests" ON)
 option(MTP_EXPLORER_BUILD_PS5_POSIX_PROBE "Build the PS5Dev SDK POSIX API compile/link probe (requires the PS5Dev toolchain)" OFF)
 option(MTP_EXPLORER_BUILD_PS5_PAYLOAD_CORE "Build and link the complete C++ core with ps5-payload-dev SDK/libc++" OFF)
+option(MTP_EXPLORER_BUILD_PS5_GUI "Build the SDL2 DualSense-driven PS5 MTP browser UI" OFF)
+set(PS5_SDL_SOURCE "" CACHE PATH "Path to the ps5-payload-dev SDL fork source tree")
 
 # Host suite covers provider-neutral file operations, conflict planning, and streaming copy integration.
 
@@ -76,6 +78,50 @@ if(MTP_EXPLORER_BUILD_PS5_PAYLOAD_CORE)
         ${CMAKE_CURRENT_SOURCE_DIR}/platform/ps5
     )
     target_link_libraries(ps5_mtp_diagnostic_payload PRIVATE
+        "-Wl,--whole-archive"
+        mtp_explorer_core
+        "-Wl,--no-whole-archive"
+    )
+endif()
+
+if(MTP_EXPLORER_BUILD_PS5_GUI)
+    if(NOT PS5_SDL_SOURCE OR NOT EXISTS "${PS5_SDL_SOURCE}/CMakeLists.txt")
+        message(FATAL_ERROR "MTP_EXPLORER_BUILD_PS5_GUI requires PS5_SDL_SOURCE")
+    endif()
+
+    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    set(SDL_VIDEO ON CACHE BOOL "" FORCE)
+    set(SDL_JOYSTICK ON CACHE BOOL "" FORCE)
+    set(SDL_FILESYSTEM ON CACHE BOOL "" FORCE)
+    set(SDL_TIMERS ON CACHE BOOL "" FORCE)
+    set(SDL_MISC ON CACHE BOOL "" FORCE)
+    set(SDL_AUDIO OFF CACHE BOOL "" FORCE)
+    set(SDL_HAPTIC OFF CACHE BOOL "" FORCE)
+    set(SDL_POWER OFF CACHE BOOL "" FORCE)
+    set(SDL_SENSOR OFF CACHE BOOL "" FORCE)
+    set(SDL_HIDAPI OFF CACHE BOOL "" FORCE)
+    set(SDL_TEST OFF CACHE BOOL "" FORCE)
+    set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+    set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(SDL2_DISABLE_INSTALL ON CACHE BOOL "" FORCE)
+    set(SDL2_DISABLE_SDL2MAIN OFF CACHE BOOL "" FORCE)
+
+    add_subdirectory(${PS5_SDL_SOURCE} ${CMAKE_BINARY_DIR}/ps5-sdl)
+
+    add_executable(ps5_mtp_explorer_gui
+        platform/ps5/ps5_mtp_explorer_gui.cpp
+        platform/ps5/ps5_usb_fs_bulk.cpp
+        platform/ps5/ps5_usb_mtp_device.cpp
+        platform/ps5/ps5_usb_mtp_connection.cpp
+    )
+    set_target_properties(ps5_mtp_explorer_gui PROPERTIES SUFFIX ".elf")
+    target_include_directories(ps5_mtp_explorer_gui PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/platform/ps5
+    )
+    target_link_libraries(ps5_mtp_explorer_gui PRIVATE
+        SDL2main
+        SDL2-static
         "-Wl,--whole-archive"
         mtp_explorer_core
         "-Wl,--no-whole-archive"
