@@ -170,6 +170,7 @@ public:
                         bool& pending_cleanup_authorized,
                         bool& pending_device_identity_verified,
                         bool& pending_upload_restored_from_journal,
+                        bool& pending_upload_intent_unresolved,
                         PendingUploadJournal* journal,
                         bool require_durable_journal) noexcept
         : browser_(browser), storage_id_(storage_id),
@@ -181,7 +182,8 @@ public:
           pending_cleanup_confirmation_required_(pending_cleanup_confirmation_required),
           pending_cleanup_authorized_(pending_cleanup_authorized),
           pending_device_identity_verified_(pending_device_identity_verified),
-          pending_upload_restored_from_journal_(pending_upload_restored_from_journal) {}
+          pending_upload_restored_from_journal_(pending_upload_restored_from_journal),
+          pending_upload_intent_unresolved_(pending_upload_intent_unresolved) {}
     ~MtpWireUploadWriter() override { abort(); }
 
     Status begin(const std::string& relative_path, std::uint64_t expected_size,
@@ -274,6 +276,15 @@ public:
         status = build_mtp_object_info_dataset(info, dataset);
         if (!status.ok()) return status;
 
+        // Persist intent before SendObjectInfo. If the process stops after
+        // the device creates its placeholder but before returning/persisting
+        // the handle, recovery still knows which destination was being created.
+        if (journal_) {
+            const Status intent = journal_->store_intent(storage_id_, parent_handle_,
+                expected_size_, filename_, current_device_serial_);
+            if (!intent.ok()) return intent;
+        }
+
         const uint32_t parameters[] = {storage_id_, parent_handle_};
         MtpWireDataResponse response{};
         MtpWireStatus wire = mtp_wire_send_data(browser_.session, kMtpSendObjectInfo,
@@ -283,8 +294,12 @@ public:
             response.parameters[0] != storage_id_ ||
             response.parameters[1] != parent_handle_ || response.parameters[2] == 0 ||
             response.parameters[2] == std::numeric_limits<uint32_t>::max()) {
+            pending_upload_intent_unresolved_ = journal_ != nullptr;
+            pending_cleanup_confirmation_required_ = pending_upload_intent_unresolved_;
+            pending_cleanup_authorized_ = false;
+            pending_upload_restored_from_journal_ = pending_upload_intent_unresolved_;
             return Status::failure(ErrorCode::ProtocolError,
-                "SendObjectInfo returned invalid storage, parent, or object handle");
+                "SendObjectInfo returned invalid storage, parent, or object handle; durable upload intent retained for manual review");
         }
 
         struct SpoolSource { std::FILE* file; };
@@ -300,6 +315,7 @@ public:
         pending_storage_id_ = storage_id_;
         pending_object_handle_ = created_object_handle;
         pending_device_serial_ = current_device_serial_;
+        pending_upload_intent_unresolved_ = false;
         pending_cleanup_confirmation_required_ = false;
         pending_cleanup_authorized_ = false;
         pending_device_identity_verified_ = !current_device_serial_.empty();
@@ -316,8 +332,10 @@ public:
                     pending_cleanup_confirmation_required_ = false;
                     pending_cleanup_authorized_ = false;
                     pending_device_identity_verified_ = false;
+                    pending_upload_intent_unresolved_ = false;
                 } else {
                     pending_cleanup_confirmation_required_ = true;
+                    pending_upload_intent_unresolved_ = true;
                 }
                 Status failure = persisted;
                 failure.message += cleanup.ok()
@@ -346,6 +364,7 @@ public:
                         if (!cleared.ok()) {
                             pending_cleanup_confirmation_required_ = true;
                             pending_upload_restored_from_journal_ = true;
+                            pending_upload_intent_unresolved_ = false;
                             transfer_failure.message +=
                                 "; remote object was deleted but its journal marker could not be synced";
                             return transfer_failure;
@@ -357,6 +376,7 @@ public:
                     pending_cleanup_confirmation_required_ = false;
                     pending_cleanup_authorized_ = false;
                     pending_device_identity_verified_ = false;
+                    pending_upload_intent_unresolved_ = false;
                     return transfer_failure;
                 }
                 transfer_failure.message +=
@@ -381,6 +401,7 @@ public:
                 pending_cleanup_confirmation_required_ = false;
                 pending_cleanup_authorized_ = false;
                 pending_device_identity_verified_ = false;
+                pending_upload_intent_unresolved_ = false;
             }
         } else {
             pending_storage_id_ = 0;
@@ -389,6 +410,7 @@ public:
             pending_cleanup_confirmation_required_ = false;
             pending_cleanup_authorized_ = false;
             pending_device_identity_verified_ = false;
+            pending_upload_intent_unresolved_ = false;
         }
         std::fclose(spool_);
         spool_ = nullptr;
@@ -471,6 +493,7 @@ private:
     bool& pending_cleanup_authorized_;
     bool& pending_device_identity_verified_;
     bool& pending_upload_restored_from_journal_;
+    bool& pending_upload_intent_unresolved_;
 };
 }
 
@@ -486,10 +509,13 @@ Status MtpWireFileSystemProvider::load_pending_upload_journal() {
     const Status loaded = journal_->load(entry, found);
     if (!loaded.ok()) return loaded;
     pending_journal_loaded_ = true;
-    if (found && entry.state == PendingUploadJournalState::Pending) {
+    if (found && (entry.state == PendingUploadJournalState::Pending ||
+                  entry.state == PendingUploadJournalState::Intent)) {
         pending_upload_storage_id_ = entry.storage_id;
         pending_upload_object_handle_ = entry.object_handle;
         pending_upload_device_serial_ = entry.device_serial;
+        pending_upload_intent_unresolved_ =
+            entry.state == PendingUploadJournalState::Intent;
         pending_upload_restored_from_journal_ = true;
         // A record recovered after provider recreation is never deleted
         // automatically, even if the serial matches. The user must review it.
@@ -503,6 +529,12 @@ Status MtpWireFileSystemProvider::load_pending_upload_journal() {
 Status MtpWireFileSystemProvider::cleanup_pending_upload() {
     const Status loaded = load_pending_upload_journal();
     if (!loaded.ok()) return loaded;
+    if (pending_upload_intent_unresolved_) {
+        // The journal proves an upload was about to create an object, but no
+        // durable handle exists. Never guess a handle or issue DeleteObject.
+        pending_cleanup_confirmation_required_ = true;
+        return Status::success();
+    }
     if (pending_upload_object_handle_ == 0) {
         pending_cleanup_confirmation_required_ = false;
         pending_cleanup_authorized_ = false;
@@ -715,6 +747,9 @@ Status MtpWireFileSystemProvider::create_directory(
     const std::string& root_id, const std::string& relative_path) {
     Status cleanup = cleanup_pending_upload();
     if (!cleanup.ok()) return cleanup;
+    if (pending_upload_intent_unresolved_)
+        return Status::failure(ErrorCode::PermissionDenied,
+            "An unresolved pre-creation upload intent needs manual review; no object handle is available for safe cleanup");
     if (pending_upload_object_handle_ != 0 &&
         pending_cleanup_confirmation_required_)
         return Status::failure(ErrorCode::PermissionDenied,
@@ -799,6 +834,9 @@ Status MtpWireFileSystemProvider::create_atomic_writer(
     uint32_t storage_id = 0;
     if (!parse_storage_id(root_id, storage_id))
         return Status::failure(ErrorCode::InvalidArgument, "Invalid MTP storage identifier");
+    if (pending_upload_intent_unresolved_)
+        return Status::failure(ErrorCode::PermissionDenied,
+            "An unresolved pre-creation upload intent needs manual review before another upload");
     if (pending_upload_object_handle_ != 0 &&
         pending_cleanup_confirmation_required_)
         return Status::failure(ErrorCode::PermissionDenied,
@@ -811,7 +849,7 @@ Status MtpWireFileSystemProvider::create_atomic_writer(
         current_device_serial_, pending_upload_device_serial_,
         pending_cleanup_confirmation_required_, pending_cleanup_authorized_,
         pending_device_identity_verified_, pending_upload_restored_from_journal_,
-        journal_, require_durable_journal_));
+        pending_upload_intent_unresolved_, journal_, require_durable_journal_));
     return Status::success();
 }
 
