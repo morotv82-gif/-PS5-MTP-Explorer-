@@ -65,6 +65,7 @@ int main() {
     assert(browser.selected_entry()->name == "inside.bin");
     assert(browser.go_up(provider).ok());
     assert(browser.current_path().empty());
+    // Back restores the directory we entered, even after selection moved elsewhere.
     assert(browser.selected_entry()->object_id == "dir-a");
 
     assert(browser.move_selection(1));
