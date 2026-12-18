@@ -64,6 +64,29 @@ bool safe_file_name(const std::string& name) {
     }
     return true;
 }
+
+bool safe_relative_upload_name(const std::string& name) {
+    if (name.empty() || name.size() > kMaxFilenameSize || name.front() == '/' ||
+        name.find('\\0') != std::string::npos)
+        return false;
+    std::size_t start = 0;
+    while (start < name.size()) {
+        const std::size_t slash = name.find('/', start);
+        const std::size_t end = slash == std::string::npos ? name.size() : slash;
+        const std::size_t length = end - start;
+        if (length == 0 || (length == 1 && name[start] == '.') ||
+            (length == 2 && name[start] == '.' && name[start + 1] == '.'))
+            return false;
+        for (std::size_t i = start; i < end; ++i) {
+            const unsigned char ch = static_cast<unsigned char>(name[i]);
+            if (ch < 0x20 || ch == 0x7f || ch == '\\\\')
+                return false;
+        }
+        if (slash == std::string::npos) break;
+        start = slash + 1;
+    }
+    return true;
+}
 Status write_all(int fd, const std::uint8_t* bytes, std::size_t size) {
     std::size_t offset = 0;
     while (offset < size) {
@@ -180,8 +203,11 @@ Status PendingUploadJournal::load(PendingUploadJournalEntry& entry,
             entry.expected_size = get64(record + 32);
             entry.filename.assign(reinterpret_cast<const char*>(
                 record + header_size + serial_size), extra_size);
-            if (entry.filename.empty())
-                return Status::failure(ErrorCode::ProtocolError, "Upload intent filename is empty");
+            if (!safe_relative_upload_name(entry.filename) ||
+                entry.expected_size > static_cast<std::uint64_t>(
+                    std::numeric_limits<std::uint32_t>::max()) - 12u)
+                return Status::failure(ErrorCode::ProtocolError,
+                    "Upload intent filename or expected size is invalid");
         }
         found = true;
         previous_sequence = sequence;
@@ -257,9 +283,13 @@ Status PendingUploadJournal::append_intent(std::uint32_t storage_id,
                                            const std::string& device_serial) {
     if (!available())
         return Status::failure(ErrorCode::IoError, "Upload recovery journal directory is unavailable");
-    if (storage_id == 0 || filename.empty() || filename.size() > kMaxFilenameSize ||
-        device_serial.size() > kMaxSerialSize)
-        return Status::failure(ErrorCode::InvalidArgument, "Upload intent fields exceed journal limits");
+    if (storage_id == 0 || !safe_relative_upload_name(filename) ||
+        expected_size > static_cast<std::uint64_t>(
+            std::numeric_limits<std::uint32_t>::max()) - 12u ||
+        device_serial.size() > kMaxSerialSize ||
+        device_serial.find('\\0') != std::string::npos)
+        return Status::failure(ErrorCode::InvalidArgument,
+            "Upload intent filename, size, or device identity is invalid");
 
     PendingUploadJournalEntry previous{};
     bool found = false;
