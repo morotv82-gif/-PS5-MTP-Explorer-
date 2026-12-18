@@ -110,6 +110,10 @@ int main() {
         CopyConflictPolicy::Replace, result).ok());
     assert(destination.writer_state.replace);
 
+    assert(!copy_file_between_roots(source, "root", "source.bin", entry,
+        source, "root", true, "", {}, CopyConflictPolicy::Replace,
+        result).ok());
+
     assert(!copy_file_between_roots(source, "root", "../source.bin", entry,
         destination, "root", true, "", {}, CopyConflictPolicy::Skip,
         result).ok());
