@@ -49,6 +49,13 @@ public:
 };
 
 static bool cancel_now(void*) { return true; }
+static bool cancel_when_ready(void* context) {
+    return *static_cast<bool*>(context);
+}
+static void cancel_after_progress(void* context, std::uint64_t transferred,
+                                  std::uint64_t total) {
+    if (transferred == total) *static_cast<bool*>(context) = true;
+}
 
 int main() {
     assert(validate_relative_path("games/save data/file.bin").ok());
@@ -73,6 +80,16 @@ int main() {
         MemoryWriter writer;
         const auto result = copy_stream(reader, writer, "backup/data.bin", 7, false,
                                         cancel_now, nullptr);
+        assert(result.code == ErrorCode::Cancelled);
+        assert(writer.aborted && !writer.committed);
+    }
+    {
+        MemoryReader reader("payload");
+        MemoryWriter writer;
+        bool cancelled = false;
+        const auto result = copy_stream(reader, writer, "backup/data.bin", 7, false,
+                                        cancel_when_ready, &cancelled,
+                                        cancel_after_progress, &cancelled);
         assert(result.code == ErrorCode::Cancelled);
         assert(writer.aborted && !writer.committed);
     }
