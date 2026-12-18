@@ -65,7 +65,15 @@ Status TransferManager::run_next(TransferId& id) {
     status = task->operation(task->operation_context, report_progress, &progress,
                              check_cancelled, task.get());
 
-    if (status.ok() && !progress.error.ok()) status = progress.error;
+    if (status.ok() && !progress.error.ok()) {
+        if (status.side_effect_committed) {
+            status = Status::completed_with_warning(
+                "Transfer was published, but progress reporting failed: " +
+                progress.error.message);
+        } else {
+            status = progress.error;
+        }
+    }
     // Atomically close the cancellation window before finalizing the job.
     // A concurrent cancel either wins while the task is Running, or observes
     // Finishing and is rejected; it cannot report success after completion.
