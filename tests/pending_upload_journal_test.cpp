@@ -58,6 +58,35 @@ int main() {
         assert(entry.device_serial.empty());
     }
 
+    // Version 2 intent records coexist with the original version 1
+    // pending/cleared records and survive journal object recreation.
+    {
+        PendingUploadJournal journal(directory_fd);
+        assert(journal.store_intent(0x11223344u, 0xffffffffu, 4096,
+                                    "nested/photo.bin", "SERIAL-A").ok());
+    }
+    {
+        PendingUploadJournal recovered(directory_fd);
+        PendingUploadJournalEntry entry{};
+        bool found = false;
+        assert(recovered.load(entry, found).ok());
+        assert(found);
+        assert(entry.state == PendingUploadJournalState::Intent);
+        assert(entry.sequence == 3);
+        assert(entry.storage_id == 0x11223344u);
+        assert(entry.object_handle == 0);
+        assert(entry.parent_handle == 0xffffffffu);
+        assert(entry.expected_size == 4096);
+        assert(entry.filename == "nested/photo.bin");
+        assert(entry.device_serial == "SERIAL-A");
+        assert(recovered.store_pending(0x11223344u, 88u, "SERIAL-A").ok());
+        assert(recovered.load(entry, found).ok());
+        assert(entry.state == PendingUploadJournalState::Pending);
+        assert(entry.sequence == 4);
+        assert(entry.object_handle == 88u);
+        assert(recovered.mark_cleared().ok());
+    }
+
     // A torn/corrupt tail must fail closed; it must never be interpreted as a
     // valid pending object or silently erase the last durable state.
     const int journal_fd = ::openat(directory_fd, ".ps5-mtp-upload-journal",
