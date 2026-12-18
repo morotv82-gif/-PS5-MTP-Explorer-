@@ -115,6 +115,7 @@ if(MTP_EXPLORER_BUILD_PS5_GUI)
         platform/ps5/ps5_usb_fs_bulk.cpp
         platform/ps5/ps5_usb_mtp_device.cpp
         platform/ps5/ps5_usb_mtp_connection.cpp
+        platform/ps5/ps5_storage_root_registry.cpp
     )
     set_target_properties(ps5_mtp_explorer_gui PROPERTIES SUFFIX ".elf")
     target_include_directories(ps5_mtp_explorer_gui PRIVATE
