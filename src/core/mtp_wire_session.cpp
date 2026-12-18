@@ -244,6 +244,82 @@ MtpWireStatus mtp_wire_get_data(MtpWireSession* session, uint16_t operation,
     return status;
 }
 
+MtpWireStatus mtp_wire_object_read_begin(MtpWireSession* session,
+                                         uint32_t object_handle,
+                                         MtpWireObjectRead* reader) noexcept {
+    if (!session || !reader || !session->is_open || session->poisoned)
+        return failure(MtpWireError::InvalidArgument);
+    *reader = {};
+    uint32_t transaction = 0;
+    MtpWireStatus status = send_command(session, kGetObject, &object_handle, 1, &transaction);
+    if (!status.ok()) return status;
+
+    uint8_t raw[kMtpContainerHeaderSize]{};
+    status = read_exact(session, raw, sizeof(raw));
+    if (!status.ok()) {
+        session->poisoned = 1;
+        return status;
+    }
+    MtpContainerHeader data{};
+    if (!decode_mtp_container_header(raw, sizeof(raw), data, 0xffffffffu) ||
+        data.type != MtpContainerType::Data || data.code != kGetObject ||
+        data.transaction_id != transaction || data.length < kMtpContainerHeaderSize) {
+        session->poisoned = 1;
+        return failure(MtpWireError::ProtocolError);
+    }
+    reader->session = session;
+    reader->transaction_id = transaction;
+    reader->remaining_bytes = data.length - kMtpContainerHeaderSize;
+    reader->active = 1;
+    return {};
+}
+
+MtpWireStatus mtp_wire_object_read_finish(MtpWireObjectRead* reader) noexcept {
+    if (!reader || !reader->active || !reader->session ||
+        reader->remaining_bytes != 0)
+        return failure(MtpWireError::InvalidArgument);
+    MtpWireDataResponse response{};
+    MtpWireStatus status = read_response(reader->session, reader->transaction_id, &response);
+    if (!status.ok()) {
+        reader->session->poisoned = 1;
+        reader->active = 0;
+        return status;
+    }
+    reader->active = 0;
+    if (response.code != kResponseOk)
+        return failure(MtpWireError::ProtocolError);
+    return {};
+}
+
+MtpWireStatus mtp_wire_object_read(MtpWireObjectRead* reader, uint8_t* output,
+                                   size_t capacity, size_t* bytes_read) noexcept {
+    if (!reader || !reader->active || !reader->session || !bytes_read ||
+        (capacity && !output))
+        return failure(MtpWireError::InvalidArgument);
+    *bytes_read = 0;
+    if (reader->remaining_bytes == 0)
+        return mtp_wire_object_read_finish(reader);
+    if (capacity == 0) return failure(MtpWireError::InvalidArgument);
+
+    const size_t count = reader->remaining_bytes < capacity
+        ? reader->remaining_bytes : capacity;
+    MtpWireStatus status = read_exact(reader->session, output, count);
+    if (!status.ok()) {
+        reader->session->poisoned = 1;
+        reader->active = 0;
+        return status;
+    }
+    reader->remaining_bytes -= static_cast<uint32_t>(count);
+    *bytes_read = count;
+    return {};
+}
+
+void mtp_wire_object_read_abort(MtpWireObjectRead* reader) noexcept {
+    if (!reader || !reader->active) return;
+    if (reader->session) reader->session->poisoned = 1;
+    reader->active = 0;
+}
+
 MtpWireStatus mtp_wire_get_object_stream(MtpWireSession* session,
                                          uint32_t object_handle,
                                          MtpWireDataSink sink, void* sink_context,
