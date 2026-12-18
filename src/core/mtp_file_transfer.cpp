@@ -128,6 +128,22 @@ Status upload_file_to_mtp(MtpSession& session, FileReader& source,
         return Status::completed_with_warning(
             "Remote object was created, but uploaded byte accounting differs from declared size");
     }
+
+    // SendObject transmits exactly the declared byte count. Probe the local
+    // reader once more so a source larger than its metadata cannot silently
+    // produce a truncated remote object. The remote object is already
+    // published, so report a committed warning rather than a retryable error.
+    std::uint8_t extra = 0;
+    std::size_t extra_count = 0;
+    const Status eof_status = source.read(&extra, 1, extra_count);
+    if (!eof_status.ok()) {
+        return Status::completed_with_warning(
+            "Remote object was created, but the local source could not be verified at EOF");
+    }
+    if (extra_count != 0) {
+        return Status::completed_with_warning(
+            "Remote object was created using the declared size, but the local source contains additional data");
+    }
     return s;
 }
 
