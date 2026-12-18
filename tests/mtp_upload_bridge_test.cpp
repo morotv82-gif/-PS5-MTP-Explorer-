@@ -5,6 +5,7 @@
 #include <cassert>
 #include <cstdint>
 #include <vector>
+#include <utility>
 
 using namespace mtp_explorer;
 
@@ -56,7 +57,7 @@ struct Reader final : FileReader {
         if (fail) return Status::failure(ErrorCode::IoError, "injected source failure");
         const auto left = bytes.size() - offset;
         count = std::min({capacity, chunk_limit, left});
-        std::copy_n(bytes.data() + offset, count, out);
+        if (count != 0) std::copy_n(bytes.data() + offset, count, out);
         offset += count;
         return Status::success();
     }
