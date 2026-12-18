@@ -63,7 +63,7 @@ private:
     static void report_progress(void* context, std::uint64_t transferred,
                                 std::uint64_t total);
     static bool check_cancelled(void* context);
-    Task* find_task(TransferId id) noexcept;
+    std::shared_ptr<Task> find_task(TransferId id) noexcept;
     void erase_task(TransferId id);
 
     TransferClock clock_{nullptr};
@@ -71,7 +71,7 @@ private:
     TransferCoordinator coordinator_;
     std::vector<std::unique_ptr<Task>> tasks_;
     // Stable task allocation lets cancel() set this flag while an operation is running.
-    std::atomic<Task*> running_task_{nullptr};
+    std::shared_ptr<Task> running_task_;
 };
 
 } // namespace mtp_explorer
