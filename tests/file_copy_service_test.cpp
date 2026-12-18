@@ -26,24 +26,30 @@ private:
     std::size_t offset_{0};
 };
 
+struct WriterState {
+    bool began{false}, committed{false}, aborted{false}, replace{false};
+    std::string path;
+    std::uint64_t expected{0};
+    std::vector<std::uint8_t> bytes;
+};
+
 class MemoryWriter final : public AtomicFileWriter {
 public:
+    explicit MemoryWriter(WriterState& state) : state_(state) {}
     Status begin(const std::string& path, std::uint64_t size,
                  bool replace) override {
-        began = true; path_ = path; expected_ = size; replace_ = replace;
-        bytes_.clear(); return Status::success();
+        state_.began = true; state_.path = path; state_.expected = size; state_.replace = replace;
+        state_.bytes.clear(); return Status::success();
     }
     Status write(const std::uint8_t* data, std::size_t size,
                  std::size_t& written) override {
-        bytes_.insert(bytes_.end(), data, data + size);
+        state_.bytes.insert(state_.bytes.end(), data, data + size);
         written = size; return Status::success();
     }
-    Status commit() override { committed = true; return Status::success(); }
-    void abort() noexcept override { aborted = true; bytes_.clear(); }
-    bool began{false}, committed{false}, aborted{false}, replace_{false};
-    std::string path_;
-    std::uint64_t expected_{0};
-    std::vector<std::uint8_t> bytes_;
+    Status commit() override { state_.committed = true; return Status::success(); }
+    void abort() noexcept override { state_.aborted = true; state_.bytes.clear(); }
+private:
+    WriterState& state_;
 };
 
 class FakeProvider final : public FileSystemProvider {
@@ -69,13 +75,12 @@ public:
                                std::unique_ptr<AtomicFileWriter>& writer) override {
         if (root != "root")
             return Status::failure(ErrorCode::InvalidArgument, "unexpected destination");
-        auto value = std::make_unique<MemoryWriter>();
-        last_writer = value.get();
+        auto value = std::make_unique<MemoryWriter>(writer_state);
         writer = std::move(value);
         return Status::success();
     }
     std::vector<std::uint8_t> data_;
-    MemoryWriter* last_writer{nullptr};
+    WriterState writer_state;
 };
 
 int main() {
@@ -91,9 +96,9 @@ int main() {
         CopyConflictPolicy::Rename, result).ok());
     assert(!result.skipped);
     assert(result.destination_relative_path == "backup/copy (1).bin");
-    assert(destination.last_writer && destination.last_writer->committed);
-    assert(destination.last_writer->bytes_ == bytes);
-    assert(!destination.last_writer->replace_);
+    assert(destination.writer_state.committed);
+    assert(destination.writer_state.bytes == bytes);
+    assert(!destination.writer_state.replace);
 
     assert(copy_file_between_roots(source, "root", "source.bin", entry,
         destination, "root", true, "backup", existing,
@@ -103,7 +108,7 @@ int main() {
     assert(copy_file_between_roots(source, "root", "source.bin", entry,
         destination, "root", true, "backup", existing,
         CopyConflictPolicy::Replace, result).ok());
-    assert(destination.last_writer->replace_);
+    assert(destination.writer_state.replace);
 
     assert(!copy_file_between_roots(source, "root", "../source.bin", entry,
         destination, "root", true, "", {}, CopyConflictPolicy::Skip,
