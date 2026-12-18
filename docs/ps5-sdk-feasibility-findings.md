@@ -415,8 +415,8 @@ capacity structures with UTF-8 filename, date, description, and volume fields.
 The wire wrappers now issue the MTP GetStorageIDs (0x1004), GetStorageInfo
 (0x1005), GetObjectHandles (0x1007), and GetObjectInfo (0x1008) operations,
 validate the final OK response, and pass data through caller-owned bounded
-buffers. Object handle queries accept storage ID, format, association type,
-and parent handle filters. The API uses no heap allocation and is included in
+buffers. Object handle queries use the standard three parameters: storage ID, object
+format code, and association/parent object handle. The API uses no heap allocation and is included in
 the PS5 SDK compile/link probe.
 
 Host tests cover storage-ID and object-handle arrays, capacity failures,
