@@ -58,7 +58,9 @@ static void record_progress(void* opaque, std::uint64_t transferred,
 
 struct FakeWire {
     uint8_t input[4096]{};
-    size_t input_size{0}, input_offset{0}, max_chunk{2};\n    uint8_t output[4096]{};\n    size_t output_size{0};
+    size_t input_size{0}, input_offset{0}, max_chunk{2};
+    uint8_t output[4096]{};
+    size_t output_size{0};
 };
 static void append(FakeWire& f,const uint8_t* p,size_t n) {
     assert(f.input_size+n<=sizeof(f.input));
