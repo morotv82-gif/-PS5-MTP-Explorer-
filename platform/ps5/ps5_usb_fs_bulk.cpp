@@ -141,7 +141,7 @@ int ps5_usb_fs_bulk_init(Ps5UsbFsBulkDevice* device, int fd,
     }
     device->opened[PS5_USB_IN_INDEX] = 1;
 
-    memset(&open_request, 0, sizeof(open_request));
+    open_request = {};
     open_request.ep_index = PS5_USB_OUT_INDEX;
     open_request.ep_no = bulk_out_address;
     open_request.max_bufsize = buffer_capacity;
