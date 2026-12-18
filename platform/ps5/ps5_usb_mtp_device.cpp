@@ -122,7 +122,7 @@ int ps5_usb_mtp_open_first(Ps5UsbMtpDevice* device,
                 mtp_interface.bulk_out_endpoint, bulk_buffer_capacity);
             if (bulk_error != 0) {
                 last_error = bulk_error;
-                close_candidate(fd, 1, interface_number);
+                close_candidate(fd, claimed, interface_index);
                 device->bulk.fd = -1;
                 continue;
             }
