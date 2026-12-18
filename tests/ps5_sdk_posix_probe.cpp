@@ -30,15 +30,24 @@ extern "C" int ps5_openat_import(int directory_fd,
 using PosixOpenAtDeclaration = decltype(&::openat);
 using DupFunction = int (*)(int);
 using CloseFunction = int (*)(int);
+using FsyncFunction = int (*)(int);
+using RenameAtFunction = int (*)(int, const char*, int, const char*);
+using UnlinkAtFunction = int (*)(int, const char*, int);
 
 static auto openat_import = &ps5_openat_import;
 static DupFunction duplicate_fd = &::dup;
 static CloseFunction close_fd = &::close;
+static FsyncFunction sync_fd = &::fsync;
+static RenameAtFunction rename_at = &::renameat;
+static UnlinkAtFunction unlink_at = &::unlinkat;
 
 extern "C" int payload_main(struct payload_args*) {
     (void)sizeof(PosixOpenAtDeclaration);
     (void)openat_import;
     (void)duplicate_fd;
     (void)close_fd;
+    (void)sync_fd;
+    (void)rename_at;
+    (void)unlink_at;
     return 0;
 }
