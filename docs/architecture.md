@@ -40,7 +40,7 @@ For implementation planning, the Android phone is treated as already connected t
 4. Higher-level operations query device information, storage IDs/info, object handles, and object metadata.
 5. Object data moves in bounded chunks between the phone and PS5 storage.
 
-MTP framing, session transactions, device/storage/object metadata queries, directory listing, GetObject streaming, and SendObjectInfo/SendObject upload are implemented independently from the USB adapter. File-transfer bridge functions now connect those MTP streams to generic readers and atomic writers. The concrete PS5 USB and filesystem adapters remain pending.
+MTP framing, session transactions, device/storage/object metadata queries, directory listing, GetObject streaming, and SendObjectInfo/SendObject upload are implemented independently from the USB adapter. File-transfer bridge functions connect those MTP streams to generic readers and atomic writers. The PS5 USB adapter and rooted POSIX filesystem provider are implemented and compile/link in the full Payload SDK build; their runtime behavior and mount assumptions still require physical-console validation.
 
 ## PS5 build and runtime strategy
 
