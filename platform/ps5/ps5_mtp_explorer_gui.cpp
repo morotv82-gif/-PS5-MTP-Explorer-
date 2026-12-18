@@ -189,9 +189,9 @@ struct CopyUiContext {
     std::uint64_t total{0};
 };
 
-int copy_cancel_check(void* opaque) {
+bool copy_cancel_check(void* opaque) {
     auto* state = static_cast<CopyUiContext*>(opaque);
-    if (!state) return 1;
+    if (!state) return true;
     SDL_PumpEvents();
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
@@ -202,7 +202,7 @@ int copy_cancel_check(void* opaque) {
         state->cancelled = true;
     const Uint8* keys = SDL_GetKeyboardState(nullptr);
     if (keys && keys[SDL_SCANCODE_ESCAPE]) state->cancelled = true;
-    return state->cancelled ? 1 : 0;
+    return state->cancelled;
 }
 
 void copy_progress(void* opaque, std::uint64_t transferred,
