@@ -202,13 +202,13 @@ The bounded recursive planner, sequential execution API, and PS5 GUI integration
 
 - `directory_copy_planner_test`: nested paths, empty folders, existing destination directories, conflict renaming, unsupported/unreadable entries, traversal-like names, and configured limits.
 - `directory_copy_execution_test`: nested payload bytes, empty-directory preservation, rename-on-conflict without overwriting, failure after one successful file, partial-result reporting, and cancellation during a large file transfer with temporary-writer abort.
-- `mtp_wire_file_system_provider_test`: rejects mismatched SendObjectInfo storage/parent/object response tuples before payload transmission, and verifies MTP folder creation uses Association format with Generic Folder association.
+- `mtp_wire_file_system_provider_test`: rejects mismatched SendObjectInfo storage/parent/object response tuples before file payload transmission; verifies MTP folder creation uses Association format with Generic Folder association; verifies existing folders are reused, file-name conflicts are rejected, and malformed folder response tuples fail closed.
 - Existing MTP wire-session tests cover cancellation at the end of a payload and mid-stream cancellation behavior. Existing POSIX and composite-provider tests cover rooted directory creation, symlink/path safety, and provider forwarding.
 
 ### Latest verification
 
-- Host Tests run #581 passed all 38 CTest targets, including zero-byte recursive copies, partial-directory cancellation, read-only task rejection, and planner-to-task mapping checks: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50358880545
-- PS5 SDK POSIX and MTP probes run #434 passed: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50358880510
+- Host Tests run #583 passed all 38 CTest targets, including MTP folder reuse/conflict/malformed-response cases: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50359197042
+- PS5 SDK POSIX and MTP probes run #436 passed: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50359197090
 - PS5 Payload SDK Full C++ Core Build run #92 passed full C++ core/GUI compilation and linking, ELF verification, and uploaded both payload artifacts (`ps5-mtp-diagnostic-payload` and `ps5-mtp-explorer-gui`): https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50358811767
 
 ### Remaining acceptance work
