@@ -4,7 +4,7 @@
 
 The deliverable is a PS5 homebrew program for the user's PS5 environment (currently reported as firmware 13.60 with etaHEN). It is not a desktop application, Android app, or PS4 executable.
 
-For implementation planning, the Android phone is treated as already connected through a working PS5 USB Host path. The code therefore proceeds against a transport contract rather than blocking on proving whether a physical link can exist. The final adapter still must be bound to the actual PS5 runtime API and validated on-console.
+For implementation planning, the Android phone is treated as connected through a potential PS5 USB Host path. The code proceeds against a transport contract; an experimental adapter now uses the pinned SDK's USB FS ioctls and `/dev/ugen*` discovery. Whether those device nodes, interface operations, and endpoint transfers work on the target firmware remains unverified and must be validated on-console.
 
 ## Layers
 
