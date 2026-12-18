@@ -92,7 +92,7 @@ int main() {
     // endpoint completion, not invalid caller arguments.
     fake.read_error = EINVAL;
     transferred = 99;
-    const stale_completion = context.transport().bulk_read(
+    const Status stale_completion = context.transport().bulk_read(
         context.transport().context, &byte, 1, transferred);
     assert(!stale_completion.ok() &&
            stale_completion.code == ErrorCode::IoError);
