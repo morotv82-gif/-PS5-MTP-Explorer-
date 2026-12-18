@@ -368,6 +368,7 @@ Status MtpSession::upload_object(const MtpObjectInfoUpload& upload,
                                  std::uint32_t& object_handle,
                                  MtpCancelCheck is_cancelled,
                                  void* cancel_context) {
+    object_handle = 0;
     if (!open_)
         return Status::failure(ErrorCode::InvalidArgument, "Open the MTP session first");
     if (!source)
