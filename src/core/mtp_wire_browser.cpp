@@ -1,5 +1,7 @@
 #include "mtp_explorer/mtp_wire_browser.hpp"
 
+#include <cstdio>
+
 namespace mtp_explorer {
 namespace {
 MtpWireStatus invalid() noexcept { return {MtpWireError::InvalidArgument, 0}; }
@@ -121,9 +123,24 @@ MtpWireStatus mtp_wire_browser_get_page(MtpWireBrowser* browser, size_t page_off
         const uint32_t handle = browser->object_handles[page_offset + i];
         MtpWireStatus status = mtp_wire_get_object_info(browser->session, handle,
                                                          &browser->dataset, &info);
-        if (!status.ok()) return status;
         MtpWireBrowserEntry entry{};
         entry.handle = handle;
+        if (!status.ok()) {
+            // A device-side rejection or malformed per-object metadata does
+            // not invalidate the already-read handle list. Keep the entry
+            // visible but non-actionable; transport/session failures remain fatal.
+            if (!browser->session || browser->session->poisoned ||
+                (status.error != MtpWireError::ProtocolError &&
+                 status.error != MtpWireError::MalformedDataset &&
+                 status.error != MtpWireError::OutputTooSmall))
+                return status;
+            entry.metadata_valid = 0;
+            std::snprintf(entry.filename, sizeof(entry.filename),
+                          "Unavailable object #%u", static_cast<unsigned>(handle));
+            entries[i] = entry;
+            ++*entries_written;
+            continue;
+        }
         entry.size_bytes = info.compressed_size;
         entry.parent_handle = info.parent_object;
         entry.object_format = info.object_format;
