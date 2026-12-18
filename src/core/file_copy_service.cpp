@@ -6,6 +6,27 @@
 
 namespace mtp_explorer {
 
+Status execute_file_copy_task(void* opaque, TransferProgress progress,
+                              void* progress_context, CancelCheck is_cancelled,
+                              void* cancel_context) {
+    if (!opaque)
+        return Status::failure(ErrorCode::InvalidArgument,
+                               "File-copy task context is missing");
+    auto& task = *static_cast<FileCopyTaskContext*>(opaque);
+    if (!task.source_provider || !task.destination_provider)
+        return Status::failure(ErrorCode::InvalidArgument,
+                               "File-copy task providers are missing");
+    if (task.conflict_policy == CopyConflictPolicy::Skip)
+        return Status::failure(ErrorCode::InvalidArgument,
+                               "Resolve skipped conflicts before enqueueing a transfer");
+    return copy_file_between_roots(
+        *task.source_provider, task.source_root_id, task.source_relative_path,
+        task.source_entry, *task.destination_provider, task.destination_root_id,
+        task.destination_root_writable, task.destination_directory,
+        task.existing_relative_paths, task.conflict_policy, task.result,
+        is_cancelled, cancel_context, progress, progress_context);
+}
+
 Status copy_file_between_roots(
     FileSystemProvider& source_provider,
     const std::string& source_root_id,
