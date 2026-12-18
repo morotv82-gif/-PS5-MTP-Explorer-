@@ -1,6 +1,7 @@
 #pragma once
 #include "mtp_explorer/file_entry.hpp"
 #include "mtp_explorer/filesystem_provider.hpp"
+#include "mtp_explorer/file_copy_service.hpp"
 #include "mtp_explorer/result.hpp"
 #include <cstddef>
 #include <string>
@@ -31,6 +32,15 @@ Status plan_directory_copy(
     bool destination_root_writable, const std::string& destination_directory,
     const DirectoryCopyLimits& limits, DirectoryCopyPlan& plan,
     CancelCheck cancel_check = nullptr, void* cancel_context = nullptr);
+
+// Converts one preflighted file into a no-overwrite TransferManager task.
+// The source path remains unchanged; the planner-selected destination basename
+// is applied only to the destination-facing FileEntry name.
+Status make_directory_copy_task_context(
+    const DirectoryCopyFile& file,
+    FileSystemProvider& source_provider, const std::string& source_root_id,
+    FileSystemProvider& destination_provider, const std::string& destination_root_id,
+    bool destination_root_writable, FileCopyTaskContext& task);
 
 struct DirectoryCopyExecutionResult {
     std::size_t created_directories{0};
