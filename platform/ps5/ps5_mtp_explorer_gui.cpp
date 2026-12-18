@@ -618,6 +618,17 @@ void apply_action(
         const mtp_explorer::Status status = root_view
             ? model.load_roots(*provider) : model.refresh(*provider);
         status_message = status.ok() ? "REFRESH COMPLETE" : "REFRESH FAILED - " + status.message;
+        if (!status.ok() && connection.connected && connection.session.poisoned) {
+            // A failed transaction poisoned the USB/MTP stream. Release the
+            // old endpoint ownership now; the next Refresh performs a new scan.
+            ps5_usb_mtp_connection_lost(&connection);
+            rebuild_composite_provider(nullptr, ps5_provider, composite);
+            model = mtp_explorer::FileBrowserModel{};
+            if (composite) (void)model.load_roots(*composite);
+            root_view = true;
+            root_selection = 0;
+            status_message = "ANDROID MTP CONNECTION LOST - PRESS REFRESH TO RECONNECT; PS5 STORAGE REMAINS AVAILABLE";
+        }
         return;
     }
 
