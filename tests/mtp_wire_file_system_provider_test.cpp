@@ -338,7 +338,13 @@ int main(){
     assert(provider.pending_upload_device_serial()=="SERIAL-A");
     assert(provider.current_device_serial().empty());
     assert(provider.pending_upload_intent_unresolved());
+    std::fprintf(stderr, "after reconnect enumerate output=%zu unresolved=%d pending=%d\\n",
+        reconnected_fake.output_size, provider.pending_upload_intent_unresolved() ? 1 : 0,
+        provider.has_pending_upload_cleanup() ? 1 : 0);
     assert(provider.acknowledge_pending_upload_intent_reviewed().ok());
+    std::fprintf(stderr, "after acknowledge output=%zu unresolved=%d pending=%d\\n",
+        reconnected_fake.output_size, provider.pending_upload_intent_unresolved() ? 1 : 0,
+        provider.has_pending_upload_cleanup() ? 1 : 0);
     assert(!provider.has_pending_upload_cleanup());
     PendingUploadJournalEntry cleaned_record{};
     bool cleaned_record_found = false;
@@ -348,6 +354,7 @@ int main(){
 
     std::unique_ptr<AtomicFileWriter> mismatched_writer;
     assert(provider.create_atomic_writer("287454020",mismatched_writer).ok());
+    std::fprintf(stderr, "after create writer output=%zu\\n", reconnected_fake.output_size);
     MemoryReader mismatched_source(upload_bytes);
     const Status mismatched_status=copy_stream(
         mismatched_source,*mismatched_writer,"bad-parent.bin",upload_bytes.size(),false);
