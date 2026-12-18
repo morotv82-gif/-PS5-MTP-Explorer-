@@ -162,6 +162,10 @@ MtpWireStatus mtp_wire_session_open(MtpWireSession* session) noexcept {
     status = read_response(session, transaction, &response);
     if (!status.ok()) { session->poisoned = 1; return status; }
     if (response.code != kResponseOk) return failure(MtpWireError::ProtocolError);
+    if (response.parameter_count != 0) {
+        session->poisoned = 1;
+        return failure(MtpWireError::ProtocolError);
+    }
     session->is_open = 1;
     return {};
 }
@@ -177,6 +181,10 @@ MtpWireStatus mtp_wire_session_close(MtpWireSession* session) noexcept {
     status = read_response(session, transaction, &response);
     if (!status.ok()) { session->poisoned = 1; return status; }
     if (response.code != kResponseOk) return failure(MtpWireError::ProtocolError);
+    if (response.parameter_count != 0) {
+        session->poisoned = 1;
+        return failure(MtpWireError::ProtocolError);
+    }
     session->is_open = 0;
     return {};
 }
