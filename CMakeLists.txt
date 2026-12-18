@@ -254,8 +254,9 @@ if(MTP_EXPLORER_BUILD_TESTS)
     target_link_libraries(transfer_coordinator_test PRIVATE mtp_explorer_core)
     add_test(NAME transfer_coordinator_test COMMAND transfer_coordinator_test)
 
+    find_package(Threads REQUIRED)
     add_executable(transfer_manager_test tests/transfer_manager_test.cpp)
-    target_link_libraries(transfer_manager_test PRIVATE mtp_explorer_core)
+    target_link_libraries(transfer_manager_test PRIVATE mtp_explorer_core Threads::Threads)
     add_test(NAME transfer_manager_test COMMAND transfer_manager_test)
 
     add_executable(file_transfer_test tests/file_transfer_test.cpp)
