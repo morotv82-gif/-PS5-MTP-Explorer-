@@ -8,6 +8,7 @@ add_library(mtp_explorer_core
     src/core/transfer_queue.cpp
     src/core/transfer_rate_meter.cpp
     src/core/transfer_queue_view.cpp
+    src/core/transfer_coordinator.cpp
     src/core/file_transfer.cpp
     src/core/mtp_file_transfer.cpp
     src/core/file_browser_model.cpp
@@ -43,6 +44,10 @@ if(MTP_EXPLORER_BUILD_TESTS)
     add_executable(transfer_queue_view_test tests/transfer_queue_view_test.cpp)
     target_link_libraries(transfer_queue_view_test PRIVATE mtp_explorer_core)
     add_test(NAME transfer_queue_view_test COMMAND transfer_queue_view_test)
+
+    add_executable(transfer_coordinator_test tests/transfer_coordinator_test.cpp)
+    target_link_libraries(transfer_coordinator_test PRIVATE mtp_explorer_core)
+    add_test(NAME transfer_coordinator_test COMMAND transfer_coordinator_test)
 
     add_executable(file_transfer_test tests/file_transfer_test.cpp)
     target_link_libraries(file_transfer_test PRIVATE mtp_explorer_core)
