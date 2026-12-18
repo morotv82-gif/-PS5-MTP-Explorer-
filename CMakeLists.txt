@@ -65,6 +65,7 @@ if(MTP_EXPLORER_BUILD_PS5_POSIX_PROBE)
         "${CMAKE_CURRENT_SOURCE_DIR}/platform/ps5"
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
     )
+    target_compile_options(ps5_sdk_usb_ioctl_probe PRIVATE -fno-exceptions -fno-rtti)
     target_link_directories(ps5_sdk_usb_ioctl_probe PRIVATE "$ENV{PS5SDK}/lib")
     target_link_libraries(ps5_sdk_usb_ioctl_probe PRIVATE ps5sdk_crt)
 
