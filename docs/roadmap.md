@@ -49,8 +49,12 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - Provider-neutral file-browser state for root selection, directory navigation, refresh, stable selection, and controller-style movement.
 - Architecture and roadmap explicitly target PS5 homebrew.
 
+## Verification status
+
+- The latest confirmed GitHub Actions run before the newest failure-injection test additions is run 50193616992: configure, build, and all 19 CTest targets passed.
+- Additional regression cases now cover cancellation after the final data byte, source read failure, destination begin/write failure, and commit failure. These newest additions still require their own CI result.
+
 Still pending:
-- Host CMake build and all 19 CTest tests passed in GitHub Actions run 50192941492 on 18 Dec 2026. The self-copy regression guard is included in the latest pending CI run.
 - Safe large-directory limits and robust per-entry error policy; GetObjectHandles returns one dataset and no unsupported pagination is assumed.
 - Expand fake-transport coverage for upload bridge edge cases and malformed device responses.
 - Implement the concrete PS5 USB Host adapter against a verified runtime API.
