@@ -163,14 +163,16 @@ public:
                         std::string& current_device_serial,
                         std::string& pending_device_serial,
                         bool& pending_cleanup_confirmation_required,
-                        bool& pending_cleanup_authorized) noexcept
+                        bool& pending_cleanup_authorized,
+                        bool& pending_device_identity_verified) noexcept
         : browser_(browser), storage_id_(storage_id),
           pending_storage_id_(pending_storage_id),
           pending_object_handle_(pending_object_handle),
           current_device_serial_(current_device_serial),
           pending_device_serial_(pending_device_serial),
           pending_cleanup_confirmation_required_(pending_cleanup_confirmation_required),
-          pending_cleanup_authorized_(pending_cleanup_authorized) {}
+          pending_cleanup_authorized_(pending_cleanup_authorized),
+          pending_device_identity_verified_(pending_device_identity_verified) {}
     ~MtpWireUploadWriter() override { abort(); }
 
     Status begin(const std::string& relative_path, std::uint64_t expected_size,
@@ -283,6 +285,7 @@ public:
         pending_device_serial_ = current_device_serial_;
         pending_cleanup_confirmation_required_ = false;
         pending_cleanup_authorized_ = false;
+        pending_device_identity_verified_ = !current_device_serial_.empty();
         wire = mtp_wire_send_object_stream(browser_.session, expected_size_,
             read_spool, &source, &MtpWireUploadWriter::cancel_callback, this,
             progress_callback_, progress_context_);
@@ -303,6 +306,7 @@ public:
                     pending_device_serial_.clear();
                     pending_cleanup_confirmation_required_ = false;
                     pending_cleanup_authorized_ = false;
+                    pending_device_identity_verified_ = false;
                     return transfer_failure;
                 }
                 transfer_failure.message +=
@@ -321,6 +325,7 @@ public:
         pending_device_serial_.clear();
         pending_cleanup_confirmation_required_ = false;
         pending_cleanup_authorized_ = false;
+        pending_device_identity_verified_ = false;
         std::fclose(spool_);
         spool_ = nullptr;
         begun_ = false;
@@ -605,7 +610,8 @@ Status MtpWireFileSystemProvider::create_atomic_writer(
     writer.reset(new MtpWireUploadWriter(browser_, storage_id,
         pending_upload_storage_id_, pending_upload_object_handle_,
         current_device_serial_, pending_upload_device_serial_,
-        pending_cleanup_confirmation_required_, pending_cleanup_authorized_));
+        pending_cleanup_confirmation_required_, pending_cleanup_authorized_,
+        pending_device_identity_verified_));
     return Status::success();
 }
 
