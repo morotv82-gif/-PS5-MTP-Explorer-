@@ -41,9 +41,14 @@ int main() {
     assert(parse_mtp_object_info(data.data(), data.size(), parsed).ok());
     assert(parsed.filename == upload.filename);
 
-    const char* invalid_names[] = {"", "../x", "a/b", "a\\b", "badÀ¯",
-                                   "badí ", "badô"};
-    for (const char* name : invalid_names) {
+    const std::string invalid_names[] = {
+        "", "../x", "a/b", "a\\b",
+        std::string("bad") + static_cast<char>(0xc0) + static_cast<char>(0xaf),
+        std::string("bad") + static_cast<char>(0xed) + static_cast<char>(0xa0) + static_cast<char>(0x80),
+        std::string("bad") + static_cast<char>(0xf4) + static_cast<char>(0x90) +
+            static_cast<char>(0x80) + static_cast<char>(0x80)
+    };
+    for (const std::string& name : invalid_names) {
         upload.filename = name;
         assert(!build_mtp_object_info_dataset(upload, data).ok());
     }
