@@ -22,14 +22,18 @@ The repository now contains an experimental PS5 USB Host adapter using the pinne
 
 - Provider-neutral file, storage-root, browser, and transfer models.
 - MTP container parsing, bounded dataset validation, USB bulk transport contracts, session handling, and storage/object enumeration.
+- Raw USB descriptor matching selects the MTP bulk IN/OUT pair, ignores optional interrupt event endpoints, and rejects zero-number or reserved-bit-invalid bulk endpoint descriptors.
 - Streamed MTP downloads and uploads with fixed-size buffers, partial-I/O handling, progress, cancellation, and exact-size checks.
-- Upload response validation, safe UTF-8/UTF-16LE ObjectInfo handling, same-device cleanup checks, and fail-closed handling for malformed or mismatched responses.
+- Upload response validation, safe UTF-8/UTF-16LE ObjectInfo handling, session-bound cleanup, journal-backed stale-handle review, and fail-closed handling for malformed or mismatched responses.
 - A rooted POSIX filesystem provider with descriptor-relative traversal, symlink protections, temporary writes, and no-overwrite atomic publication.
 - A PS5 USB host adapter, runtime storage-root registry, and SDL2/DualSense GUI payload.
 - Cross-provider browsing and file transfers between Android MTP storage and discovered PS5 storage roots.
 - A provider-neutral transfer queue with progress, average speed, ETA, cancellation, and partial-result reporting.
 - Bounded recursive directory-copy planning and execution, including nested and empty folders, existing-directory reuse, conflict renaming, and configurable depth/entry/job limits.
-- Latest Host CI run #760 passed all 39 CTest targets. The PS5 SDK POSIX/MTP probe run #600 and full Payload SDK core build run #172 also passed; the latter compiled and linked the complete core and GUI and uploaded both ELF artifacts. These results do not replace physical-console testing.
+- Latest Host CI run #766 passed all 39 CTest targets, including malformed bulk endpoint and optional MTP interrupt-event endpoint cases: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50408783838
+- PS5 SDK POSIX/MTP probe run #606 passed on the same test commit: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50408783960
+- Full PS5 Payload SDK build run #174 passed on source commit 87e103e1c2ab1f233ffe5351aaf2293eaec01a57 (the later commit 7229855 added tests only). It compiled and linked the complete core and GUI, verified both ELF files, and uploaded `ps5-mtp-explorer-gui` (938,748 bytes) and `ps5-mtp-diagnostic-payload` (339,504 bytes): https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50408778897
+- These CI results do not replace physical-console testing.
 
 ## Remaining work
 
