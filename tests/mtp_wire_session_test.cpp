@@ -81,6 +81,17 @@ struct Source {
     std::size_t size{0};
     std::size_t offset{0};
 };
+struct CancelAfterFinalProgress {
+    bool cancelled{false};
+};
+static int cancel_after_final_progress(void* opaque) {
+    return static_cast<CancelAfterFinalProgress*>(opaque)->cancelled ? 1 : 0;
+}
+static void cancel_when_complete(void* opaque, std::uint64_t transferred,
+                                 std::uint64_t total) {
+    if (transferred == total)
+        static_cast<CancelAfterFinalProgress*>(opaque)->cancelled = true;
+}
 static int produce(void* opaque, std::uint8_t* output,
                    std::size_t capacity, std::size_t* produced) {
     auto& source = *static_cast<Source*>(opaque);
@@ -229,5 +240,29 @@ int main() {
     assert(mtp_wire_delete_object(&failed_upload_session, 0x1234).ok());
     assert(mtp_wire_session_close(&failed_upload_session).ok());
     assert(failed_upload.input_offset == failed_upload.input_size);
+
+    // Cancellation requested by the final progress notification must consume
+    // the SendObject response and leave the channel usable for DeleteObject.
+    FakeWire cancelled_at_end;
+    append_response(cancelled_at_end, 0);
+    append_response(cancelled_at_end, 1);
+    append_response(cancelled_at_end, 2);
+    append_response(cancelled_at_end, 3);
+    MtpWireSession cancelled_at_end_session{};
+    mtp_wire_session_init(&cancelled_at_end_session,
+                          {&cancelled_at_end, fake_write, fake_read});
+    assert(mtp_wire_session_open(&cancelled_at_end_session).ok());
+    Source final_source{upload, sizeof(upload), 0};
+    CancelAfterFinalProgress cancel_state{};
+    const MtpWireStatus cancelled_status = mtp_wire_send_object_stream(
+        &cancelled_at_end_session, sizeof(upload), produce, &final_source,
+        cancel_after_final_progress, &cancel_state,
+        cancel_when_complete, &cancel_state);
+    assert(!cancelled_status.ok());
+    assert(cancelled_status.error == MtpWireError::Cancelled);
+    assert(!cancelled_at_end_session.poisoned);
+    assert(mtp_wire_delete_object(&cancelled_at_end_session, 0x1234).ok());
+    assert(mtp_wire_session_close(&cancelled_at_end_session).ok());
+    assert(cancelled_at_end.input_offset == cancelled_at_end.input_size);
     return 0;
 }
