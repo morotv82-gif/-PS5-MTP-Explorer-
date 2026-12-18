@@ -401,6 +401,7 @@ Status MtpWireFileSystemProvider::cleanup_pending_upload() {
     if (pending_upload_object_handle_ == 0) {
         pending_cleanup_confirmation_required_ = false;
         pending_cleanup_authorized_ = false;
+        pending_device_identity_verified_ = false;
         return Status::success();
     }
     if (!browser_.session || !browser_.session->is_open || browser_.session->poisoned) {
@@ -408,7 +409,10 @@ Status MtpWireFileSystemProvider::cleanup_pending_upload() {
             "An incomplete MTP upload is awaiting cleanup; reconnect the device and retry");
     }
 
-    if (!pending_cleanup_authorized_) {
+    if (pending_cleanup_confirmation_required_ && !pending_cleanup_authorized_)
+        return Status::success();
+
+    if (!pending_cleanup_authorized_ && !pending_device_identity_verified_) {
         std::string connected_serial;
         const Status identity = read_device_serial(browser_.session, connected_serial);
         if (identity.ok()) current_device_serial_ = connected_serial;
@@ -426,6 +430,7 @@ Status MtpWireFileSystemProvider::cleanup_pending_upload() {
             pending_cleanup_confirmation_required_ = true;
             return Status::success();
         }
+        pending_device_identity_verified_ = true;
     }
     pending_cleanup_confirmation_required_ = false;
     const MtpWireStatus cleanup =
@@ -439,6 +444,7 @@ Status MtpWireFileSystemProvider::cleanup_pending_upload() {
     pending_upload_device_serial_.clear();
     pending_cleanup_confirmation_required_ = false;
     pending_cleanup_authorized_ = false;
+    pending_device_identity_verified_ = false;
     return Status::success();
 }
 
