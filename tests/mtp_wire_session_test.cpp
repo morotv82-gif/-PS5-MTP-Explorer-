@@ -243,6 +243,11 @@ int main() {
     assert(!send_failed.ok());
     assert(send_failed.error == MtpWireError::ProtocolError);
     assert(!failed_upload_session.poisoned);
+    const std::size_t before_invalid_delete = failed_upload.output_size;
+    const MtpWireStatus invalid_delete = mtp_wire_delete_object(
+        &failed_upload_session, UINT32_MAX);
+    assert(invalid_delete.error == MtpWireError::InvalidArgument);
+    assert(failed_upload.output_size == before_invalid_delete);
     assert(mtp_wire_delete_object(&failed_upload_session, 0x1234).ok());
     assert(mtp_wire_session_close(&failed_upload_session).ok());
     assert(failed_upload.input_offset == failed_upload.input_size);
