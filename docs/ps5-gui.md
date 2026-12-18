@@ -9,9 +9,9 @@ The UI combines two providers:
 - Android phone storage over USB MTP.
 - PS5 directory roots discovered at runtime.
 
-It supports browsing storage roots and directories, selecting files, and copying between roots through the provider-neutral `TransferManager` FIFO. A selected file creates a one-job queue; selecting a directory queues up to 256 readable, size-known regular files directly inside that directory. Those direct child files are copied flat into the destination root, with non-overwriting renamed names reserved before execution. The queue executes serially on the GUI thread, renders the active job and average transfer rate plus an estimated queue ETA, and polls Circle cancellation between I/O chunks. The UI remains occupied during a batch, but the progress screen continues to update and accept cancellation.
+It supports browsing storage roots and directories, selecting files, and copying between roots through the provider-neutral `TransferManager` FIFO. A selected file creates a one-job queue. Selecting a directory invokes the bounded recursive directory-copy planner: nested and empty directories are preserved, existing destination directories are reused, and file conflicts are resolved with non-overwriting renamed names. The GUI currently caps a folder plan at 32 levels, 4,096 entries, and 256 file jobs. Jobs execute serially on the GUI thread; the progress screen renders the active job, average transfer rate, remaining bytes, estimated queue ETA, and pending destinations while polling Circle cancellation between I/O chunks. The UI remains occupied during a batch, but the progress screen continues to update and accept cancellation.
 
-Recursive directory-tree copy, preservation of nested folder structure, and background execution while browsing are not implemented. Subdirectories inside a selected folder are skipped. Phone-bound uploads stage the source through the C runtime's `tmpfile()`; the availability and writable location of that temporary-file facility still require physical-console verification.
+Phone-bound uploads stage the source through the C runtime's `tmpfile()`; the availability, writable location, and capacity of that temporary-file facility still require physical-console verification.
 
 ## DualSense controls
 
@@ -72,12 +72,13 @@ These are not guarantees that a particular phone permits writes, that a mount ha
 ## Transfer queue behavior
 
 - Press Square on a regular file to queue that file.
-- Press Square on a directory to queue its direct readable files (maximum 256); nested directories are not traversed.
+- Press Square on a directory to plan a bounded recursive copy (maximum depth 32, 4,096 entries, and 256 file jobs); nested and empty directories are preserved.
+- Existing destination directories are reused; file conflicts receive unique renamed paths, never silent overwrites.
 - Choose a writable destination root and press Cross to execute the FIFO.
-- Each job streams with bounded memory, and name conflicts are resolved with a unique renamed path rather than overwrite.
-- The progress screen shows job index, current file, bytes, average bytes/second, remaining queued bytes, and a rough queue ETA derived from the active job's average rate.
-- Hold Circle to cancel the active operation. Pending jobs are marked cancelled when the active job is cancelled.
-- Queue execution currently runs synchronously on the UI thread; the UI progress callback polls input and redraws, but users cannot browse or add more jobs until the batch ends.
+- Each file streams with bounded memory. Destination directories are created before file jobs execute.
+- The progress screen shows job index, current file, bytes, average bytes/second, remaining queued bytes, a rough queue ETA, and up to five pending destinations.
+- Hold Circle to cancel the active operation. Pending jobs are marked cancelled when the active job is cancelled; partial completion counts are reported.
+- Queue execution currently runs synchronously on the UI thread; the progress callback polls input and redraws, but users cannot browse or add more jobs until the batch ends.
 
 The queue and GUI integration compile in the PS5 SDK build and are covered by the existing portable queue/manager tests. The folder-batch orchestration itself still needs on-console validation.
 
