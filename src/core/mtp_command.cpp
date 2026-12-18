@@ -26,8 +26,7 @@ bool encode_mtp_command(uint16_t operation,
     }
 
     const size_t length = kMtpContainerHeaderSize + parameter_count * 4;
-    if (length > output_capacity || length > max_container_size ||
-        length > UINT32_MAX) {
+    if (length > output_capacity || length > max_container_size) {
         return false;
     }
 
