@@ -196,14 +196,6 @@ Status PendingUploadJournal::append_record(PendingUploadJournalState state,
     put32(record.data() + kHeaderSize + device_serial.size(),
           checksum(record.data(), kHeaderSize + device_serial.size()));
 
-    struct stat before{};
-    const int stat_result = ::fstatat(directory_fd_, file_name_.c_str(), &before, AT_SYMLINK_NOFOLLOW);
-    if (stat_result == 0 && (!S_ISREG(before.st_mode) || before.st_size < 0 ||
-        static_cast<std::uint64_t>(before.st_size) > kMaxJournalSize - record_size))
-        return Status::failure(ErrorCode::ProtocolError, "Upload recovery journal file is unsafe or full");
-    if (stat_result != 0 && errno != ENOENT)
-        return Status::failure(ErrorCode::IoError, "Inspecting upload recovery journal failed");
-
     bool created = false;
     int fd = ::openat(directory_fd_, file_name_.c_str(),
         O_WRONLY | O_APPEND | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
