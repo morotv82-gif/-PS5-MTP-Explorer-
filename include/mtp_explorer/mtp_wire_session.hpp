@@ -42,6 +42,7 @@ struct MtpWireDataResponse {
 using MtpWireDataSink = int (*)(void*, const uint8_t*, size_t);
 using MtpWireDataSource = int (*)(void*, uint8_t*, size_t, size_t*);
 using MtpWireCancelCheck = int (*)(void*);
+using MtpWireProgress = void (*)(void*, uint64_t transferred, uint64_t total);
 
 struct MtpWireSession {
     MtpWireTransport transport{};
@@ -91,6 +92,8 @@ MtpWireStatus mtp_wire_send_object_stream(MtpWireSession* session,
                                           MtpWireDataSource source,
                                           void* source_context,
                                           MtpWireCancelCheck is_cancelled = nullptr,
-                                          void* cancel_context = nullptr) noexcept;
+                                          void* cancel_context = nullptr,
+                                          MtpWireProgress progress = nullptr,
+                                          void* progress_context = nullptr) noexcept;
 
 } // namespace mtp_explorer
