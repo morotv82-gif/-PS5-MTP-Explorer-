@@ -36,6 +36,7 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - GetStorageInfo data request and bounded StorageInfo parser, including UTF-16LE description and volume strings.
 - GetObjectHandles request (storage ID, format, association) and bounded object-handle list parser.
 - GetObjectInfo request and bounded metadata parser for filenames, dates, sizes, formats, dimensions, and parent handles.
+- Raw USB descriptor parsing selects the MTP bulk IN/OUT endpoints, ignores an optional interrupt-IN event endpoint, and rejects endpoint zero, reserved address bits, invalid bulk attributes, and reserved wMaxPacketSize bits. Host tests cover both malformed descriptors and the three-endpoint MTP layout.
 - Transactional directory listing: GetObjectHandles followed by GetObjectInfo for each entry, mapped to provider-neutral file entries.
 - Fake-transport tests covering partial reads/writes, data phase, malformed operation codes, and a 35,000-byte streamed upload.
 - MTP ObjectInfo upload dataset builder with strict UTF-8 validation and UTF-16LE encoding.
@@ -83,6 +84,14 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - GitHub Actions PS5Dev SDK POSIX and MTP probes run #304 passed the pinned SDK build, compile/link probes, ELF-format checks, and artifact generation for POSIX, USB ioctl, and MTP codec/dataset components. These remain targeted probes, not a complete application build.
 - GitHub Actions PS5 Payload SDK Full C++ Core Build run #11 passed with the pinned ps5-payload-dev SDK v0.50: all core translation units and the PS5 USB adapter compiled, the complete core was force-linked into an ELF, the diagnostic payload ELF passed format checks, and the artifact `ps5-mtp-diagnostic-payload` was uploaded.
 - The expanded file-transfer tests now cover cancellation after the final data byte, source read failure, destination begin/write failure, and commit failure; every failure after a successful begin must abort the temporary destination.
+
+### Latest verification (2026-12-19)
+
+- Host Tests run #766 passed all 39 CTest targets, including the new USB descriptor edge cases: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50408783838
+- PS5 SDK POSIX and MTP probes run #606 passed compile/link and ELF checks: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50408783960
+- Full PS5 Payload SDK Core Build run #174 passed all core/GUI compile-link steps and uploaded both payload ELF artifacts. It built source commit 87e103e1c2ab1f233ffe5351aaf2293eaec01a57; commit 7229855f9fdc23fc51eab95fb7992709b29748e2 added tests only: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50408778897
+
+These are host/SDK build checks, not physical PS5 acceptance. USB enumeration, MTP communication, storage permissions, and real transfers remain unverified on-console.
 
 Still pending:
 - Validate large-directory behavior and the fixed GetObjectHandles dataset limits on actual MTP devices; the implementation does not assume unsupported pagination.
