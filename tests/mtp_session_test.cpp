@@ -187,7 +187,8 @@ int main() {
     std::vector<std::uint8_t> storage_payload;
     assert(storage_session.get_storage_ids_data(storage_payload).ok());
     assert(storage_payload.size() == 8);
-    assert(storage_payload[0] == 2 && storage_payload[4] == 1);
+    assert(storage_payload[0] == 2 && storage_payload[4] == 0 &&
+           storage_payload[5] == 0x10); // storage ID = 0x1000, little-endian
 
 
     // A failed data-in operation may legally return a Response without Data.
