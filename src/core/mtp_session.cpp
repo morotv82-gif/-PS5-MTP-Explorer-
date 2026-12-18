@@ -2,6 +2,7 @@
 #include "mtp_explorer/mtp_object_info.hpp"
 #include "mtp_explorer/mtp_object_info_upload.hpp"
 #include "mtp_explorer/mtp_response.hpp"
+#include "mtp_explorer/mtp_command.hpp"
 
 #include <array>
 #include <limits>
@@ -79,21 +80,15 @@ Status MtpSession::transact(std::uint16_t operation,
     }
 
     const std::uint32_t transaction = next_transaction_id_++;
-    const std::uint32_t command_length =
-        static_cast<std::uint32_t>(kMtpContainerHeaderSize + parameter_count * 4);
-    std::array<std::uint8_t, kMtpContainerHeaderSize + 20> command{};
-    MtpContainerHeader command_header{
-        command_length, MtpContainerType::Command, operation, transaction
-    };
-    if (!encode_mtp_container_header(command_header, command.data(), command.size(),
-                                     max_container_size_)) {
-        return Status::failure(ErrorCode::InvalidArgument, "Invalid MTP command header");
-    }
-    for (std::size_t i = 0; i < parameter_count; ++i) {
-        put_u32(command.data() + kMtpContainerHeaderSize + i * 4, parameters[i]);
+    std::array<std::uint8_t, kMtpMaxCommandSize> command{};
+    std::size_t command_size = 0;
+    if (!encode_mtp_command(operation, transaction, parameters, parameter_count,
+                            max_container_size_, command.data(), command.size(),
+                            command_size)) {
+        return Status::failure(ErrorCode::InvalidArgument, "Invalid MTP command");
     }
 
-    Status s = write_all(command.data(), command_length);
+    Status s = write_all(command.data(), command_size);
     if (!s.ok()) {
         poisoned_ = true;
         return s;
@@ -192,17 +187,14 @@ Status MtpSession::get_object_stream(std::uint32_t object_handle,
     }
 
     const std::uint32_t transaction = next_transaction_id_++;
-    std::array<std::uint8_t, kMtpContainerHeaderSize + 4> command{};
-    const MtpContainerHeader command_header{
-        static_cast<std::uint32_t>(command.size()), MtpContainerType::Command,
-        kMtpOpGetObject, transaction
-    };
-    if (!encode_mtp_container_header(command_header, command.data(), command.size(),
-                                     max_container_size_)) {
-        return Status::failure(ErrorCode::InvalidArgument, "Invalid MTP command header");
+    std::array<std::uint8_t, kMtpMaxCommandSize> command{};
+    std::size_t command_size = 0;
+    if (!encode_mtp_command(kMtpOpGetObject, transaction, &object_handle, 1,
+                            max_container_size_, command.data(), command.size(),
+                            command_size)) {
+        return Status::failure(ErrorCode::InvalidArgument, "Invalid GetObject command");
     }
-    put_u32(command.data() + kMtpContainerHeaderSize, object_handle);
-    Status s = write_all(command.data(), command.size());
+    Status s = write_all(command.data(), command_size);
     if (!s.ok()) { poisoned_ = true; return s; }
 
     std::array<std::uint8_t, kMtpContainerHeaderSize> raw{};
@@ -349,14 +341,15 @@ Status MtpSession::send_object_info_data(std::uint32_t storage_id,
     if (poisoned_ || next_transaction_id_ == std::numeric_limits<std::uint32_t>::max())
         return protocol_error("MTP session unavailable for SendObjectInfo");
     const std::uint32_t tx = next_transaction_id_++;
-    std::array<std::uint8_t, 20> command{};
-    MtpContainerHeader ch{20, MtpContainerType::Command, kMtpOpSendObjectInfo, tx};
-    if (!encode_mtp_container_header(ch, command.data(), command.size(), max_container_size_)) {
+    const std::uint32_t command_parameters[2] = {storage_id, parent_object};
+    std::array<std::uint8_t, kMtpMaxCommandSize> command{};
+    std::size_t command_size = 0;
+    if (!encode_mtp_command(kMtpOpSendObjectInfo, tx, command_parameters, 2,
+                            max_container_size_, command.data(), command.size(),
+                            command_size)) {
         poisoned_ = true; return protocol_error("Cannot encode SendObjectInfo command");
     }
-    put_u32(command.data()+12, storage_id);
-    put_u32(command.data()+16, parent_object);
-    Status s = write_all(command.data(), command.size());
+    Status s = write_all(command.data(), command_size);
     if (!s.ok()) { poisoned_ = true; return s; }
 
     std::vector<std::uint8_t> data_header(12);
@@ -424,12 +417,14 @@ Status MtpSession::send_object_stream(std::uint64_t object_size,
     if (poisoned_ || next_transaction_id_ == std::numeric_limits<std::uint32_t>::max())
         return protocol_error("MTP session unavailable for SendObject");
     const std::uint32_t tx = next_transaction_id_++;
-    std::array<std::uint8_t, 12> command{};
-    MtpContainerHeader ch{12, MtpContainerType::Command, kMtpOpSendObject, tx};
-    if (!encode_mtp_container_header(ch, command.data(), command.size(), max_container_size_)) {
+    std::array<std::uint8_t, kMtpMaxCommandSize> command{};
+    std::size_t command_size = 0;
+    if (!encode_mtp_command(kMtpOpSendObject, tx, nullptr, 0,
+                            max_container_size_, command.data(), command.size(),
+                            command_size)) {
         poisoned_ = true; return protocol_error("Cannot encode SendObject command");
     }
-    Status s = write_all(command.data(), command.size());
+    Status s = write_all(command.data(), command_size);
     if (!s.ok()) { poisoned_ = true; return s; }
 
     MtpContainerHeader dh{static_cast<std::uint32_t>(12 + object_size),
