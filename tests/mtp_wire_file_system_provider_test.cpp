@@ -44,7 +44,7 @@ static void response(FakeWire& f,uint32_t tx){container(f,12,MtpContainerType::R
 static void response_params(FakeWire& f,uint32_t tx,const uint32_t* params,size_t count){
     assert(count<=5);
     container(f,static_cast<uint32_t>(12+count*4),MtpContainerType::Response,0x2001,tx);
-    for(size_t i=0;i<count;++i){uint8_t value[4]{};u32(value,params[i]);append(f,value,4);}
+    for(size_t i=0;i<count;++i){const uint32_t v=params[i];const uint8_t value[4]={static_cast<uint8_t>(v),static_cast<uint8_t>(v>>8),static_cast<uint8_t>(v>>16),static_cast<uint8_t>(v>>24)};append(f,value,4);}
 }
 static void data(FakeWire& f,uint16_t op,uint32_t tx,const uint8_t* p,size_t n){
     container(f,static_cast<uint32_t>(12+n),MtpContainerType::Data,op,tx);append(f,p,n);
