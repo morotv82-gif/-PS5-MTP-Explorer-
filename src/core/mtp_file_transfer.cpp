@@ -107,9 +107,10 @@ Status upload_file_to_mtp(MtpSession& session, FileReader& source,
                           CancelCheck cancel_check, void* cancel_context,
                           TransferProgress progress, void* progress_context) {
     created_object_handle = 0;
-    if (upload.size_bytes > std::numeric_limits<std::uint32_t>::max())
+    if (upload.size_bytes > static_cast<std::uint64_t>(
+            std::numeric_limits<std::uint32_t>::max()) - kMtpContainerHeaderSize)
         return Status::failure(ErrorCode::InvalidArgument,
-                               "Object size exceeds standard MTP 32-bit transfer limit");
+                               "Object exceeds standard MTP container limit");
 
     UploadContext context{&source, cancel_check, cancel_context,
                           progress, progress_context, 0, upload.size_bytes};
@@ -117,11 +118,11 @@ Status upload_file_to_mtp(MtpSession& session, FileReader& source,
                                      created_object_handle,
                                      cancel_check, cancel_context);
     if (!s.ok()) {
-        created_object_handle = 0;
+        // MtpSession preserves a nonzero handle when SendObjectInfo succeeded
+        // but the subsequent data phase failed; callers need it for cleanup.
         return s;
     }
     if (context.transferred != upload.size_bytes) {
-        created_object_handle = 0;
         return Status::failure(ErrorCode::IoError,
                                "Uploaded byte count differs from declared object size");
     }
