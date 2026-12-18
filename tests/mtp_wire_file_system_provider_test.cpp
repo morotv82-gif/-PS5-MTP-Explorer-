@@ -308,19 +308,18 @@ int main(){
     assert(interrupted_record.device_serial == "SERIAL-A");
 
     // Reinitialize the transport/session in place, as the PS5 adapter does
-    // after a physical reconnect. The first provider operation retries cleanup.
+    // after a physical reconnect. Even if the serial is unchanged, the old
+    // object handle is not trusted because the device may have reused it.
     mtp_wire_session_transport_lost(&session);
     FakeWire reconnected_fake{};
     response(reconnected_fake,0); // OpenSession
     uint8_t different_device_info[256]{};
     const size_t different_device_info_size =
         device_info_dataset(different_device_info,"SERIAL-B");
-    data(reconnected_fake,0x1001,1,different_device_info,different_device_info_size);
-    response(reconnected_fake,1); // Different serial must not be deleted automatically.
-    data(reconnected_fake,0x1004,2,storage_ids,sizeof(storage_ids));
+    data(reconnected_fake,0x1004,1,storage_ids,sizeof(storage_ids));
+    response(reconnected_fake,1);
+    data(reconnected_fake,0x1005,2,storage_info,sizeof(storage_info));
     response(reconnected_fake,2);
-    data(reconnected_fake,0x1005,3,storage_info,sizeof(storage_info));
-    response(reconnected_fake,3);
     // A later upload receives a malformed SendObjectInfo tuple. The provider
     // must reject it before sending any object payload.
     data(reconnected_fake,0x1005,4,storage_info,sizeof(storage_info));response(reconnected_fake,4);
