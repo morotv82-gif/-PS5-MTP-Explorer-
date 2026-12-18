@@ -52,15 +52,27 @@ Status TransferManager::run_next(TransferId& id) {
         return Status::failure(ErrorCode::InvalidArgument, reason);
     }
 
+    task->state.store(Task::State::Running, std::memory_order_release);
     std::atomic_store_explicit(&running_task_, task, std::memory_order_release);
     ProgressContext progress{this, id, Status::success()};
     status = task->operation(task->operation_context, report_progress, &progress,
                              check_cancelled, task.get());
 
     if (status.ok() && !progress.error.ok()) status = progress.error;
-    // Treat a cancellation request as authoritative even if an executor
-    // returns success without polling its cancellation callback.
-    if (status.ok() && check_cancelled(task.get())) {
+    // Atomically close the cancellation window before finalizing the job.
+    // A concurrent cancel either wins while the task is Running, or observes
+    // Finishing and is rejected; it cannot report success after completion.
+    Task::State expected = Task::State::Running;
+    const bool entered_finishing = task->state.compare_exchange_strong(
+        expected, Task::State::Finishing, std::memory_order_acq_rel);
+    const bool cancellation_won = !entered_finishing &&
+        expected == Task::State::CancelRequested;
+    if (cancellation_won) {
+        task->state.store(Task::State::Finishing, std::memory_order_release);
+    }
+    // Also honor external cancellation and executors that return success
+    // without polling after a cancellation request.
+    if (status.ok() && (cancellation_won || check_cancelled(task.get()))) {
         status = Status::failure(ErrorCode::Cancelled, "Transfer cancelled");
     }
 
@@ -82,6 +94,7 @@ Status TransferManager::run_next(TransferId& id) {
         }
     }
 
+    task->state.store(Task::State::Finished, std::memory_order_release);
     erase_task(id);
     std::atomic_store_explicit(&running_task_, std::shared_ptr<Task>{}, std::memory_order_release);
     return status;
@@ -90,8 +103,15 @@ Status TransferManager::run_next(TransferId& id) {
 Status TransferManager::cancel(TransferId id) {
     std::shared_ptr<Task> active = std::atomic_load_explicit(&running_task_, std::memory_order_acquire);
     if (active && active->id == id) {
-        active->cancel_requested.store(true, std::memory_order_release);
-        return Status::success();
+        Task::State expected = Task::State::Running;
+        if (active->state.compare_exchange_strong(
+                expected, Task::State::CancelRequested,
+                std::memory_order_acq_rel)) {
+            return Status::success();
+        }
+        if (expected == Task::State::CancelRequested) return Status::success();
+        return Status::failure(ErrorCode::InvalidArgument,
+                               "Transfer is already finishing and can no longer be cancelled");
     }
 
     std::shared_ptr<Task> task = find_task(id);
@@ -126,7 +146,7 @@ void TransferManager::report_progress(void* opaque, std::uint64_t transferred,
 
 bool TransferManager::check_cancelled(void* opaque) {
     auto& task = *static_cast<Task*>(opaque);
-    return task.cancel_requested.load(std::memory_order_relaxed) ||
+    return task.state.load(std::memory_order_acquire) == Task::State::CancelRequested ||
            (task.external_cancel &&
             task.external_cancel(task.external_cancel_context));
 }
