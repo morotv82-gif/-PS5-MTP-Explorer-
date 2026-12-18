@@ -25,6 +25,7 @@ add_library(mtp_explorer_core
     src/core/mtp_command.cpp
     src/core/mtp_response.cpp
     src/core/mtp_dataset_reader.cpp
+    src/core/mtp_transport_io.cpp
     src/core/mtp_session.cpp
     src/core/mtp_device_info.cpp
     src/core/mtp_storage_info.cpp
