@@ -262,8 +262,35 @@ MtpWireStatus mtp_wire_object_read_begin(MtpWireSession* session,
     }
     MtpContainerHeader data{};
     if (!decode_mtp_container_header(raw, sizeof(raw), data, 0xffffffffu) ||
-        data.type != MtpContainerType::Data || data.code != kGetObject ||
         data.transaction_id != transaction || data.length < kMtpContainerHeaderSize) {
+        session->poisoned = 1;
+        return failure(MtpWireError::ProtocolError);
+    }
+    if (data.type == MtpContainerType::Response) {
+        uint8_t params[20]{};
+        const size_t parameter_bytes = data.length - kMtpContainerHeaderSize;
+        if (parameter_bytes > sizeof(params) || (parameter_bytes % 4) != 0) {
+            session->poisoned = 1;
+            return failure(MtpWireError::ProtocolError);
+        }
+        if (parameter_bytes) {
+            status = read_exact(session, params, parameter_bytes);
+            if (!status.ok()) {
+                session->poisoned = 1;
+                return status;
+            }
+        }
+        MtpResponse rejected{};
+        if (!decode_mtp_response(raw, sizeof(raw), params, parameter_bytes,
+                                 transaction, 0xffffffffu, rejected)) {
+            session->poisoned = 1;
+            return failure(MtpWireError::ProtocolError);
+        }
+        // A well-formed device rejection is a completed transaction. The
+        // transport remains synchronized and can be used for later commands.
+        return failure(MtpWireError::ProtocolError);
+    }
+    if (data.type != MtpContainerType::Data || data.code != kGetObject) {
         session->poisoned = 1;
         return failure(MtpWireError::ProtocolError);
     }
