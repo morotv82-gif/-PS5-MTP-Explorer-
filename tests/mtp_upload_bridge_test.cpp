@@ -110,7 +110,9 @@ int main() {
     const auto cancelled = upload_file_to_mtp(cancel_session, cancel_reader, metadata,
                                                handle, cancel_now, nullptr);
     assert(cancelled.code == ErrorCode::Cancelled);
-    assert(handle == 0);
+    // SendObjectInfo already allocated this remote object; retain its handle
+    // so the caller can explicitly clean up the incomplete placeholder.
+    assert(handle == 0x78);
     assert(cancel_session.is_poisoned());
 
     // A mismatched SendObjectInfo tuple must not consume the source.
@@ -140,7 +142,7 @@ int main() {
     const auto source_error = upload_file_to_mtp(source_error_session, source_error_reader,
                                                   metadata, handle);
     assert(!source_error.ok());
-    assert(handle == 0);
+    assert(handle == 0x7a);
     assert(source_error_session.is_poisoned());
 
     // Zero-byte files are valid MTP objects and require no source reads.
