@@ -59,7 +59,7 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - A composite provider namespaces Android and PS5 roots, allowing one browser and copy service to work across both providers.
 - A PS5 storage registry probes `/data`, `/mnt/ext0`, `/mnt/ext1`, and `/mnt/usb0` through `/mnt/usb7` at runtime. It exposes only openable directories and marks a root writable only when access checks and a no-overwrite hard-link probe succeed.
 - An SDL2 PS5 GUI is built against a pinned PS5 SDL fork. It supports DualSense navigation, Android MTP and PS5 root browsing, and single-file cross-root copy with rename-on-conflict, byte progress, and Circle cancellation.
-- The GUI attempts best-effort cleanup of a pending incomplete MTP upload before exit; it will not delete against a device whose serial differs from the original upload target.
+- Before exit, the GUI may perform best-effort cleanup only while the original live session and handle remain valid; after a reconnect it discards the handle and leaves the item for manual review.
 - Reconnect recovery is covered in the host fake transport: a simulated write failure after SendObjectInfo leaves a durable pending record; after provider recreation the stored handle is discarded, no DeleteObject is sent, and manual review acknowledgement is required before new uploads.
 - Storage access capability values 0 (read/write) and 2 (read/write-delete) are treated as writable; value 1 remains read-only.
 - Failed SendObject responses may trigger a same-session DeleteObject cleanup only after a durable manual-review marker is synced. If the connection is lost or the provider is recreated, the handle is never retried; manual destination review is required.
@@ -99,7 +99,7 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 Still pending:
 - Validate large-directory behavior and the fixed GetObjectHandles dataset limits on actual MTP devices; the implementation does not assume unsupported pagination.
 - Expand fake-transport coverage for cancellation during a multi-chunk SendObject and additional malformed device responses.
-- MTP SendObjectInfo/SendObject is not an atomic remote publish. Best-effort DeleteObject cleanup and same-device identity checks are implemented, but a process crash can lose the in-memory pending handle; persistent recovery metadata and on-device reconciliation remain future hardening.
+- MTP SendObjectInfo/SendObject is not an atomic remote publish. Durable pre-creation intent and pending records now fail closed, and stale handles are never reused after reconnect; automated on-device reconciliation and journal fault injection remain future hardening.
 - Verify that the PS5 runtime provides a writable temporary-file location for the upload spool; host tests cannot prove this on-console behavior.
 - Verify the existing PS5 USB FS ioctl adapter on-console: USB device-node discovery, interface claim/release, bulk endpoint reads/writes, timeout behavior, and reconnect handling.
 - The inspected PS5SDK `include/sys/fcntl.h` declares `openat` when BSD or POSIX.1-2008 visibility is enabled, while `O_NOFOLLOW` and `O_DIRECTORY` are guarded by `__BSD_VISIBLE`. Added an opt-in `ps5_sdk_posix_probe` target (`-DMTP_EXPLORER_BUILD_PS5_POSIX_PROBE=ON`) that checks those flags and forces link references to `openat`, `dup`, and `close`; it must be built with the actual PS5 SDK toolchain. Header inspection alone is not a successful compatibility test. Runtime behavior still requires target verification.
