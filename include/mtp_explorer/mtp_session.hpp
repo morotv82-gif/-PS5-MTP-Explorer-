@@ -36,6 +36,11 @@ public:
     Status open();
     Status close();
 
+    // Call when the underlying transport is physically disconnected or replaced.
+    // The current session is permanently invalidated; create a new MtpSession
+    // after reconnecting instead of attempting to resume this one.
+    void notify_transport_lost() noexcept { open_ = false; poisoned_ = true; }
+
     // Executes GetDeviceInfo and returns its complete MTP data-container
     // payload (the 12-byte container header is not included).
     // Streams GetObject in bounded chunks. Sink failure/cancellation abandons the stream and poisons the session.
