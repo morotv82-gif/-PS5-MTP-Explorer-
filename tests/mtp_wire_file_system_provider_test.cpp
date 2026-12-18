@@ -298,6 +298,7 @@ int main(){
     response(reconnected_fake,5); // CloseSession
     mtp_wire_session_init(&session,{&reconnected_fake,write_wire,read_wire});
     assert(mtp_wire_session_open(&session).ok());
+    provider.reset_device_identity_cache();
     std::vector<StorageRoot> recovered_roots;
     assert(provider.enumerate_roots(recovered_roots).ok());
     assert(recovered_roots.size()==1);
