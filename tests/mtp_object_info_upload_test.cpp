@@ -26,8 +26,8 @@ int main() {
 
     upload.filename = "café.txt"; // BMP code point
     assert(build_mtp_object_info_dataset(upload, data).ok());
-    assert(data[56] == 9); // 8 UTF-16 units plus terminator
-    assert(data[63] == 0xe9 && data[64] == 0x00);
+    assert(data[52] == 9); // 8 UTF-16 units plus terminator; fixed dataset is 52 bytes
+    assert(data[59] == 0xe9 && data[60] == 0x00);
     assert(parse_mtp_object_info(data.data(), data.size(), parsed).ok());
     assert(parsed.filename == upload.filename);
 
