@@ -244,6 +244,11 @@ Status PendingUploadJournal::append_record(PendingUploadJournalState state,
     bool found = false;
     Status loaded = load(previous, found);
     if (!loaded.ok()) return loaded;
+    if (state == PendingUploadJournalState::Pending && found &&
+        previous.state == PendingUploadJournalState::Pending) {
+        return Status::failure(ErrorCode::InvalidArgument,
+            "An unresolved upload recovery record must be cleared before another upload");
+    }
     if (found && previous.sequence == std::numeric_limits<std::uint64_t>::max())
         return Status::failure(ErrorCode::IoError, "Upload recovery journal sequence is exhausted");
 
