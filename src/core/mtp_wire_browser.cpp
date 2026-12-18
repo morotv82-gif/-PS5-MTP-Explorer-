@@ -1,6 +1,5 @@
 #include "mtp_explorer/mtp_wire_browser.hpp"
 
-#include <cstdio>
 
 namespace mtp_explorer {
 namespace {
@@ -135,8 +134,23 @@ MtpWireStatus mtp_wire_browser_get_page(MtpWireBrowser* browser, size_t page_off
                  status.error != MtpWireError::OutputTooSmall))
                 return status;
             entry.metadata_valid = 0;
-            std::snprintf(entry.filename, sizeof(entry.filename),
-                          "Unavailable object #%u", static_cast<unsigned>(handle));
+            const char prefix[] = "Unavailable object #";
+            size_t name_offset = 0;
+            while (name_offset + 1 < sizeof(entry.filename) &&
+                   name_offset < sizeof(prefix) - 1) {
+                entry.filename[name_offset] = prefix[name_offset];
+                ++name_offset;
+            }
+            char digits[10]{};
+            size_t digit_count = 0;
+            uint32_t value = handle;
+            do {
+                digits[digit_count++] = static_cast<char>('0' + value % 10);
+                value /= 10;
+            } while (value && digit_count < sizeof(digits));
+            while (digit_count && name_offset + 1 < sizeof(entry.filename))
+                entry.filename[name_offset++] = digits[--digit_count];
+            entry.filename[name_offset] = 0;
             entries[i] = entry;
             ++*entries_written;
             continue;
