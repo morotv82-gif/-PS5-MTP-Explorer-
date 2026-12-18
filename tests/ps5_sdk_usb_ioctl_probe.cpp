@@ -5,6 +5,7 @@
 #include "ps5_usb_fs_bulk.h"
 #include "ps5_usb_mtp_device.h"
 #include "mtp_explorer/mtp_usb_descriptor_raw.h"
+#include "mtp_explorer/mtp_wire_session.hpp"
 
 extern "C" {
 #include <ps5/payload_main.h>
@@ -59,5 +60,9 @@ extern "C" int payload_main(struct payload_args*) {
     if (mtp_usb_find_interface_raw(config, sizeof(config), &parsed) != MTP_USB_DESCRIPTOR_OK) return -8;
     if (parsed.bulk_in_endpoint != 0x81 || parsed.bulk_out_endpoint != 0x02) return -9;
     if (parsed.interface_index != 0 || parsed.interface_number != 2) return -10;
+    MtpWireSession wire{};
+    mtp_wire_session_init(&wire, MtpWireTransport{});
+    const MtpWireStatus unavailable = mtp_wire_session_open(&wire);
+    if (unavailable.error != MtpWireError::NotConnected || !wire.poisoned) return -11;
     return 0;
 }
