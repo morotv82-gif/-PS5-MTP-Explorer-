@@ -178,3 +178,43 @@ Validation for the queue-enabled GUI source:
 - PS5 Payload SDK Full C++ Core Build run #67 passed compilation, linking, ELF verification, and artifact upload: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50348773312
 
 The generated GUI and diagnostic ELF files are ELF64 PIE x86-64 payloads. This is build verification only; USB enumeration, rendering, controller input, storage access, and transfers still need physical-console testing.
+
+
+## Recursive directory-copy milestone (next)
+
+The current GUI folder action is intentionally a flat batch of direct regular files. Do not label it as a complete folder copy. The next implementation milestone is recursive copy with the original relative directory structure preserved.
+
+### Required provider contract
+
+Before changing the GUI, extend the provider abstraction with an explicit directory-creation operation. The operation must:
+
+- Accept a root ID and a validated relative directory path; it must never accept or expose a raw mount path.
+- Create only beneath the selected root, using the same trusted-root and no-symlink traversal guarantees as file creation.
+- Be idempotent only when the existing path is already a directory. An existing regular file or symlink at that path is a conflict and must fail.
+- Respect the root's writable capability and return a clear permission/conflict/I/O status.
+- Be forwarded by the composite provider without weakening namespace isolation.
+- Have an MTP implementation that uses the protocol's directory/object metadata flow and validates the returned storage, parent, and object identifiers before considering creation successful.
+
+### Recursive planner and execution requirements
+
+- Traverse source directories iteratively (not recursively on the C++ call stack), with explicit limits for maximum depth, total entries, and queued jobs.
+- Track visited provider paths and reject malformed, repeated, or escaping paths.
+- Preserve each source-relative subdirectory below the selected destination directory.
+- Create destination directories before enqueuing files that depend on them.
+- Preflight all destination paths and resolve name conflicts before starting writes. Never silently overwrite.
+- Skip unsupported entry kinds and unreadable files with a visible per-entry reason; do not silently count them as copied.
+- On cancellation or provider failure, stop scheduling new work, retain already completed files, and report the exact partial result. Do not attempt unsafe rollback of completed files.
+- Keep bounded memory: store a bounded traversal/queue plan and stream file contents through the existing copy service.
+
+### Acceptance tests
+
+- Empty directory and deeply nested directory trees.
+- Depth and total-entry limits, including adversarially large trees.
+- Names containing spaces and non-ASCII bytes.
+- Existing destination directory (reuse), existing file, and symlink conflicts.
+- Read-only destination and directory-creation failure at an intermediate level.
+- Cancellation between directory creation and file transfer, and during a file transfer.
+- MTP folder-creation responses with mismatched storage ID, parent handle, or object handle.
+- Confirm that every created path remains beneath the selected root and no existing file is overwritten.
+
+The GUI should switch from the current flat batch to recursive mode only after the provider contract and the host tests pass, followed by a fresh full PS5 SDK build. Physical-console validation remains a separate requirement.
