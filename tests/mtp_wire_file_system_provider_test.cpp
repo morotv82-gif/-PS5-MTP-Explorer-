@@ -295,7 +295,15 @@ int main(){
     data(reconnected_fake,0x1005,3,storage_info,sizeof(storage_info));
     response(reconnected_fake,3);
     response(reconnected_fake,4); // DeleteObject only after explicit confirmation.
-    response(reconnected_fake,5); // CloseSession
+    // A later upload receives a malformed SendObjectInfo tuple. The provider
+    // must reject it before sending any object payload.
+    data(reconnected_fake,0x1005,5,storage_info,sizeof(storage_info));response(reconnected_fake,5);
+    data(reconnected_fake,0x1007,6,root_handles,sizeof(root_handles));response(reconnected_fake,6);
+    data(reconnected_fake,0x1008,7,folder,folder_n);response(reconnected_fake,7);
+    data(reconnected_fake,0x1008,8,file,file_n);response(reconnected_fake,8);
+    const uint32_t mismatched_send_info_params[]={0x11223344u,7u,12u};
+    response_params(reconnected_fake,9,mismatched_send_info_params,3);
+    response(reconnected_fake,10); // CloseSession
     mtp_wire_session_init(&session,{&reconnected_fake,write_wire,read_wire});
     assert(mtp_wire_session_open(&session).ok());
     provider.reset_device_identity_cache();
@@ -310,6 +318,21 @@ int main(){
     provider.authorize_pending_upload_cleanup();
     assert(provider.retry_pending_upload_cleanup().ok());
     assert(!provider.has_pending_upload_cleanup());
+
+    std::unique_ptr<AtomicFileWriter> mismatched_writer;
+    assert(provider.create_atomic_writer("287454020",mismatched_writer).ok());
+    MemoryReader mismatched_source(upload_bytes);
+    const Status mismatched_status=copy_stream(
+        mismatched_source,*mismatched_writer,"bad-parent.bin",upload_bytes.size(),false);
+    assert(!mismatched_status.ok());
+    assert(mismatched_status.code==ErrorCode::ProtocolError);
+    bool mismatched_payload_seen=false;
+    for(size_t i=0;i+upload_bytes.size()<=reconnected_fake.output_size;++i) {
+        if(std::memcmp(reconnected_fake.output+i,upload_bytes.data(),upload_bytes.size())==0) {
+            mismatched_payload_seen=true; break;
+        }
+    }
+    assert(!mismatched_payload_seen);
     assert(mtp_wire_session_close(&session).ok());
     assert(reconnected_fake.input_offset==reconnected_fake.input_size);
 
