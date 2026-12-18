@@ -99,13 +99,20 @@ Status replace_with_snapshot(int directory_fd, const std::string& file_name,
     static std::atomic<std::uint64_t> temporary_sequence{1};
     const auto record = encode_record(entry.state, entry.sequence,
         entry.storage_id, entry.object_handle, entry.device_serial);
-    const std::string temporary_name = file_name + ".tmp-" +
-        std::to_string(::getpid()) + "-" +
-        std::to_string(temporary_sequence.fetch_add(1, std::memory_order_relaxed));
-    const int fd = ::openat(directory_fd, temporary_name.c_str(),
-        O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+    std::string temporary_name;
+    int fd = -1;
+    for (unsigned int attempt = 0; attempt < 64; ++attempt) {
+        temporary_name = file_name + ".tmp-" +
+            std::to_string(::getpid()) + "-" +
+            std::to_string(temporary_sequence.fetch_add(1, std::memory_order_relaxed));
+        fd = ::openat(directory_fd, temporary_name.c_str(),
+            O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+        if (fd >= 0) break;
+        if (errno != EEXIST)
+            return Status::failure(ErrorCode::IoError, "Creating compacted upload recovery journal failed");
+    }
     if (fd < 0)
-        return Status::failure(ErrorCode::IoError, "Creating compacted upload recovery journal failed");
+        return Status::failure(ErrorCode::IoError, "No unique temporary journal name is available");
 
     Status written = write_all(fd, record.data(), record.size());
     if (written.ok() && ::fsync(fd) != 0)
