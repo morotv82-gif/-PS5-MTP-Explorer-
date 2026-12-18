@@ -1,0 +1,80 @@
+#include "ps5_usb_mtp_connection.hpp"
+
+#include <errno.h>
+
+namespace {
+
+int to_errno(const mtp_explorer::MtpWireStatus& status) {
+    if (status.system_error) return status.system_error;
+    switch (status.error) {
+    case mtp_explorer::MtpWireError::None: return 0;
+    case mtp_explorer::MtpWireError::InvalidArgument: return EINVAL;
+    case mtp_explorer::MtpWireError::NotConnected: return ENODEV;
+    case mtp_explorer::MtpWireError::Cancelled: return EINTR;
+    case mtp_explorer::MtpWireError::IoError:
+    case mtp_explorer::MtpWireError::ProtocolError:
+    case mtp_explorer::MtpWireError::SinkError:
+    case mtp_explorer::MtpWireError::SourceError:
+    default: return EIO;
+    }
+}
+
+void reset_connection(Ps5UsbMtpConnection* connection) {
+    *connection = {};
+    connection->device.fd = -1;
+    connection->device.bulk.fd = -1;
+}
+
+} // namespace
+
+int ps5_usb_mtp_connection_open(Ps5UsbMtpConnection* connection,
+                                uint8_t bus_count, uint8_t max_unit,
+                                uint32_t bulk_buffer_capacity,
+                                uint32_t max_container_size) {
+    if (!connection) return EINVAL;
+    if (connection->connected) return EBUSY;
+    reset_connection(connection);
+
+    const int device_error = ps5_usb_mtp_open_first(
+        &connection->device, bus_count, max_unit, bulk_buffer_capacity);
+    if (device_error) return device_error;
+
+    const mtp_explorer::MtpWireTransport transport{
+        &connection->device, ps5_usb_mtp_bulk_write, ps5_usb_mtp_bulk_read
+    };
+    mtp_explorer::mtp_wire_session_init(
+        &connection->session, transport, max_container_size);
+    const mtp_explorer::MtpWireStatus status =
+        mtp_explorer::mtp_wire_session_open(&connection->session);
+    if (!status.ok()) {
+        const int error = to_errno(status);
+        ps5_usb_mtp_close(&connection->device);
+        connection->session.is_open = 0;
+        connection->session.poisoned = 1;
+        return error;
+    }
+    connection->connected = 1;
+    return 0;
+}
+
+int ps5_usb_mtp_connection_close(Ps5UsbMtpConnection* connection) {
+    if (!connection) return EINVAL;
+    int error = 0;
+    if (connection->connected && connection->session.is_open &&
+        !connection->session.poisoned) {
+        const mtp_explorer::MtpWireStatus status =
+            mtp_explorer::mtp_wire_session_close(&connection->session);
+        if (!status.ok()) error = to_errno(status);
+    }
+    if (error) mtp_explorer::mtp_wire_session_transport_lost(&connection->session);
+    ps5_usb_mtp_close(&connection->device);
+    reset_connection(connection);
+    return error;
+}
+
+void ps5_usb_mtp_connection_lost(Ps5UsbMtpConnection* connection) {
+    if (!connection) return;
+    mtp_explorer::mtp_wire_session_transport_lost(&connection->session);
+    ps5_usb_mtp_close(&connection->device);
+    reset_connection(connection);
+}
