@@ -9,6 +9,9 @@
 #include <memory>
 #include <limits>
 #include <vector>
+#include <fcntl.h>
+#include <unistd.h>
+#include <stdlib.h>
 
 using namespace mtp_explorer;
 
@@ -482,5 +485,66 @@ int main(){
         }
     }
     assert(payload_seen);
+
+    // A persisted pending record is restored by a newly created provider.
+    // Recovery after restart always requires explicit review; it must not
+    // issue DeleteObject merely because the connected device is available.
+    char journal_directory_template[] = "/tmp/mtp-provider-journal-XXXXXX";
+    char* journal_directory = ::mkdtemp(journal_directory_template);
+    assert(journal_directory != nullptr);
+    const int journal_directory_fd = ::open(journal_directory, O_RDONLY | O_DIRECTORY);
+    assert(journal_directory_fd >= 0);
+    {
+        PendingUploadJournal journal(journal_directory_fd);
+        assert(journal.available());
+        assert(journal.store_pending(0x11223344u, 77u, "SERIAL-A").ok());
+
+        FakeWire restored_fake{};
+        response(restored_fake, 0); // OpenSession
+        data(restored_fake, 0x1004, 1, storage_ids, sizeof(storage_ids));
+        response(restored_fake, 1); // GetStorageIDs
+        data(restored_fake, 0x1005, 2, storage_info, sizeof(storage_info));
+        response(restored_fake, 2); // GetStorageInfo
+        response(restored_fake, 3); // CloseSession
+
+        MtpWireSession restored_session{};
+        mtp_wire_session_init(&restored_session, {&restored_fake, write_wire, read_wire});
+        assert(mtp_wire_session_open(&restored_session).ok());
+        uint32_t restored_storage_ids[4]{}, restored_handles[32]{};
+        uint8_t restored_dataset[1024]{};
+        MtpWireBrowser restored_browser{};
+        assert(mtp_wire_browser_init(&restored_browser, &restored_session,
+            restored_storage_ids, 4, restored_handles, 32,
+            restored_dataset, sizeof(restored_dataset)).ok());
+
+        MtpWireFileSystemProvider restored_provider(restored_browser, &journal, true);
+        std::vector<StorageRoot> restored_roots;
+        assert(restored_provider.enumerate_roots(restored_roots).ok());
+        assert(restored_roots.size() == 1);
+        assert(restored_provider.has_pending_upload_cleanup());
+        assert(restored_provider.pending_cleanup_confirmation_required());
+        assert(restored_provider.pending_upload_device_serial() == "SERIAL-A");
+
+        std::unique_ptr<AtomicFileWriter> blocked_writer;
+        assert(restored_provider.create_atomic_writer("287454020", blocked_writer).code ==
+               ErrorCode::PermissionDenied);
+        assert(blocked_writer == nullptr);
+
+        bool delete_object_seen = false;
+        for (size_t i = 0; i + 8 <= restored_fake.output_size; ++i) {
+            if (restored_fake.output[i + 4] == 1 &&
+                restored_fake.output[i + 5] == 0 &&
+                restored_fake.output[i + 6] == 0x1b &&
+                restored_fake.output[i + 7] == 0x10) {
+                delete_object_seen = true;
+                break;
+            }
+        }
+        assert(!delete_object_seen);
+        assert(mtp_wire_session_close(&restored_session).ok());
+    }
+    (void)::unlink((std::string(journal_directory) + "/.ps5-mtp-upload-journal").c_str());
+    (void)::close(journal_directory_fd);
+    (void)::rmdir(journal_directory);
     return 0;
 }
