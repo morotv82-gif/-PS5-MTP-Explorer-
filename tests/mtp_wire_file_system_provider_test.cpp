@@ -188,8 +188,8 @@ int main(){
            destination.bytes[2]=='T' && destination.bytes[3]=='A');
     file_reader.reset();
 
-    // The wire-provider upload writer stages data locally before any MTP
-    // transaction. Invalid paths and size overruns must fail safely.
+    // The wire-provider upload writer stages data locally before the MTP
+    // transaction. Invalid paths are rejected before any remote object is created.
     std::unique_ptr<AtomicFileWriter> upload_writer;
     assert(provider.create_atomic_writer("287454020", upload_writer).ok());
     assert(upload_writer != nullptr);
