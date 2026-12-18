@@ -66,5 +66,7 @@ extern "C" int payload_main(struct payload_args*) {
     mtp_wire_session_init(&wire, MtpWireTransport{});
     const MtpWireStatus unavailable = mtp_wire_session_open(&wire);
     if (unavailable.error != MtpWireError::NotConnected || !wire.poisoned) return -11;
+    mtp_wire_session_transport_lost(&wire);
+    if (wire.is_open || !wire.poisoned) return -12;
     return 0;
 }
