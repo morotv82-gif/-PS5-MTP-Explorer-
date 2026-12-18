@@ -31,4 +31,20 @@ Status plan_directory_copy(
     bool destination_root_writable, const std::string& destination_directory,
     const DirectoryCopyLimits& limits, DirectoryCopyPlan& plan,
     CancelCheck cancel_check = nullptr, void* cancel_context = nullptr);
+
+struct DirectoryCopyExecutionResult {
+    std::size_t created_directories{0};
+    std::size_t completed_files{0};
+    std::string failed_path;
+    bool partial{false};
+};
+
+// Executes a completed preflight plan sequentially. Directories are created
+// first, then files are streamed one at a time. Completed work is not rolled back.
+Status execute_directory_copy_plan(
+    FileSystemProvider& source_provider, const std::string& source_root_id,
+    FileSystemProvider& destination_provider, const std::string& destination_root_id,
+    const DirectoryCopyPlan& plan, DirectoryCopyExecutionResult& result,
+    CancelCheck cancel_check = nullptr, void* cancel_context = nullptr,
+    TransferProgress progress = nullptr, void* progress_context = nullptr);
 } // namespace mtp_explorer
