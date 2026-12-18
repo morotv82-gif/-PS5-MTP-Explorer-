@@ -35,6 +35,10 @@ if(MTP_EXPLORER_BUILD_TESTS)
     target_link_libraries(mtp_file_transfer_test PRIVATE mtp_explorer_core)
     add_test(NAME mtp_file_transfer_test COMMAND mtp_file_transfer_test)
 
+    add_executable(mtp_upload_bridge_test tests/mtp_upload_bridge_test.cpp)
+    target_link_libraries(mtp_upload_bridge_test PRIVATE mtp_explorer_core)
+    add_test(NAME mtp_upload_bridge_test COMMAND mtp_upload_bridge_test)
+
     add_executable(mtp_container_test tests/mtp_container_test.cpp)
     target_link_libraries(mtp_container_test PRIVATE mtp_explorer_core)
     add_test(NAME mtp_container_test COMMAND mtp_container_test)
