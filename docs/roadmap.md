@@ -86,12 +86,12 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 
 Still pending:
 - Validate large-directory behavior and the fixed GetObjectHandles dataset limits on actual MTP devices; the implementation does not assume unsupported pagination.
-- Expand fake-transport coverage for cancellation during a multi-chunk SendObject and additional malformed device responses.
-- MTP SendObjectInfo/SendObject is not an atomic remote publish. Best-effort DeleteObject cleanup and same-device identity checks are implemented, but a process crash can lose the in-memory pending handle; persistent recovery metadata and on-device reconciliation remain future hardening.
+
+- MTP SendObjectInfo/SendObject is not an atomic remote publish. The append-only recovery journal is now implemented and host-tested, but a journal append failure followed by failed remote cleanup can still leave recovery dependent on whether the record reached durable storage; on-device reconciliation remains future hardening.
 - Verify that the PS5 runtime provides a writable temporary-file location for the upload spool; host tests cannot prove this on-console behavior.
 - Verify the existing PS5 USB FS ioctl adapter on-console: USB device-node discovery, interface claim/release, bulk endpoint reads/writes, timeout behavior, and reconnect handling.
-- The inspected PS5SDK `include/sys/fcntl.h` declares `openat` when BSD or POSIX.1-2008 visibility is enabled, while `O_NOFOLLOW` and `O_DIRECTORY` are guarded by `__BSD_VISIBLE`. Added an opt-in `ps5_sdk_posix_probe` target (`-DMTP_EXPLORER_BUILD_PS5_POSIX_PROBE=ON`) that checks those flags and forces link references to `openat`, `dup`, and `close`; it must be built with the actual PS5 SDK toolchain. Header inspection alone is not a successful compatibility test. Runtime behavior still requires target verification.
-- Run the optional POSIX probe with the actual PS5 SDK toolchain; resolve feature-visibility or missing-symbol failures before enabling the rooted helper in a console build.
+
+
 - Verify the existing PS5 storage registry's candidate mount paths and trusted root-FD acquisition on the actual console; path presence and write permissions remain runtime-dependent.
 - Verify internal/external storage visibility and write permissions on the actual console.
 - Validate the queue-enabled GUI on the physical console: the FIFO queue, progress, speed, ETA, and cancellation compile, but controller polling and real transfer behavior remain unverified on-device.
