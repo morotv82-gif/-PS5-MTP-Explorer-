@@ -159,3 +159,23 @@ This does not make the three parser translation units PS5 SDK-compatible as a
 whole: their models and collection handling still depend on C++ STL. The
 no-STL guarantee applies to the standalone dataset reader implementation and
 its dedicated probe only.
+
+## Fixed-capacity MTP response decoder
+
+A shared response decoder now lives in `include/mtp_explorer/mtp_response.hpp` and
+`src/core/mtp_response.cpp`. It validates the MTP Response container type,
+transaction ID, bounded container length, parameter alignment, and exact
+parameter-byte count, then decodes up to five little-endian 32-bit response
+parameters into a caller-owned fixed-capacity structure. It performs no
+allocation and uses no C++ STL.
+
+The session's command/response transaction path and data-out response path now
+use this shared decoder rather than maintaining separate response-parameter
+decoding loops. The GetObject completion and direct-error response paths also
+use it for consistent validation. The host suite includes decoder boundary and
+transactional-output tests, and the PS5 SDK workflow builds a standalone
+`ps5_sdk_mtp_response_probe` ELF against the pinned SDK.
+
+This remains a compile/link and host-test result only. It does not establish
+runtime behavior on PS5 hardware, USB host-controller access, or end-to-end MTP
+communication on the console.
