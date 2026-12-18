@@ -1,4 +1,5 @@
 #include "mtp_explorer/mtp_file_transfer.hpp"
+#include "mtp_explorer/transfer_manager.hpp"
 
 #include <algorithm>
 #include <array>
@@ -80,4 +81,25 @@ int main(){
     result=download_mtp_object(invalid_session,0x55,invalid_writer,
                                "../outside",bytes.size(),false);
     assert(result.code==ErrorCode::InvalidArgument&&!invalid_writer.begun);
+
+    // TransferManager also drives the real MTP download adapter, including
+    // atomic destination commit and byte-progress accounting.
+    Usb managed_usb;response(managed_usb,0);object_data(managed_usb,1,bytes);response(managed_usb,1);
+    MtpSession managed_session({&managed_usb,write_usb,read_usb});
+    assert(managed_session.open().ok());
+    Writer managed_writer;
+    MtpDownloadTaskContext managed_task{&managed_session,0x55,&managed_writer,
+                                        "backup/managed.bin",bytes.size(),false};
+    struct Clock { std::uint64_t now{900}; } clock;
+    auto tick=[](void* p)->std::uint64_t{return ++static_cast<Clock*>(p)->now;};
+    TransferManager manager(tick,&clock);
+    TransferId managed_id=0,executed_id=0;
+    assert(manager.enqueue("mtp:/movie.bin","ps5:/backup/managed.bin",bytes.size(),
+                           execute_mtp_download_task,&managed_task,managed_id).ok());
+    assert(manager.run_next(executed_id).ok());
+    assert(executed_id==managed_id);
+    assert(manager.queue().find(managed_id)->job.state()==TransferState::Completed);
+    assert(manager.queue().find(managed_id)->job.transferred_bytes()==bytes.size());
+    assert(managed_writer.committed&&!managed_writer.aborted);
+    assert(managed_writer.temp==bytes);
 }
