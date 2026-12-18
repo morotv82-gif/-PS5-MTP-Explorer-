@@ -43,7 +43,28 @@ int main() {
         assert(entry.object_handle == 77u);
         assert(entry.device_serial == "SERIAL-A");
 
+        // A stale temporary file from an interrupted prior compaction must
+        // never be truncated or reused if the process ID is recycled.
+        const std::string stale_temp = ".ps5-mtp-upload-journal.tmp-" +
+            std::to_string(::getpid()) + "-1";
+        const int stale_fd = ::openat(directory_fd, stale_temp.c_str(),
+            O_WRONLY | O_CREAT | O_EXCL, 0600);
+        assert(stale_fd >= 0);
+        const char stale_marker[] = "keep-stale-temp";
+        assert(::write(stale_fd, stale_marker, sizeof(stale_marker) - 1) ==
+               static_cast<ssize_t>(sizeof(stale_marker) - 1));
+        assert(::close(stale_fd) == 0);
+
         assert(recovered.mark_cleared().ok());
+
+        const int stale_verify_fd = ::openat(directory_fd, stale_temp.c_str(), O_RDONLY);
+        assert(stale_verify_fd >= 0);
+        char stale_verify[32]{};
+        assert(::read(stale_verify_fd, stale_verify, sizeof(stale_verify)) ==
+               static_cast<ssize_t>(sizeof(stale_marker) - 1));
+        assert(::close(stale_verify_fd) == 0);
+        assert(std::string(stale_verify) == "keep-stale-temp");
+        assert(::unlinkat(directory_fd, stale_temp.c_str(), 0) == 0);
     }
 
     {
