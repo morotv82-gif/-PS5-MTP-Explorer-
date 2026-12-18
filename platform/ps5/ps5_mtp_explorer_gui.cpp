@@ -1,9 +1,12 @@
 #include "ps5_usb_mtp_connection.hpp"
+#include "ps5_storage_root_registry.hpp"
 
 #include "mtp_explorer/controller_browser.hpp"
+#include "mtp_explorer/composite_filesystem_provider.hpp"
 #include "mtp_explorer/file_browser_model.hpp"
 #include "mtp_explorer/mtp_wire_browser.hpp"
 #include "mtp_explorer/mtp_wire_file_system_provider.hpp"
+#include "mtp_explorer/posix_filesystem_provider.hpp"
 
 #include <SDL.h>
 
@@ -108,18 +111,43 @@ std::string clipped(const std::string& value, std::size_t limit) {
     return value.substr(0, limit > 3 ? limit - 3 : limit) + "...";
 }
 
-bool connect_mtp(Ps5UsbMtpConnection& connection,
-                 std::unique_ptr<mtp_explorer::MtpWireFileSystemProvider>& provider,
-                 mtp_explorer::FileBrowserModel& model,
-                 std::string& status_message) {
-    provider.reset();
+void rebuild_composite_provider(
+    mtp_explorer::MtpWireFileSystemProvider* phone_provider,
+    mtp_explorer::PosixFileSystemProvider* ps5_provider,
+    std::unique_ptr<mtp_explorer::CompositeFileSystemProvider>& composite) {
+    std::unique_ptr<mtp_explorer::CompositeFileSystemProvider> next(
+        new mtp_explorer::CompositeFileSystemProvider());
+    if (phone_provider)
+        (void)next->add_provider("phone", "ANDROID", *phone_provider);
+    if (ps5_provider)
+        (void)next->add_provider("ps5", "PS5", *ps5_provider);
+    composite = std::move(next);
+}
+
+bool connect_mtp(
+    Ps5UsbMtpConnection& connection,
+    std::unique_ptr<mtp_explorer::MtpWireFileSystemProvider>& phone_provider,
+    mtp_explorer::PosixFileSystemProvider* ps5_provider,
+    std::unique_ptr<mtp_explorer::CompositeFileSystemProvider>& composite,
+    mtp_explorer::FileBrowserModel& model,
+    std::string& status_message) {
+    composite.reset();
+    phone_provider.reset();
     if (connection.connected)
         (void)ps5_usb_mtp_connection_close(&connection);
+
+    const auto load_local_roots = [&]() {
+        rebuild_composite_provider(nullptr, ps5_provider, composite);
+        model = mtp_explorer::FileBrowserModel{};
+        if (composite) (void)model.load_roots(*composite);
+    };
 
     const int error = ps5_usb_mtp_connection_open(
         &connection, 8, 16, 64 * 1024, 16 * 1024 * 1024);
     if (error != 0) {
-        status_message = "USB MTP CONNECTION FAILED - ERRNO " + std::to_string(error);
+        load_local_roots();
+        status_message = "ANDROID MTP NOT CONNECTED - ERRNO " +
+                         std::to_string(error) + " - PS5 ROOTS REMAIN AVAILABLE";
         return false;
     }
 
@@ -129,36 +157,43 @@ bool connect_mtp(Ps5UsbMtpConnection& connection,
         object_handles, kObjectCapacity,
         dataset_memory, kDatasetCapacity);
     if (!wire.ok()) {
+        (void)ps5_usb_mtp_connection_close(&connection);
+        load_local_roots();
         status_message = "MTP BROWSER INIT FAILED - CODE " +
                          std::to_string(static_cast<unsigned>(wire.error));
-        (void)ps5_usb_mtp_connection_close(&connection);
         return false;
     }
 
-    provider.reset(new mtp_explorer::MtpWireFileSystemProvider(browser));
+    phone_provider.reset(new mtp_explorer::MtpWireFileSystemProvider(browser));
+    rebuild_composite_provider(phone_provider.get(), ps5_provider, composite);
     model = mtp_explorer::FileBrowserModel{};
-    const mtp_explorer::Status roots = model.load_roots(*provider);
+    const mtp_explorer::Status roots = model.load_roots(*composite);
     if (!roots.ok()) {
         status_message = "STORAGE ENUMERATION FAILED - " + roots.message;
-        provider.reset();
+        composite.reset();
+        phone_provider.reset();
         (void)ps5_usb_mtp_connection_close(&connection);
+        load_local_roots();
         return false;
     }
     status_message = "CONNECTED - " + std::to_string(model.roots().size()) +
-                     " STORAGE ROOTS";
+                     " COMBINED STORAGE ROOTS";
     return true;
 }
 
 void apply_action(mtp_explorer::BrowserAction action,
                   bool& root_view, std::size_t& root_selection,
                   mtp_explorer::FileBrowserModel& model,
-                  mtp_explorer::MtpWireFileSystemProvider* provider,
+                  mtp_explorer::CompositeFileSystemProvider* provider,
                   Ps5UsbMtpConnection& connection,
-                  std::unique_ptr<mtp_explorer::MtpWireFileSystemProvider>& provider_owner,
+                  std::unique_ptr<mtp_explorer::MtpWireFileSystemProvider>& phone_provider,
+                  mtp_explorer::PosixFileSystemProvider* ps5_provider,
+                  std::unique_ptr<mtp_explorer::CompositeFileSystemProvider>& composite,
                   std::string& status_message, bool& running) {
     if (action == mtp_explorer::BrowserAction::Refresh) {
         if (!provider || !connection.connected) {
-            (void)connect_mtp(connection, provider_owner, model, status_message);
+            (void)connect_mtp(connection, phone_provider, ps5_provider,
+                              composite, model, status_message);
             root_view = true;
             root_selection = 0;
             return;
@@ -226,7 +261,7 @@ void apply_action(mtp_explorer::BrowserAction action,
             status_message = status.ok() ? "OPENED DIRECTORY"
                                          : "OPEN FAILED - " + status.message;
         } else if (selected->kind == mtp_explorer::EntryKind::File) {
-            status_message = "FILE SELECTED - PS5 DESTINATION ROOTS ARE NOT CONFIGURED YET";
+            status_message = "FILE SELECTED - COPY ACTION IS THE NEXT UI MILESTONE";
         } else {
             status_message = "METADATA UNAVAILABLE - ITEM CANNOT BE OPENED";
         }
