@@ -45,7 +45,7 @@ Before deleting that object after reconnect, it compares the MTP DeviceInfo seri
 - Cross: confirm the same phone and retry deletion.
 - Circle: skip cleanup; the incomplete object stays hidden from listings and new uploads to that phone remain blocked until cleanup is resolved.
 
-This pending handle is held in memory. If the app is terminated before cleanup and the process loses that state, the incomplete object may remain on the phone and require manual deletion.
+A persistent append-only journal now records the pending storage ID, object handle, and originating device serial in the configured trusted directory. After process recreation, the record is restored for manual review and is never deleted automatically. The journal currently does not persist the intended filename/size or a pre-creation intent, and write-failure/crash windows remain under investigation; do not assume every interrupted upload can be reconciled automatically. If the journal is unavailable or corrupt, uploads requiring durable recovery are blocked.
 
 ## Build and verification
 
