@@ -95,6 +95,7 @@ int main() {
     assert(upload_file_to_mtp(success_session, success_reader, metadata, handle,
                               nullptr, nullptr, progress, &last_progress).ok());
     assert(handle == 0x77);
+    assert(upload_file_to_mtp);
     assert(success_reader.offset == payload.size());
     assert(last_progress == payload.size());
     assert(!success_session.is_poisoned());
@@ -181,6 +182,7 @@ int main() {
     assert(executed_id == managed_id);
     assert(manager.queue().find(managed_id)->job.state() == TransferState::Completed);
     assert(manager.queue().find(managed_id)->job.transferred_bytes() == payload.size());
+    assert(managed_task.created_object_handle == 0x7c);
     assert(managed_task.created_object_handle == 0x7c);
     assert(managed_reader.offset == payload.size());
 }
