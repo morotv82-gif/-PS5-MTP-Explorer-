@@ -59,6 +59,7 @@ int append_device_info(void* opaque, const std::uint8_t* data, std::size_t size)
     if (!sink || !sink->bytes || (size && !data) ||
         size > kMaxDeviceInfoDataset - sink->bytes->size())
         return 1;
+    if (size == 0) return 0;
     sink->bytes->insert(sink->bytes->end(), data, data + size);
     return 0;
 }
@@ -425,6 +426,8 @@ Status MtpWireFileSystemProvider::cleanup_pending_upload() {
         return Status::success();
     }
 
+    if (same_device || pending_cleanup_authorized_)
+        pending_cleanup_confirmation_required_ = false;
     const MtpWireStatus cleanup =
         mtp_wire_delete_object(browser_.session, pending_upload_object_handle_);
     if (!cleanup.ok()) {
