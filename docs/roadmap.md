@@ -180,22 +180,29 @@ Validation for the queue-enabled GUI source:
 The generated GUI and diagnostic ELF files are ELF64 PIE x86-64 payloads. This is build verification only; USB enumeration, rendering, controller input, storage access, and transfers still need physical-console testing.
 
 
-## Recursive directory-copy milestone (next)
+## Recursive directory-copy milestone (in progress)
 
-The current GUI folder action is intentionally a flat batch of direct regular files. Do not label it as a complete folder copy. The next implementation milestone is recursive copy with the original relative directory structure preserved.
+The provider-level directory-creation foundation is now implemented, but the GUI still uses the older flat direct-file batch. Recursive traversal, path-preserving scheduling, and GUI integration are not implemented yet.
 
-### Required provider contract
+### Implemented provider foundation
 
-Before changing the GUI, extend the provider abstraction with an explicit directory-creation operation. The operation must:
+- Added `FileSystemProvider::create_directory(root_id, relative_path)`. Its default implementation returns `NotImplemented` so older/custom providers fail safely until they opt in.
+- POSIX provider creates directories relative to trusted root descriptors. Parent traversal uses the existing no-follow rooted opener; the final component is inspected with `AT_SYMLINK_NOFOLLOW`, created with `mkdirat`, and re-opened with `O_DIRECTORY | O_NOFOLLOW` for verification.
+- Existing directories are accepted idempotently. Existing files and symlinks are not treated as directories.
+- Read-only roots are rejected before filesystem mutation.
+- Composite provider forwards directory creation only through the matching opaque namespace.
+- MTP provider resolves and validates the parent path, checks the storage's write capability and destination-name collisions, sends an ObjectInfo dataset with Association format and Generic Folder association, and validates all three SendObjectInfo response parameters (storage ID, parent handle, returned object handle).
+- ObjectInfo dataset builder now supports zero-length generic-folder associations while retaining the existing strict UTF-8 filename validation. Ordinary file metadata remains unchanged.
 
-- Accept a root ID and a validated relative directory path; it must never accept or expose a raw mount path.
-- Create only beneath the selected root, using the same trusted-root and no-symlink traversal guarantees as file creation.
-- Be idempotent only when the existing path is already a directory. An existing regular file or symlink at that path is a conflict and must fail.
-- Respect the root's writable capability and return a clear permission/conflict/I/O status.
-- Be forwarded by the composite provider without weakening namespace isolation.
-- Have an MTP implementation that uses the protocol's directory/object metadata flow and validates the returned storage, parent, and object identifiers before considering creation successful.
+### Added test coverage
 
-### Recursive planner and execution requirements
+- POSIX provider tests cover nested directory creation, idempotent existing directories, file conflicts, symlink traversal rejection, parent-path escape rejection, and read-only roots.
+- Composite provider tests verify namespace-correct forwarding.
+- MTP ObjectInfo dataset tests verify folder format, zero size, Generic Folder association, parser round-trip, and rejection of malformed association metadata.
+
+The MTP operation is covered at the ObjectInfo dataset level; a full fake-transport test of SendObjectInfo response mismatches is still required. The new provider operations have not yet been verified by a fresh CI run after these commits.
+
+### Remaining recursive planner and execution requirements
 
 - Traverse source directories iteratively (not recursively on the C++ call stack), with explicit limits for maximum depth, total entries, and queued jobs.
 - Track visited provider paths and reject malformed, repeated, or escaping paths.
@@ -206,7 +213,7 @@ Before changing the GUI, extend the provider abstraction with an explicit direct
 - On cancellation or provider failure, stop scheduling new work, retain already completed files, and report the exact partial result. Do not attempt unsafe rollback of completed files.
 - Keep bounded memory: store a bounded traversal/queue plan and stream file contents through the existing copy service.
 
-### Acceptance tests
+### Acceptance tests still required
 
 - Empty directory and deeply nested directory trees.
 - Depth and total-entry limits, including adversarially large trees.
@@ -217,4 +224,4 @@ Before changing the GUI, extend the provider abstraction with an explicit direct
 - MTP folder-creation responses with mismatched storage ID, parent handle, or object handle.
 - Confirm that every created path remains beneath the selected root and no existing file is overwritten.
 
-The GUI should switch from the current flat batch to recursive mode only after the provider contract and the host tests pass, followed by a fresh full PS5 SDK build. Physical-console validation remains a separate requirement.
+The GUI should switch from the current flat batch to recursive mode only after the planner, provider-level tests, fake MTP response tests, and host suite pass, followed by a fresh full PS5 SDK build. Physical-console validation remains a separate requirement.
