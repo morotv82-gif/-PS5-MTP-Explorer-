@@ -1,0 +1,151 @@
+#include "mtp_explorer/mtp_wire_session.hpp"
+
+#include <array>
+#include <cassert>
+#include <cstddef>
+#include <cstdint>
+
+using namespace mtp_explorer;
+
+struct FakeWire {
+    std::array<std::uint8_t, 1024> input{};
+    std::size_t input_size{0};
+    std::size_t input_offset{0};
+    std::array<std::uint8_t, 1024> output{};
+    std::size_t output_size{0};
+    std::size_t max_chunk{5};
+};
+
+static void append_header(FakeWire& fake, std::uint32_t length,
+                          MtpContainerType type, std::uint16_t code,
+                          std::uint32_t transaction) {
+    std::uint8_t bytes[kMtpContainerHeaderSize]{};
+    const MtpContainerHeader header{length, type, code, transaction};
+    assert(encode_mtp_container_header(header, bytes, sizeof(bytes), UINT32_MAX));
+    for (std::uint8_t byte : bytes) fake.input[fake.input_size++] = byte;
+}
+
+static void append_response(FakeWire& fake, std::uint32_t transaction,
+                            std::uint16_t code = 0x2001) {
+    append_header(fake, 12, MtpContainerType::Response, code, transaction);
+}
+
+static void append_data(FakeWire& fake, std::uint16_t operation,
+                        std::uint32_t transaction,
+                        const std::uint8_t* payload, std::size_t size) {
+    append_header(fake, static_cast<std::uint32_t>(12 + size),
+                  MtpContainerType::Data, operation, transaction);
+    for (std::size_t i = 0; i < size; ++i)
+        fake.input[fake.input_size++] = payload[i];
+}
+
+static int fake_read(void* opaque, std::uint8_t* output, std::uint32_t capacity,
+                     std::uint32_t* transferred) {
+    auto& fake = *static_cast<FakeWire*>(opaque);
+    const std::size_t remaining = fake.input_size - fake.input_offset;
+    std::size_t count = capacity < remaining ? capacity : remaining;
+    if (count > fake.max_chunk) count = fake.max_chunk;
+    for (std::size_t i = 0; i < count; ++i)
+        output[i] = fake.input[fake.input_offset + i];
+    fake.input_offset += count;
+    *transferred = static_cast<std::uint32_t>(count);
+    return 0;
+}
+
+static int fake_write(void* opaque, const std::uint8_t* input,
+                      std::uint32_t size, std::uint32_t* transferred) {
+    auto& fake = *static_cast<FakeWire*>(opaque);
+    std::size_t count = size < fake.max_chunk ? size : fake.max_chunk;
+    if (fake.output_size + count > fake.output.size()) return 28;
+    for (std::size_t i = 0; i < count; ++i)
+        fake.output[fake.output_size + i] = input[i];
+    fake.output_size += count;
+    *transferred = static_cast<std::uint32_t>(count);
+    return 0;
+}
+
+struct Sink {
+    std::array<std::uint8_t, 64> bytes{};
+    std::size_t size{0};
+};
+static int collect(void* opaque, const std::uint8_t* data, std::size_t size) {
+    auto& sink = *static_cast<Sink*>(opaque);
+    if (sink.size + size > sink.bytes.size()) return 1;
+    for (std::size_t i = 0; i < size; ++i) sink.bytes[sink.size + i] = data[i];
+    sink.size += size;
+    return 0;
+}
+
+struct Source {
+    const std::uint8_t* bytes{nullptr};
+    std::size_t size{0};
+    std::size_t offset{0};
+};
+static int produce(void* opaque, std::uint8_t* output,
+                   std::size_t capacity, std::size_t* produced) {
+    auto& source = *static_cast<Source*>(opaque);
+    std::size_t count = source.size - source.offset;
+    if (count > capacity) count = capacity;
+    if (count > 2) count = 2;
+    for (std::size_t i = 0; i < count; ++i)
+        output[i] = source.bytes[source.offset + i];
+    source.offset += count;
+    *produced = count;
+    return 0;
+}
+
+int main() {
+    FakeWire fake;
+    const std::uint8_t info_payload[] = {1, 2, 3, 4};
+    const std::uint8_t object_payload[] = {9, 8, 7, 6, 5};
+    append_response(fake, 0);
+    append_data(fake, 0x1001, 1, info_payload, sizeof(info_payload));
+    append_response(fake, 1);
+    append_data(fake, 0x1009, 2, object_payload, sizeof(object_payload));
+    append_response(fake, 2);
+    append_response(fake, 3);
+    append_response(fake, 4);
+
+    MtpWireSession session{};
+    mtp_wire_session_init(&session, {&fake, fake_write, fake_read});
+    assert(mtp_wire_session_open(&session).ok());
+    assert(session.is_open && !session.poisoned && session.next_transaction_id == 1);
+
+    Sink info;
+    MtpWireDataResponse response{};
+    assert(mtp_wire_get_data(&session, 0x1001, nullptr, 0,
+                             collect, &info, &response).ok());
+    assert(response.code == 0x2001 && info.size == sizeof(info_payload));
+    for (std::size_t i = 0; i < info.size; ++i) assert(info.bytes[i] == info_payload[i]);
+
+    Sink object;
+    assert(mtp_wire_get_object_stream(&session, 0x1234, collect, &object).ok());
+    assert(object.size == sizeof(object_payload));
+    for (std::size_t i = 0; i < object.size; ++i) assert(object.bytes[i] == object_payload[i]);
+
+    const std::uint8_t upload[] = {4, 3, 2, 1, 0};
+    Source source{upload, sizeof(upload), 0};
+    assert(mtp_wire_send_object_stream(&session, sizeof(upload), produce, &source).ok());
+    assert(source.offset == sizeof(upload));
+    assert(mtp_wire_session_close(&session).ok());
+    assert(!session.is_open && !session.poisoned);
+    assert(fake.input_offset == fake.input_size);
+    assert(fake.output_size > 12 + 4 + 12 + 12 + sizeof(upload));
+
+    FakeWire malformed;
+    append_response(malformed, 99);
+    MtpWireSession broken{};
+    mtp_wire_session_init(&broken, {&malformed, fake_write, fake_read});
+    assert(!mtp_wire_session_open(&broken).ok());
+    assert(broken.poisoned);
+
+    FakeWire stalled;
+    append_response(stalled, 0);
+    stalled.max_chunk = 0;
+    MtpWireSession no_progress{};
+    mtp_wire_session_init(&no_progress, {&stalled, fake_write, fake_read});
+    const MtpWireStatus failed = mtp_wire_session_open(&no_progress);
+    assert(!failed.ok() && failed.error == MtpWireError::IoError);
+    assert(no_progress.poisoned);
+    return 0;
+}
