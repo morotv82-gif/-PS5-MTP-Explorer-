@@ -169,6 +169,35 @@ int main() {
     assert(!mtp_wire_session_open(&broken).ok());
     assert(broken.poisoned);
 
+    // OpenSession and CloseSession responses must not carry parameters.
+    FakeWire malformed_open_parameters;
+    append_header(malformed_open_parameters, 16, MtpContainerType::Response,
+                  0x2001, 0);
+    for (std::uint8_t byte : {std::uint8_t{1}, std::uint8_t{0},
+                              std::uint8_t{0}, std::uint8_t{0}})
+        malformed_open_parameters.input[malformed_open_parameters.input_size++] = byte;
+    MtpWireSession malformed_open{};
+    mtp_wire_session_init(&malformed_open,
+                          {&malformed_open_parameters, fake_write, fake_read});
+    const MtpWireStatus malformed_open_status = mtp_wire_session_open(&malformed_open);
+    assert(!malformed_open_status.ok());
+    assert(malformed_open.poisoned && !malformed_open.is_open);
+
+    FakeWire malformed_close_parameters;
+    append_response(malformed_close_parameters, 0);
+    append_header(malformed_close_parameters, 16, MtpContainerType::Response,
+                  0x2001, 1);
+    for (std::uint8_t byte : {std::uint8_t{1}, std::uint8_t{0},
+                              std::uint8_t{0}, std::uint8_t{0}})
+        malformed_close_parameters.input[malformed_close_parameters.input_size++] = byte;
+    MtpWireSession malformed_close{};
+    mtp_wire_session_init(&malformed_close,
+                          {&malformed_close_parameters, fake_write, fake_read});
+    assert(mtp_wire_session_open(&malformed_close).ok());
+    const MtpWireStatus malformed_close_status = mtp_wire_session_close(&malformed_close);
+    assert(!malformed_close_status.ok());
+    assert(malformed_close.poisoned && malformed_close.is_open);
+
     FakeWire stalled;
     append_response(stalled, 0);
     stalled.max_chunk = 0;
