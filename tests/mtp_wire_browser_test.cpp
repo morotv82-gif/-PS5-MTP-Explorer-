@@ -85,7 +85,9 @@ int main() {
     append_data(fake,0x1007,3,root_handles,sizeof(root_handles));append_response(fake,3);
     append_data(fake,0x1008,4,folder_info,folder_size);append_response(fake,4);
     append_data(fake,0x1008,5,file_info,file_size);append_response(fake,5);
-    append_response_code(fake,6,0x2009); // One object disappeared during metadata lookup.
+    const uint8_t malformed_info[]={0,0,0,0};
+    append_data(fake,0x1008,6,malformed_info,sizeof(malformed_info));
+    append_response(fake,6); // Malformed metadata for one object must not hide its siblings.
     append_data(fake,0x1008,7,folder_info,folder_size);append_response(fake,7);
     append_data(fake,0x1007,8,empty_handles,sizeof(empty_handles));append_response(fake,8);
     append_data(fake,0x1007,9,root_handles,sizeof(root_handles));append_response(fake,9);
