@@ -1,0 +1,55 @@
+name: PS5 Payload SDK Full C++ Core Build
+
+on:
+  push:
+    branches:
+      - ci/ps5-sdk-posix-link-probe
+    paths:
+      - "CMakeLists.txt"
+      - "include/**"
+      - "src/core/**"
+      - "platform/ps5/**"
+      - "tests/ps5_payload_core_link_probe.cpp"
+      - ".github/workflows/ps5-payload-sdk-core.yml"
+
+jobs:
+  build-full-core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Install host LLVM and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang-18 lld-18 llvm-18-dev cmake ninja-build curl unzip
+
+      - name: Download pinned PS5 Payload SDK v0.50
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/ps5-payload-dev/sdk/releases/download/v0.50/ps5-payload-sdk.zip \
+            --output "$RUNNER_TEMP/ps5-payload-sdk.zip"
+          unzip -q "$RUNNER_TEMP/ps5-payload-sdk.zip" -d "$RUNNER_TEMP"
+          test -f "$RUNNER_TEMP/ps5-payload-sdk/toolchain/prospero.cmake"
+          test -f "$RUNNER_TEMP/ps5-payload-sdk/target/include/c++/v1/vector"
+          echo "PS5_PAYLOAD_SDK=$RUNNER_TEMP/ps5-payload-sdk" >> "$GITHUB_ENV"
+          echo "LLVM_CONFIG=/usr/bin/llvm-config-18" >> "$GITHUB_ENV"
+
+      - name: Configure full PS5 C++ core
+        run: |
+          cmake -S . -B build-ps5-payload -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$PS5_PAYLOAD_SDK/toolchain/prospero.cmake" \
+            -DMTP_EXPLORER_BUILD_TESTS=OFF \
+            -DMTP_EXPLORER_BUILD_PS5_PAYLOAD_CORE=ON \
+            -DCMAKE_BUILD_TYPE=Release
+
+      - name: Compile and link every core translation unit
+        run: |
+          cmake --build build-ps5-payload --target ps5_payload_core_link_probe --parallel 2
+
+      - name: Verify payload ELF
+        run: |
+          file build-ps5-payload/ps5_payload_core_link_probe
+          "$PS5_PAYLOAD_SDK/bin/prospero-llvm" readelf -h build-ps5-payload/ps5_payload_core_link_probe
