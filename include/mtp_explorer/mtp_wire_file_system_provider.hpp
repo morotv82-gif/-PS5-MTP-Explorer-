@@ -50,8 +50,16 @@ public:
     }
     void reset_device_identity_cache() noexcept {
         current_device_serial_.clear();
-        if (!pending_upload_restored_from_journal_)
+        // A transport reconnect may reset/reuse MTP object handles. Any
+        // outstanding live handle becomes unsafe and requires manual review.
+        if (pending_upload_object_handle_ != 0) {
+            pending_upload_object_handle_ = 0;
+            pending_upload_intent_unresolved_ = true;
+            pending_upload_restored_from_journal_ = true;
+            pending_cleanup_confirmation_required_ = true;
+        } else if (!pending_upload_restored_from_journal_) {
             pending_cleanup_confirmation_required_ = false;
+        }
         pending_cleanup_authorized_ = false;
         pending_device_identity_verified_ = false;
     }
