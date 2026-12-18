@@ -2,6 +2,30 @@
 
 namespace mtp_explorer {
 
+bool map_browser_button_press(std::uint32_t current_buttons,
+                              std::uint32_t previous_buttons,
+                              const BrowserButtonBindings& bindings,
+                              BrowserAction& action) noexcept {
+    const std::uint32_t masks[] = {
+        bindings.move_up, bindings.move_down, bindings.confirm,
+        bindings.back, bindings.refresh
+    };
+    std::uint32_t used = 0;
+    for (std::uint32_t mask : masks) {
+        if (mask == 0 || (mask & (mask - 1)) != 0 || (used & mask) != 0)
+            return false;
+        used |= mask;
+    }
+
+    const std::uint32_t pressed = current_buttons & ~previous_buttons;
+    if (pressed & bindings.back) { action = BrowserAction::Back; return true; }
+    if (pressed & bindings.confirm) { action = BrowserAction::Confirm; return true; }
+    if (pressed & bindings.refresh) { action = BrowserAction::Refresh; return true; }
+    if (pressed & bindings.move_up) { action = BrowserAction::MoveUp; return true; }
+    if (pressed & bindings.move_down) { action = BrowserAction::MoveDown; return true; }
+    return false;
+}
+
 Status dispatch_browser_action(BrowserAction action,
                                 FileBrowserModel& browser,
                                 FileSystemProvider& provider) {
