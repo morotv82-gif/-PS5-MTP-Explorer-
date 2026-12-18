@@ -16,7 +16,9 @@ enum class MtpWireError : uint8_t {
     ProtocolError,
     Cancelled,
     SinkError,
-    SourceError
+    SourceError,
+    OutputTooSmall,
+    MalformedDataset
 };
 
 struct MtpWireStatus {
