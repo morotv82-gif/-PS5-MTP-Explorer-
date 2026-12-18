@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 namespace mtp_explorer {
@@ -81,7 +82,9 @@ private:
     void* clock_context_{nullptr};
     TransferCoordinator coordinator_;
     std::vector<std::shared_ptr<Task>> tasks_;
-    // Stable task allocation lets cancel() set this flag while an operation is running.
+    // Serializes publication/removal of the active task with concurrent cancel().
+    // The operation itself runs without this lock so cancellation stays responsive.
+    std::mutex running_mutex_;
     std::shared_ptr<Task> running_task_;
 };
 
