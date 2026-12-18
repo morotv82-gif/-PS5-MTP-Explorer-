@@ -1,4 +1,5 @@
 #include <fcntl.h>
+#include <stdio.h>
 #include <unistd.h>
 
 extern "C" {
@@ -31,14 +32,14 @@ using PosixOpenAtDeclaration = decltype(&::openat);
 using DupFunction = int (*)(int);
 using CloseFunction = int (*)(int);
 using FsyncFunction = int (*)(int);
-using RenameAtFunction = int (*)(int, const char*, int, const char*);
+using RenameFunction = int (*)(const char*, const char*);
 using UnlinkAtFunction = int (*)(int, const char*, int);
 
 static auto openat_import = &ps5_openat_import;
 static DupFunction duplicate_fd = &::dup;
 static CloseFunction close_fd = &::close;
 static FsyncFunction sync_fd = &::fsync;
-static RenameAtFunction rename_at = &::renameat;
+static RenameFunction rename_file = &::rename;
 static UnlinkAtFunction unlink_at = &::unlinkat;
 
 extern "C" int payload_main(struct payload_args*) {
@@ -47,7 +48,7 @@ extern "C" int payload_main(struct payload_args*) {
     (void)duplicate_fd;
     (void)close_fd;
     (void)sync_fd;
-    (void)rename_at;
+    (void)rename_file;
     (void)unlink_at;
     return 0;
 }
