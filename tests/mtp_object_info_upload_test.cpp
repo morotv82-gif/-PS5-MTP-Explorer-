@@ -36,7 +36,8 @@ int main() {
     assert(parse_mtp_object_info(data.data(), data.size(), parsed).ok());
     assert(parsed.filename == upload.filename);
 
-    upload.filename = std::string("photo-") + static_cast<char>(0xf0) +\n        static_cast<char>(0x9f) + static_cast<char>(0x98) + static_cast<char>(0x80) + ".jpg";
+    upload.filename = std::string("photo-") + static_cast<char>(0xf0) +
+        static_cast<char>(0x9f) + static_cast<char>(0x98) + static_cast<char>(0x80) + ".jpg";
     assert(build_mtp_object_info_dataset(upload, data).ok());
     assert(parse_mtp_object_info(data.data(), data.size(), parsed).ok());
     assert(parsed.filename == upload.filename);
