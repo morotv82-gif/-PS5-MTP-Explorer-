@@ -358,6 +358,21 @@ int main(){
         mismatched_status.message.c_str(),
         static_cast<unsigned>(malformed_intent_record.state),
         provider.pending_upload_intent_unresolved() ? 1 : 0);
+    for (size_t offset = 0; offset + 12 <= reconnected_fake.output_size;) {
+        const uint32_t length = static_cast<uint32_t>(reconnected_fake.output[offset]) |
+            (static_cast<uint32_t>(reconnected_fake.output[offset + 1]) << 8) |
+            (static_cast<uint32_t>(reconnected_fake.output[offset + 2]) << 16) |
+            (static_cast<uint32_t>(reconnected_fake.output[offset + 3]) << 24);
+        if (length < 12 || length > reconnected_fake.output_size - offset) break;
+        const uint16_t code = static_cast<uint16_t>(reconnected_fake.output[offset + 6]) |
+            (static_cast<uint16_t>(reconnected_fake.output[offset + 7]) << 8);
+        const uint32_t tx = static_cast<uint32_t>(reconnected_fake.output[offset + 8]) |
+            (static_cast<uint32_t>(reconnected_fake.output[offset + 9]) << 8) |
+            (static_cast<uint32_t>(reconnected_fake.output[offset + 10]) << 16) |
+            (static_cast<uint32_t>(reconnected_fake.output[offset + 11]) << 24);
+        std::fprintf(stderr, "MTP OUT code=%04x tx=%u len=%u\\n", code, tx, length);
+        offset += length;
+    }
     assert(malformed_intent_record.state == PendingUploadJournalState::Intent);
     bool mismatched_payload_seen=false;
     for(size_t i=0;i+upload_bytes.size()<=reconnected_fake.output_size;++i) {
