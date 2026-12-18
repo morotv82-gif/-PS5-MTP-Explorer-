@@ -2,6 +2,10 @@
 
 #include <stddef.h>
 
+extern "C" {
+#include <ps5/payload_main.h>
+}
+
 static_assert(USB_TEMP_MTP == 2, "Expected MTP USB template constant");
 static_assert(USB_FS_MAX_BUFSIZE == (1U << 18), "Unexpected USB FS buffer limit");
 static_assert(sizeof(usb_device_info) > 0, "USB device info ABI is missing");
@@ -25,7 +29,7 @@ static volatile unsigned long usb_ioctl_requests[] = {
     USB_FS_COMPLETE
 };
 
-int main() {
+extern "C" int payload_main(struct payload_args*) {
     usb_device_info device_info{};
     usb_fs_endpoint endpoint{};
     usb_fs_init init{};
