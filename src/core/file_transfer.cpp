@@ -57,6 +57,12 @@ Status copy_stream(FileReader& source, AtomicFileWriter& destination,
         }
     }
 
+    // Honor cancellation even when the final data chunk has just been written.
+    // Do not publish a completed temporary file after the user requested cancel.
+    if (cancel_check && cancel_check(cancel_context)) {
+        return abort_with(Status::failure(ErrorCode::Cancelled, "Transfer cancelled"));
+    }
+
     // Detect a source whose advertised size was smaller than its actual data.
     std::uint8_t extra = 0;
     std::size_t extra_count = 0;
@@ -64,6 +70,11 @@ Status copy_stream(FileReader& source, AtomicFileWriter& destination,
     if (!status.ok()) return abort_with(status);
     if (extra_count != 0) {
         return abort_with(Status::failure(ErrorCode::IoError, "Source contains more data than its advertised size"));
+    }
+
+    // A cancellation may arrive while checking EOF; check again before publish.
+    if (cancel_check && cancel_check(cancel_context)) {
+        return abort_with(Status::failure(ErrorCode::Cancelled, "Transfer cancelled"));
     }
 
     status = destination.commit();
