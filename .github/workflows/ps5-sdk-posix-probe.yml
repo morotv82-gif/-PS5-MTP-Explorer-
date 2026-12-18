@@ -55,15 +55,17 @@ jobs:
       - name: Compile and link POSIX and MTP codec probes
         run: |
           cmake --build build-ps5 \
-            --target ps5_sdk_posix_probe ps5_sdk_mtp_container_probe ps5_sdk_mtp_dataset_reader_probe \
+            --target ps5_sdk_posix_probe ps5_sdk_usb_ioctl_probe ps5_sdk_mtp_container_probe ps5_sdk_mtp_dataset_reader_probe \
             ps5_sdk_mtp_response_probe ps5_sdk_mtp_command_probe \
             --verbose
 
       - name: Verify output formats
         run: |
           file build-ps5/ps5_sdk_posix_probe
+          file build-ps5/ps5_sdk_usb_ioctl_probe
           file build-ps5/ps5_sdk_mtp_container_probe
           readelf --file-header build-ps5/ps5_sdk_posix_probe
+          readelf --file-header build-ps5/ps5_sdk_usb_ioctl_probe
           readelf --file-header build-ps5/ps5_sdk_mtp_container_probe
           file build-ps5/ps5_sdk_mtp_dataset_reader_probe
           readelf --file-header build-ps5/ps5_sdk_mtp_dataset_reader_probe
