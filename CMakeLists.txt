@@ -43,6 +43,16 @@ if(MTP_EXPLORER_BUILD_PS5_POSIX_PROBE)
         message(FATAL_ERROR "PS5SDK must point to a built PS5Dev/PS5SDK checkout")
     endif()
 
+    # Compile the SDK's raw USB host ioctl ABI declarations without STL.
+    # This proves header/toolchain compatibility only, not device-node or runtime support.
+    add_executable(ps5_sdk_usb_ioctl_probe tests/ps5_sdk_usb_ioctl_probe.cpp)
+    target_include_directories(ps5_sdk_usb_ioctl_probe PRIVATE
+        "$ENV{PS5SDK}"
+        "$ENV{PS5SDK}/include"
+    )
+    target_link_directories(ps5_sdk_usb_ioctl_probe PRIVATE "$ENV{PS5SDK}/lib")
+    target_link_libraries(ps5_sdk_usb_ioctl_probe PRIVATE ps5sdk_crt)
+
     add_executable(ps5_sdk_posix_probe tests/ps5_sdk_posix_probe.cpp)
     target_include_directories(ps5_sdk_posix_probe PRIVATE
         "$ENV{PS5SDK}"
