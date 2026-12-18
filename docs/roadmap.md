@@ -213,6 +213,49 @@ The bounded recursive planner, sequential execution API, and PS5 GUI integration
 - Verify internal/external mount visibility, write permissions, free-space behavior, and temporary spool capacity on the actual console.
 - Verify DualSense button mappings, rendering, and progress-screen input polling on-device.
 - Run the diagnostic and GUI payloads on the user's console and record actual firmware/runtime observations. CI compilation does not establish firmware 13.60 compatibility.
-- MTP remote upload is not an atomic publish. Best-effort cleanup and same-device serial checks are implemented, but a process crash can lose the in-memory pending object handle; persistent recovery metadata remains future hardening.
+- MTP remote upload is not an atomic publish. A durable upload-recovery journal is now implemented on the PS5 GUI path; its remaining limits and physical acceptance checks are documented in **Persistent upload recovery journal** below.
 
 Do not mark the project release-ready until the physical-console acceptance checks pass. Keep all work on the feature branch until the user explicitly approves merging or publishing.
+
+
+## Persistent upload recovery journal (implemented; physical validation pending)
+
+### Implementation
+
+- Added `PendingUploadJournal`, an append-only, versioned journal rooted at an already-open trusted directory descriptor. The PS5 GUI selects the discovered writable `/data` root from the existing storage-root registry; it does not construct a guessed filesystem path.
+- Records contain a monotonic sequence, state, MTP storage ID, object handle, and device serial. Each record has an FNV-1a checksum for accidental corruption detection. Journal input is bounded to 1 MiB and serial fields to 256 bytes.
+- Appends use `openat` with `O_NOFOLLOW`, `O_APPEND`, and restrictive creation permissions; the file is synchronized with `fsync`, and the containing directory is synchronized when the journal file is first created. Records are never rewritten or removed. Truncated or invalid records fail closed.
+- After a valid `SendObjectInfo` response, the provider persists the pending object handle before sending the object payload. If persistence fails, it attempts to delete the remote placeholder and does not proceed with the payload.
+- A successful payload transfer or confirmed remote cleanup appends a cleared-state record. If the cleared marker cannot be persisted, the provider retains a manual-review state rather than automatically deleting the object after reconnect.
+- Journal records restored by a newly created provider always require explicit user review, even when the device serial matches. The PS5 UI states that the Cross action deletes the remote object; Circle skips cleanup and keeps new uploads blocked while the pending handle remains.
+- If no writable durable `/data` root is available, the PS5 GUI disables phone-to-PS5 uploads rather than silently falling back to volatile recovery state.
+
+### Test coverage
+
+- `pending_upload_journal_test`: journal load across object recreation, sequence advancement, cleared-state append, and fail-closed handling of a truncated/corrupt tail.
+- `mtp_wire_file_system_provider_test`: restored journal state is loaded by a new provider, cleanup confirmation survives identity-cache reset, and no `DeleteObject` is sent automatically.
+- The existing MTP provider tests continue to cover in-memory same-device identity checks and mismatched-device confirmation behavior.
+
+### Known limitations
+
+- There is an unavoidable narrow crash window between the device successfully creating an object in `SendObjectInfo` and the journal append completing. A crash in that interval can leave a remote placeholder without a persisted handle. Closing that gap requires a durable pre-creation intent record plus a safe, user-reviewed reconciliation strategy for objects whose handle was never received.
+- A journal append failure after remote creation triggers best-effort deletion. If deletion also fails, recovery depends on whether the record reached durable storage; the UI reports manual cleanup instead of claiming recovery is guaranteed.
+- The journal is append-only and capped at 1 MiB. It fails closed when full; automatic compaction/rotation is not implemented yet.
+- FNV-1a is an integrity check against accidental corruption, not a cryptographic authenticity mechanism.
+- The actual PS5 filesystem's `fsync` behavior, power-loss durability, and USB reconnect behavior have not been exercised on a physical console.
+
+### Latest verification
+
+- Host Tests run #621 passed all 39 CTest targets, including the journal and provider-recreation tests: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50367951815
+- PS5 SDK POSIX and MTP probes run #474 passed: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50367951646
+- PS5 Payload SDK Full C++ Core Build run #112 passed the complete core and interactive GUI compile/link plus ELF verification and artifact upload: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50367886521
+
+### Remaining acceptance work
+
+- On a physical PS5, verify the discovered `/data` root is writable and that file and directory `fsync` calls succeed.
+- Simulate payload termination after the journal append, during object streaming, and after remote completion but before the cleared marker; reconnect and verify that persisted records always require review.
+- Test same-device and different-device reconnects, corrupted/truncated journal files, journal-full behavior, and failed remote deletion.
+- Exercise the narrow post-`SendObjectInfo`/pre-journal crash window and implement a user-reviewed intent reconciliation flow before claiming complete crash recovery.
+- Keep the existing physical-console acceptance checks above: USB discovery, MTP sessions, bidirectional transfers, cancellation, storage permissions, DualSense mappings, and firmware compatibility.
+
+Do not mark the project release-ready until physical-console acceptance and the remaining crash-window work pass. Keep all work on the feature branch until the user explicitly approves merging or publishing.
