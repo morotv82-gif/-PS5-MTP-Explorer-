@@ -100,7 +100,7 @@ int ps5_usb_mtp_open_first(Ps5UsbMtpDevice* device,
             }
             if (ioctl(fd, USB_CLAIM_INTERFACE, &interface_index) == 0) {
                 claimed = 1;
-            } else if (errno != ENOTTY && errno != ENOSYS && errno != EOPNOTSUPP) {
+            } else if (errno != ENOTTY && errno != ENOSYS) {
                 last_error = errno ? errno : EBUSY;
                 (void)close(fd);
                 continue;
