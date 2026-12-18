@@ -254,8 +254,11 @@ int main(){
     const std::vector<std::uint8_t> upload_bytes = {'U','P','L','D'};
     MemoryReader upload_source(upload_bytes);
     ProgressState upload_progress{};
-    assert(copy_stream(upload_source, *upload_writer, "upload.bin", upload_bytes.size(),
-                       false, nullptr, nullptr, record_progress, &upload_progress).ok());
+    const Status upload_status = copy_stream(
+        upload_source, *upload_writer, "upload.bin", upload_bytes.size(),
+        false, nullptr, nullptr, record_progress, &upload_progress);
+    assert(upload_status.ok());
+    assert(upload_status.side_effect_committed);
     assert(upload_progress.calls >= 2);
     assert(upload_progress.transferred == upload_bytes.size());
     assert(upload_progress.total == upload_bytes.size());
