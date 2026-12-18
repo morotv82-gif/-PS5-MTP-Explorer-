@@ -30,6 +30,7 @@ add_library(mtp_explorer_core
     src/core/mtp_usb_descriptor.cpp
     src/core/mtp_usb_descriptor_raw.cpp
     src/core/mtp_usb_fs_transport.cpp
+    src/core/mtp_wire_session.cpp
     src/core/mtp_session.cpp
     src/core/mtp_device_info.cpp
     src/core/mtp_storage_info.cpp
@@ -53,6 +54,10 @@ if(MTP_EXPLORER_BUILD_PS5_POSIX_PROBE)
         platform/ps5/ps5_usb_fs_bulk.cpp
         platform/ps5/ps5_usb_mtp_device.cpp
         src/core/mtp_usb_descriptor_raw.cpp
+        src/core/mtp_wire_session.cpp
+        src/core/mtp_container.cpp
+        src/core/mtp_command.cpp
+        src/core/mtp_response.cpp
     )
     target_include_directories(ps5_sdk_usb_ioctl_probe PRIVATE
         "$ENV{PS5SDK}"
@@ -217,6 +222,10 @@ if(MTP_EXPLORER_BUILD_TESTS)
     add_executable(mtp_transport_io_test tests/mtp_transport_io_test.cpp)
     target_link_libraries(mtp_transport_io_test PRIVATE mtp_explorer_core)
     add_test(NAME mtp_transport_io_test COMMAND mtp_transport_io_test)
+
+    add_executable(mtp_wire_session_test tests/mtp_wire_session_test.cpp)
+    target_link_libraries(mtp_wire_session_test PRIVATE mtp_explorer_core)
+    add_test(NAME mtp_wire_session_test COMMAND mtp_wire_session_test)
 
     add_executable(mtp_usb_fs_transport_test tests/mtp_usb_fs_transport_test.cpp)
     target_link_libraries(mtp_usb_fs_transport_test PRIVATE mtp_explorer_core)
