@@ -96,7 +96,8 @@ int main(){
     TransferId managed_id=0,executed_id=0;
     assert(manager.enqueue("mtp:/movie.bin","ps5:/backup/managed.bin",bytes.size(),
                            execute_mtp_download_task,&managed_task,managed_id).ok());
-    assert(manager.run_next(executed_id).ok());
+    const Status managed_result = manager.run_next(executed_id);
+    assert(managed_result.ok() && managed_result.side_effect_committed);
     assert(executed_id==managed_id);
     assert(manager.queue().find(managed_id)->job.state()==TransferState::Completed);
     assert(manager.queue().find(managed_id)->job.transferred_bytes()==bytes.size());
