@@ -48,6 +48,10 @@ Start with a PS5 ELF/payload target using a PS5 payload SDK and a compatible loa
 
 A host CMake build is only for fast unit tests. It is not the deliverable and does not prove PS5 compatibility.
 
+## Interrupted MTP upload recovery
+
+The append-only journal supports legacy version-1 pending/cleared records and version-2 pre-creation intent records. A version-2 intent is synced before `SendObjectInfo` and stores the storage ID, parent handle, expected size, destination filename, and device serial. A valid handle is then persisted as the existing pending record before `SendObject` begins. On restart, an intent without a handle is treated as unresolved: the provider blocks further phone writes and never invents a handle or issues `DeleteObject` automatically. This is a conservative recovery stop, not automatic reconciliation; manual destination inspection and explicit resolution tooling remain future work.
+
 ## Storage safety
 
 - Enumerate storage roots through `FileSystemProvider`; root IDs are opaque and are not constructed from guessed mount paths.
