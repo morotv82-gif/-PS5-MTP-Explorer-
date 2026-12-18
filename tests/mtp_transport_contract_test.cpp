@@ -39,7 +39,7 @@ static Status fake_write(void* opaque, const std::uint8_t*,
         transferred = 0;
         return Status::failure(ErrorCode::Timeout, "injected write timeout");
     default:
-        transferred = size;
+        transferred = size < 3 ? size : 3;
         return Status::success();
     }
 }
@@ -63,6 +63,7 @@ static Status fake_read(void* opaque, std::uint8_t* output,
 
     const std::size_t remaining = fake.response.size() - fake.read_offset;
     transferred = size < remaining ? size : remaining;
+    if (transferred > 2) transferred = 2;
     for (std::size_t i = 0; i < transferred; ++i)
         output[i] = fake.response[fake.read_offset + i];
     fake.read_offset += transferred;
