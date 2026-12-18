@@ -1,6 +1,7 @@
 name: PS5 Payload SDK Full C++ Core Build
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - ci/ps5-sdk-posix-link-probe
