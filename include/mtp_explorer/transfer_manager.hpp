@@ -43,6 +43,7 @@ public:
 
     const TransferCoordinator& coordinator() const noexcept { return coordinator_; }
     const TransferQueue& queue() const noexcept { return coordinator_.queue(); }
+    TransferQueue& queue() noexcept { return coordinator_.queue(); }
     TransferRateSnapshot active_rate() const noexcept { return coordinator_.active_rate(); }
     TransferId active_id() const noexcept { return coordinator_.queue().active_id(); }
 
