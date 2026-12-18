@@ -128,12 +128,12 @@ MtpWireStatus mtp_wire_get_storage_info(MtpWireSession* s,uint32_t id,
     return mtp_wire_parse_storage_info(b->data,b->size,out)==MtpDatasetReadResult::Ok ? MtpWireStatus{} : parse_failure();
 }
 MtpWireStatus mtp_wire_get_object_handles(MtpWireSession* s,uint32_t storage,uint32_t format,
-                                          uint32_t association,uint32_t parent,uint32_t* handles,
+                                          uint32_t association_parent,uint32_t* handles,
                                           size_t cap,size_t* count) noexcept {
     if(!handles||!count) return {MtpWireError::InvalidArgument,0};
-    const uint32_t params[]={storage,format,association,parent};
+    const uint32_t params[]={storage,format,association_parent};
     uint8_t raw[kMtpBrowseDatasetCapacity]{}; MtpWireDatasetBuffer b{raw,sizeof(raw),0};
-    MtpWireStatus st=get_dataset(s,kGetObjectHandles,params,4,&b); if(!st.ok()) return st;
+    MtpWireStatus st=get_dataset(s,kGetObjectHandles,params,3,&b); if(!st.ok()) return st;
     return mtp_wire_parse_object_handles(raw,b.size,handles,cap,count)==MtpDatasetReadResult::Ok ? MtpWireStatus{} : parse_failure();
 }
 MtpWireStatus mtp_wire_get_object_info(MtpWireSession* s,uint32_t handle,
