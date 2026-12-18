@@ -151,5 +151,22 @@ int main() {
     assert(!copy_file_between_roots(source, "root", "source.bin", entry,
         destination, "root", false, "", {}, CopyConflictPolicy::Skip,
         result).ok());
+
+    // Provider-neutral copy must reject directories before opening a reader.
+    FileEntry directory_entry = entry;
+    directory_entry.kind = EntryKind::Directory;
+    assert(!copy_file_between_roots(source, "root", "source.bin", directory_entry,
+        destination, "root", true, "", {}, CopyConflictPolicy::Rename,
+        result).ok());
+
+    // Do not rely solely on provider-specific open_read failures for access control.
+    FileEntry unreadable_entry = entry;
+    unreadable_entry.readable = false;
+    const Status unreadable_status = copy_file_between_roots(
+        source, "root", "source.bin", unreadable_entry,
+        destination, "root", true, "", {}, CopyConflictPolicy::Rename,
+        result);
+    assert(!unreadable_status.ok());
+    assert(unreadable_status.code == ErrorCode::PermissionDenied);
     return 0;
 }
