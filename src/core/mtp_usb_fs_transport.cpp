@@ -12,8 +12,7 @@ Status MtpUsbFsTransportContext::map_error(int error, const char* direction) {
         (error == ENODEV || error == ENXIO || error == ENOTCONN || error == EBADF)
             ? ErrorCode::NotConnected :
         (error == EACCES || error == EPERM) ? ErrorCode::PermissionDenied :
-        error == ECANCELED ? ErrorCode::Cancelled :
-        error == EINVAL ? ErrorCode::InvalidArgument : ErrorCode::IoError;
+        error == ECANCELED ? ErrorCode::Cancelled : ErrorCode::IoError;
     return Status::failure(code, std::string("USB bulk ") + direction +
                           " failed (errno " + std::to_string(error) + ")");
 }
