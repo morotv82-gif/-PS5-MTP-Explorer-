@@ -463,6 +463,10 @@ mtp_explorer::Status execute_ui_copy_queue(
             "Only files or directories can be copied");
     }
 
+    progress_state.renderer = renderer;
+    progress_state.joystick = joystick;
+    progress_state.cancelled = false;
+
     // The complete tree and all file names are preflighted before mutation.
     // Create parent-first directories before any file job can target them.
     for (const auto& directory : directories_to_create) {
@@ -478,10 +482,6 @@ mtp_explorer::Status execute_ui_copy_queue(
         }
     }
     if (specs.empty()) return mtp_explorer::Status::success();
-
-    progress_state.renderer = renderer;
-    progress_state.joystick = joystick;
-    progress_state.cancelled = false;
 
     std::vector<mtp_explorer::FileCopyTaskContext> tasks;
     tasks.reserve(specs.size());
