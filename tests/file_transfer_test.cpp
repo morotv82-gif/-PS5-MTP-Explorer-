@@ -162,6 +162,16 @@ int main() {
         assert(writer.aborted && !writer.committed);
     }
     {
+        // Empty files are valid transfers: the writer must still publish an
+        // empty destination after the source confirms EOF.
+        MemoryReader reader("");
+        MemoryWriter writer;
+        const Status result = copy_stream(reader, writer, "backup/empty.bin", 0, false);
+        assert(result.ok() && result.side_effect_committed);
+        assert(writer.begun && writer.committed && !writer.aborted);
+        assert(writer.temporary.empty());
+    }
+    {
         MemoryReader reader("ok");
         MemoryWriter writer;
         assert(copy_stream(reader, writer, "backup/data.bin", 2, true).ok());
