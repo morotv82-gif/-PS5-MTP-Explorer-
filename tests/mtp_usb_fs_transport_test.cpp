@@ -88,6 +88,16 @@ int main() {
         context.transport().context, &byte, 1, transferred);
     assert(!disconnected.ok() && disconnected.code == ErrorCode::NotConnected);
 
+    // EINVAL from the kernel USB completion ioctl can describe a stale
+    // endpoint completion, not invalid caller arguments.
+    fake.read_error = EINVAL;
+    transferred = 99;
+    const stale_completion = context.transport().bulk_read(
+        context.transport().context, &byte, 1, transferred);
+    assert(!stale_completion.ok() &&
+           stale_completion.code == ErrorCode::IoError);
+    assert(transferred == 0);
+
     fake.read_error = 0;
     fake.max_chunk = 0;
     const Status no_progress = io.read_all(&byte, 1);
