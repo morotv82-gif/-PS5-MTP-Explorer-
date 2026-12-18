@@ -148,7 +148,7 @@ int main(){
     assert(provider.create_atomic_writer("287454020", upload_writer).ok());
     assert(upload_writer != nullptr);
     assert(upload_writer->begin("../escape.bin", 4, false).code == ErrorCode::InvalidArgument);
-    assert(upload_writer->begin("upload.bin", 4, false).ok());
+    assert(upload_writer->begin("upload.bin", 5, false).ok());
     const std::uint8_t upload_bytes[] = {'U','P','L','D'};
     std::size_t upload_written = 0;
     assert(upload_writer->write(upload_bytes, sizeof(upload_bytes), upload_written).ok());
