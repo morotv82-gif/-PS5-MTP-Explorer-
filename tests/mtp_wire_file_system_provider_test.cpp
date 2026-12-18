@@ -217,6 +217,9 @@ int main(){
     assert(model.roots()[0].id=="287454020");
     assert(model.roots()[0].writable);
     assert(model.roots()[0].display_name=="MTP Storage 287454020");
+    std::vector<FileEntry> invalid_storage_entries;
+    assert(provider.list_directory("18446744073709551616", "",
+                                   invalid_storage_entries).code == ErrorCode::InvalidArgument);
     assert(model.open_root(provider,"287454020").ok());
     assert(model.entries().size()==2);
     assert(model.entries()[0].name=="Games");
