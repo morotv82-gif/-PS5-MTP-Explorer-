@@ -169,5 +169,44 @@ int main() {
     mtp_wire_session_transport_lost(&disconnected);
     assert(!disconnected.is_open && disconnected.poisoned);
     assert(!mtp_wire_session_open(&disconnected).ok());
+
+    // A well-formed device rejection consumes its response and leaves the
+    // transaction channel synchronized for the next operation.
+    FakeWire rejected;
+    append_response(rejected, 0);
+    append_response(rejected, 1, 0x2009);
+    append_data(rejected, 0x1001, 2, info_payload, sizeof(info_payload));
+    append_response(rejected, 2);
+    append_response(rejected, 3);
+    MtpWireSession rejected_session{};
+    mtp_wire_session_init(&rejected_session, {&rejected, fake_write, fake_read});
+    assert(mtp_wire_session_open(&rejected_session).ok());
+    MtpWireObjectRead rejected_reader{};
+    const MtpWireStatus rejected_status =
+        mtp_wire_object_read_begin(&rejected_session, 0xdead, &rejected_reader);
+    assert(!rejected_status.ok() && !rejected_session.poisoned && !rejected_reader.active);
+    Sink after_rejection;
+    assert(mtp_wire_get_data(&rejected_session, 0x1001, nullptr, 0,
+                             collect, &after_rejection, nullptr).ok());
+    assert(after_rejection.size == sizeof(info_payload));
+    assert(mtp_wire_session_close(&rejected_session).ok());
+
+    // Abandoning a partially consumed object data phase poisons the session.
+    FakeWire abandoned;
+    append_response(abandoned, 0);
+    append_data(abandoned, 0x1009, 1, object_payload, sizeof(object_payload));
+    append_response(abandoned, 1);
+    MtpWireSession abandoned_session{};
+    mtp_wire_session_init(&abandoned_session, {&abandoned, fake_write, fake_read});
+    assert(mtp_wire_session_open(&abandoned_session).ok());
+    MtpWireObjectRead abandoned_reader{};
+    assert(mtp_wire_object_read_begin(&abandoned_session, 0x1234, &abandoned_reader).ok());
+    std::uint8_t partial[2]{};
+    std::size_t partial_size = 0;
+    assert(mtp_wire_object_read(&abandoned_reader, partial, sizeof(partial), &partial_size).ok());
+    assert(partial_size == sizeof(partial));
+    mtp_wire_object_read_abort(&abandoned_reader);
+    assert(abandoned_session.poisoned);
+    assert(!mtp_wire_session_close(&abandoned_session).ok());
     return 0;
 }
