@@ -392,9 +392,10 @@ mtp_explorer::Status execute_ui_copy_queue(
     Ps5UsbMtpConnection& connection,
     SDL_Renderer* renderer, SDL_Joystick* joystick,
     CopyUiContext& progress_state,
-    std::size_t& completed_jobs, std::size_t& failed_jobs,
-    std::size_t& skipped_jobs) {
+    std::size_t& completed_jobs, std::size_t& created_directories,
+    std::size_t& failed_jobs, std::size_t& skipped_jobs) {
     completed_jobs = 0;
+    created_directories = 0;
     failed_jobs = 0;
     skipped_jobs = 0;
     if (source_root.empty() || !destination_root.writable ||
@@ -480,6 +481,7 @@ mtp_explorer::Status execute_ui_copy_queue(
             ++failed_jobs;
             return created;
         }
+        ++created_directories;
     }
     if (specs.empty()) return mtp_explorer::Status::success();
 
@@ -717,12 +719,13 @@ void apply_action(
             const auto destination = model.roots()[copy_destination_index];
             CopyUiContext progress_state{};
             std::size_t completed_jobs = 0;
+            std::size_t created_directories = 0;
             std::size_t failed_jobs = 0;
             std::size_t skipped_jobs = 0;
             const mtp_explorer::Status status = execute_ui_copy_queue(
                 *provider, copy_source_root, copy_source_entry, destination,
                 connection, renderer, joystick, progress_state,
-                completed_jobs, failed_jobs, skipped_jobs);
+                completed_jobs, created_directories, failed_jobs, skipped_jobs);
             copy_mode = false;
             if (!status.ok()) {
                 if (connection.session.poisoned) {
@@ -736,12 +739,18 @@ void apply_action(
                     status_message = "MTP SESSION INTERRUPTED - PRESS OPTIONS TO RECONNECT; INCOMPLETE UPLOAD CLEANUP WILL BE RETRIED";
                 } else {
                     status_message = status.code == mtp_explorer::ErrorCode::Cancelled
-                        ? "COPY CANCELLED" : "COPY FAILED - " + status.message;
+                        ? "COPY CANCELLED - " + std::to_string(completed_jobs) +
+                          " FILES COPIED / " + std::to_string(created_directories) +
+                          " DIRECTORIES CREATED"
+                        : "COPY FAILED - " + std::to_string(completed_jobs) +
+                          " FILES COPIED / " + std::to_string(created_directories) +
+                          " DIRECTORIES CREATED / " + status.message;
                 }
                 return;
             }
-            status_message = "COPY COMPLETE - " +
+            status_message = "COPY FINISHED - " +
                 std::to_string(completed_jobs) + " FILES / " +
+                std::to_string(created_directories) + " DIRECTORIES CREATED / " +
                 std::to_string(skipped_jobs) + " SKIPPED / " +
                 std::to_string(failed_jobs) + " FAILED TO " +
                 destination.display_name;
