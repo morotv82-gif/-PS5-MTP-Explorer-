@@ -388,7 +388,14 @@ public:
         std::fclose(spool_);
         spool_ = nullptr;
         begun_ = false;
-        return Status::success();
+        if (pending_cleanup_confirmation_required_) {
+            return Status::completed_with_warning(
+                "MTP upload completed, but the recovery journal could not be cleared; "
+                "the remote file may already be complete. Inspect it before authorizing cleanup");
+        }
+        Status completed = Status::success();
+        completed.side_effect_committed = true;
+        return completed;
     }
 
     void abort() noexcept override {
