@@ -23,6 +23,8 @@ For implementation planning, the Android phone is treated as already connected t
    - `MtpSession`: MTP transaction IDs and session lifecycle.
    - MTP container codec and bounded payload parsers.
    - `MtpTransport`: bulk IN/OUT callbacks supplied by the PS5 USB adapter.
+   - `download_mtp_object` and `upload_file_to_mtp`: bridge MTP streams to generic file readers and atomic writers.
+   - `FileSystemProvider`: enumerates opaque storage roots and creates file readers/atomic writers for a selected PS5 root.
    - `DeviceProvider`, `MtpProvider`, and `StorageProvider`: application-facing interfaces.
 
 4. **PS5 platform layer**
@@ -38,7 +40,7 @@ For implementation planning, the Android phone is treated as already connected t
 4. Higher-level operations query device information, storage IDs/info, object handles, and object metadata.
 5. Object data moves in bounded chunks between the phone and PS5 storage.
 
-MTP container framing and the initial OpenSession/CloseSession transaction path are implemented independently from the USB adapter. Full data-phase operations and object parsers are still pending.
+MTP framing, session transactions, device/storage/object metadata queries, directory listing, GetObject streaming, and SendObjectInfo/SendObject upload are implemented independently from the USB adapter. File-transfer bridge functions now connect those MTP streams to generic readers and atomic writers. The concrete PS5 USB and filesystem adapters remain pending.
 
 ## PS5 build and runtime strategy
 
@@ -48,10 +50,13 @@ A host CMake build is only for fast unit tests. It is not the deliverable and do
 
 ## Storage safety
 
-- Use only verified PS5 paths exposed to the homebrew process.
-- Do not assume that all internal or external storage paths are writable.
+- Enumerate storage roots through `FileSystemProvider`; root IDs are opaque and are not constructed from guessed mount paths.
+- Use only verified PS5 paths exposed to the homebrew process; do not assume internal or external storage is writable.
+- Validate root-relative UTF-8 paths before opening files, then enforce containment again after filesystem resolution in the platform adapter.
+- Prevent traversal through symlinks or equivalent filesystem features.
+- Write to a private temporary file and publish only after exact-size validation; use atomic rename where the platform supports it.
+- Never overwrite an existing destination silently; replacement is an explicit policy.
 - Stream large objects and check every partial read/write.
-- Never overwrite an existing destination silently.
 - Treat disconnects and interrupted transfers as recoverable job failures, not successful copies.
 
 ## Explicit boundaries
