@@ -3,6 +3,8 @@
 #include <stddef.h>
 #include <errno.h>
 #include "ps5_usb_fs_bulk.h"
+#include "ps5_usb_mtp_device.h"
+#include "mtp_explorer/mtp_usb_descriptor_raw.h"
 
 extern "C" {
 #include <ps5/payload_main.h>
@@ -44,5 +46,17 @@ extern "C" int payload_main(struct payload_args*) {
     if (abi_size == 0 || usb_ioctl_requests[0] == 0) return -3;
     if (ps5_usb_fs_bulk_init(nullptr, -1, 0x81, 0x02, 4096) != EINVAL) return -4;
     if (ps5_usb_fs_bulk_read(nullptr, nullptr, 1, 100, nullptr) != EINVAL) return -5;
+    if (ps5_usb_mtp_open_first(nullptr, 1, 1, 4096) != EINVAL) return -6;
+    if (ps5_usb_mtp_bulk_read(nullptr, nullptr, 1, 100, nullptr) != ENODEV) return -7;
+    ps5_usb_mtp_close(nullptr);
+    const uint8_t config[] = {
+        9,2,32,0,1,1,0,0x80,50,
+        9,4,2,0,2,6,1,1,0,
+        7,5,0x81,2,64,0,0,
+        7,5,0x02,2,64,0,0
+    };
+    MtpUsbInterfaceRaw parsed{};
+    if (mtp_usb_find_interface_raw(config, sizeof(config), &parsed) != MTP_USB_DESCRIPTOR_OK) return -8;
+    if (parsed.bulk_in_endpoint != 0x81 || parsed.bulk_out_endpoint != 0x02) return -9;
     return 0;
 }
