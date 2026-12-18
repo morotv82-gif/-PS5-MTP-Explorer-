@@ -84,7 +84,8 @@ int ps5_usb_mtp_open_first(Ps5UsbMtpDevice* device,
             }
 
             interface_number = mtp_interface.interface_number;
-            if (ioctl(fd, USB_CLAIM_INTERFACE, &interface_number) < 0) {
+            const int interface_index = mtp_interface.interface_index;
+            if (ioctl(fd, USB_CLAIM_INTERFACE, (void*)&interface_index) < 0) {
                 last_error = errno ? errno : EBUSY;
                 (void)close(fd);
                 continue;
@@ -92,7 +93,7 @@ int ps5_usb_mtp_open_first(Ps5UsbMtpDevice* device,
 
             if (mtp_interface.alternate_setting != 0) {
                 struct usb_alt_interface alternate = {};
-                alternate.uai_interface_index = mtp_interface.interface_number;
+                alternate.uai_interface_index = mtp_interface.interface_index;
                 alternate.uai_alt_index = mtp_interface.alternate_setting;
                 if (ioctl(fd, USB_SET_ALTINTERFACE, &alternate) < 0) {
                     last_error = errno ? errno : EIO;
@@ -114,6 +115,7 @@ int ps5_usb_mtp_open_first(Ps5UsbMtpDevice* device,
             device->fd = fd;
             device->claimed = 1;
             device->interface_number = interface_number;
+            device->interface_index = interface_index;
             device->configuration_index = current_configuration;
             (void)snprintf(device->device_path, sizeof(device->device_path),
                            "%s", path);
@@ -128,7 +130,7 @@ void ps5_usb_mtp_close(Ps5UsbMtpDevice* device) {
     if (device->fd >= 0) {
         ps5_usb_fs_bulk_destroy(&device->bulk);
         close_candidate(device->fd, device->claimed,
-                        device->interface_number);
+                        device->interface_index);
     }
     *device = {};
     device->fd = -1;
