@@ -31,6 +31,11 @@ int main() {
     assert(parse_mtp_object_info(data.data(), data.size(), parsed).ok());
     assert(parsed.filename == upload.filename);
 
+    upload.filename = "ملف.txt"; // Arabic BMP characters
+    assert(build_mtp_object_info_dataset(upload, data).ok());
+    assert(parse_mtp_object_info(data.data(), data.size(), parsed).ok());
+    assert(parsed.filename == upload.filename);
+
     upload.filename = "photo-\xF0\x9F\x98\x80.jpg"; // supplementary code point
     assert(build_mtp_object_info_dataset(upload, data).ok());
     assert(parse_mtp_object_info(data.data(), data.size(), parsed).ok());
