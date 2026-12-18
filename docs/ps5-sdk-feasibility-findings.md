@@ -84,3 +84,46 @@ A reasonable next isolated primitive is a bounded MTP dataset reader/string deco
 Before integrating it into the existing parsers, add host tests for empty strings, ASCII, multibyte BMP characters, valid supplementary-plane surrogate pairs, isolated high/low surrogates, missing terminators, truncated input, and insufficient output capacity. Then build the same implementation in a small PS5 SDK compile/link probe. Existing parsers should only be migrated after behavior-equivalence tests pass; their public `std::string`/`std::vector` APIs will remain STL-dependent unless separately redesigned.
 
 This is a proposed next extraction, not an implemented feature or a claim of PS5 runtime support.
+
+
+## Bounded MTP dataset reader: implementation and CI result (2026-12-18)
+
+Added `include/mtp_explorer/mtp_dataset_reader.hpp` and
+`src/core/mtp_dataset_reader.cpp`. This implementation uses only C headers,
+fixed-width integer types, caller-owned buffers, and no C++ STL containers or
+strings. It provides:
+
+- little-endian readers for 16-, 32-, and 64-bit values;
+- bounded decoding of an MTP UTF-16LE string into a caller-owned UTF-8 buffer;
+- distinct results for invalid arguments, truncated input, invalid UTF-16, and
+  insufficient output capacity;
+- transactional failure behavior: on failure, the input offset and output size
+  are unchanged and the output buffer is not modified.
+
+The host test `mtp_dataset_reader_test` covers scalar reads, empty and
+multibyte strings, a valid supplementary-plane surrogate pair, isolated
+surrogates, embedded/missing terminators, truncated input, insufficient output
+capacity, and unchanged state on failure.
+
+The isolated PS5 SDK probe in
+`tests/ps5_sdk_mtp_dataset_reader_probe.cpp` compiles and links the real reader
+implementation and checks conversion of a supplementary-plane character.
+
+CI evidence on commit `1938f5dd6098bb44371fa594ddfe81ef774610b2`:
+
+- Host build and complete test suite succeeded:
+  https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50199582539
+- PS5Dev SDK CRT build, project configuration, all three probe compile/link
+  targets, ELF format checks, and all artifact uploads succeeded:
+  https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50199582430
+
+The new artifact is `ps5-sdk-mtp-dataset-reader-probe-elf` (61,453 bytes;
+SHA-256: `29ae74f0f8d25cb05ae30e36b82425e4926eabac414775e72b94d6d5dd74b8b2`).
+It is a compile/link probe artifact, not a runtime test on a PS5.
+
+The reader is now part of the host core build, but existing DeviceInfo,
+StorageInfo, and ObjectInfo parsers have not yet been migrated to use it. Their
+public models still use STL containers and strings, so even after internal
+string-decoding deduplication those parser translation units are not yet
+standalone PS5 SDK targets. Migration should preserve existing parser behavior
+and remain covered by the existing dataset tests before any API redesign.
