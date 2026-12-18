@@ -344,6 +344,35 @@ int main() {
     assert(mtp_wire_session_close(&already_deleted_session).ok());
     assert(already_deleted.input_offset == already_deleted.input_size);
 
+    // DeleteObject must reject unexpected parameters even when the
+    // device reports success; the response is consumed but the session is
+    // no longer trusted for subsequent operations.
+    FakeWire malformed_delete_success;
+    append_response(malformed_delete_success, 0);
+    append_response_params(malformed_delete_success, 1, 0x2001, 0x12345678);
+    MtpWireSession malformed_delete_session{};
+    mtp_wire_session_init(&malformed_delete_session,
+                          {&malformed_delete_success, fake_write, fake_read});
+    assert(mtp_wire_session_open(&malformed_delete_session).ok());
+    const MtpWireStatus malformed_delete_status =
+        mtp_wire_delete_object(&malformed_delete_session, 0x1234);
+    assert(!malformed_delete_status.ok());
+    assert(malformed_delete_session.poisoned);
+
+    // InvalidObjectHandle remains an idempotent cleanup success only when
+    // the response has the required zero-parameter shape.
+    FakeWire malformed_missing_handle;
+    append_response(malformed_missing_handle, 0);
+    append_response_params(malformed_missing_handle, 1, 0x2009, 0xabcdef01);
+    MtpWireSession malformed_missing_session{};
+    mtp_wire_session_init(&malformed_missing_session,
+                          {&malformed_missing_handle, fake_write, fake_read});
+    assert(mtp_wire_session_open(&malformed_missing_session).ok());
+    const MtpWireStatus malformed_missing_status =
+        mtp_wire_delete_object(&malformed_missing_session, 0x1234);
+    assert(!malformed_missing_status.ok());
+    assert(malformed_missing_session.poisoned);
+
     // Cancellation requested by the final progress notification must consume
     // the SendObject response and leave the channel usable for DeleteObject.
     FakeWire cancelled_at_end;
