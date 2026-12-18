@@ -23,6 +23,7 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - Provider-neutral file and transfer models.
 - Storage-root validation before exposing provider results to the browser: bounded root count, unique opaque IDs, nonempty safe display labels, and valid root kinds.
 - FIFO transfer queue model with stable numeric IDs, one active transfer, progress validation, completion/failure/cancellation, and pending-count tracking.
+- TransferManager synchronizes active-task publication, cancellation, and final task cleanup so a concurrent cancel cannot mistake a just-starting job for a pending one or race task removal. The executor runs outside the lock; cancellation remains responsive through an atomic task-state transition.
 - Transfer-rate meter that reports average bytes/second and ETA from caller-supplied monotonic timestamps, with validation for backwards samples and overflow-safe calculations.
 - Controller-facing transfer queue view model for selection, FIFO start, and cancellation of pending or active transfers.
 - Transfer coordinator connects queue progress with average speed and ETA snapshots for the active job; platform I/O remains separate.
@@ -189,6 +190,7 @@ The bounded recursive planner, sequential execution API, and PS5 GUI integration
 
 ### Test coverage
 
+- `transfer_manager_test`: active cancellation requested from another thread while the executor is blocked; verifies the manager returns Cancelled even when the executor later returns success.
 - `directory_copy_planner_test`: nested paths, empty folders, existing destination directories, conflict renaming, unsupported/unreadable entries, traversal-like names, and configured limits.
 - `directory_copy_execution_test`: nested payload bytes, empty-directory preservation, rename-on-conflict without overwriting, failure after one successful file, partial-result reporting, and cancellation during a large file transfer with temporary-writer abort.
 - `mtp_wire_file_system_provider_test`: rejects mismatched SendObjectInfo storage/parent/object response tuples before file payload transmission; verifies MTP folder creation uses Association format with Generic Folder association; verifies existing folders are reused, file-name conflicts are rejected, and malformed folder response tuples fail closed.
@@ -196,6 +198,9 @@ The bounded recursive planner, sequential execution API, and PS5 GUI integration
 
 ### Latest verification
 
+- Host Tests run #599 passed configure, build, and the complete host test suite after adding concurrent active-cancellation coverage: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50363345702
+- PS5 SDK POSIX and MTP probes run #452 passed compile/link, ELF verification, and artifact upload: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50363345694
+- PS5 Payload SDK Full C++ Core Build run #99 passed compilation/linking of every core translation unit and GUI, ELF verification, and uploaded both payload artifacts: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50363345797
 - Host Tests run #584 passed all 38 CTest targets, including MTP folder reuse/conflict/malformed-response cases: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50359360499
 - PS5 SDK POSIX and MTP probes run #437 passed: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50359360607
 - PS5 Payload SDK Full C++ Core Build run #92 passed full C++ core/GUI compilation and linking, ELF verification, and uploaded both payload artifacts (`ps5-mtp-diagnostic-payload` and `ps5-mtp-explorer-gui`): https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50358811767
