@@ -48,6 +48,9 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - Cancellation after the final SendObject payload byte consumes the device response first, preserving the MTP transaction channel so the incomplete object can be deleted safely.
 - ObjectHandles datasets are now parsed incrementally into caller-owned handle storage rather than first being copied into the 16 KiB dataset scratch buffer; host coverage includes a 5,000-entry directory and a capacity-overflow case that drains the response without poisoning the session.
 - Per-object ObjectInfo failures that do not desynchronize the MTP session are shown as non-actionable `Unavailable object #...` entries instead of aborting the entire directory listing.
+- ObjectInfo entries are checked against the current storage and parent directory before being exposed; mismatched metadata is downgraded to an unavailable placeholder.
+- MTP's `0xffffffff` compressed-size sentinel is exposed as unknown size rather than a misleading 4 GiB value; copy operations can reject unknown-size sources safely.
+- A portable controller-button edge mapper now converts caller-supplied verified masks into logical browser actions, prevents repeated actions while a button remains held, and defines deterministic priority for simultaneous presses. The PS5-specific pad ABI and actual button masks remain unverified.
 - Generic file streaming with bounded buffers, partial I/O, cancellation, progress, exact-size checks, and temporary-write/commit/abort semantics.
 - Safe file-copy planning with writable-root checks, regular/readable/known-size source validation, path validation, and explicit skip/rename/replace conflict policies; rename preserves filename extensions and never silently overwrites.
 - Provider-to-provider file-copy service opens a source reader and destination atomic writer, then streams through the bounded copy engine with cancellation and progress callbacks; rejects a same-provider same-root self-copy.
@@ -64,8 +67,8 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - GitHub Actions run 50193983259 (run #128) passed configure, build, and all 19 CTest targets after adding failure-injection coverage.
 - GitHub Actions run 50194879473 (run #132) passed configure, build, and all 20 CTest targets after adding the dedicated safe-relative-path validation suite; `safe_path_test` passed.
 - GitHub Actions run 50195207379 (run #138) passed configure, build, and all 21 CTest targets after adding the POSIX rooted-filesystem helper and symlink-escape tests; `posix_rooted_fs_test` passed.
-- GitHub Actions Host tests run #415 passed configure, build, and all 33 CTest targets, including large-directory streaming, per-entry metadata fallback, SendObject failure cleanup, and reconnect cleanup of an interrupted upload.
-- GitHub Actions PS5 SDK POSIX and MTP probes run #268 passed the pinned PS5Dev SDK build, compile/link probes, ELF-format checks, and artifact generation for the POSIX, USB ioctl, and MTP codec/dataset probes. This is a targeted compatibility probe, not a full PS5 application build or on-console test.
+- GitHub Actions Host tests run #425 passed configure, build, and all 33 CTest targets, including large-directory streaming, per-entry metadata fallback, unknown-size handling, controller input edge mapping, SendObject failure cleanup, and reconnect cleanup of an interrupted upload.
+- GitHub Actions PS5 SDK POSIX and MTP probes run #268 passed the pinned PS5Dev SDK build, compile/link probes, ELF-format checks, and artifact generation for the POSIX, USB ioctl, and MTP codec/dataset probes. The pinned toolchain currently emits compile flags for PS5 FW target 4.03; this does not validate the user's newer console firmware. This is a targeted compatibility probe, not a full PS5 application build or on-console test.
 - The expanded file-transfer tests now cover cancellation after the final data byte, source read failure, destination begin/write failure, and commit failure; every failure after a successful begin must abort the temporary destination.
 
 Still pending:
