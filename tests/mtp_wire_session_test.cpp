@@ -147,5 +147,14 @@ int main() {
     const MtpWireStatus failed = mtp_wire_session_open(&no_progress);
     assert(!failed.ok() && failed.error == MtpWireError::IoError);
     assert(no_progress.poisoned);
+
+    FakeWire detached;
+    append_response(detached, 0);
+    MtpWireSession disconnected{};
+    mtp_wire_session_init(&disconnected, {&detached, fake_write, fake_read});
+    assert(mtp_wire_session_open(&disconnected).ok());
+    mtp_wire_session_transport_lost(&disconnected);
+    assert(!disconnected.is_open && disconnected.poisoned);
+    assert(!mtp_wire_session_open(&disconnected).ok());
     return 0;
 }
