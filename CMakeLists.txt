@@ -357,7 +357,7 @@ if(MTP_EXPLORER_BUILD_TESTS)
     add_test(NAME mtp_wire_file_system_provider_test COMMAND mtp_wire_file_system_provider_test)
 
     add_executable(pending_upload_journal_test tests/pending_upload_journal_test.cpp)
-    target_link_libraries(pending_upload_journal_test PRIVATE mtp_explorer_core)
+    target_link_libraries(pending_upload_journal_test PRIVATE mtp_explorer_core Threads::Threads)
     add_test(NAME pending_upload_journal_test COMMAND pending_upload_journal_test)
 
     add_executable(mtp_usb_fs_transport_test tests/mtp_usb_fs_transport_test.cpp)
