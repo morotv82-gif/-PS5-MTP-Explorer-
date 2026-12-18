@@ -127,3 +127,35 @@ public models still use STL containers and strings, so even after internal
 string-decoding deduplication those parser translation units are not yet
 standalone PS5 SDK targets. Migration should preserve existing parser behavior
 and remain covered by the existing dataset tests before any API redesign.
+
+
+## Shared MTP string decoder integration (2026-12-18)
+
+The StorageInfo, ObjectInfo, and DeviceInfo parser implementations now call
+`mtp_dataset_read_string_utf8` for their UTF-16LE-to-UTF-8 string conversion.
+Their public structures and APIs are unchanged and still use `std::string` and
+`std::vector`; only the duplicated string-decoding implementation was
+consolidated. Each parser uses a bounded 1,021-byte stack buffer, sufficient
+for the maximum one-byte MTP string code-unit count plus UTF-8 terminator, then
+assigns the validated UTF-8 bytes into its existing string field.
+
+The full host build and tests passed after this integration:
+https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50199763545
+
+The PS5 SDK workflow also passed after the parser integration, including the
+three isolated probe builds and uploads:
+https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50199763530
+
+Artifacts from that run:
+
+- `ps5-sdk-posix-probe-elf` — 59,700 bytes; SHA-256:
+  `0b09fcb0fed1f5eaf0777faff458c4ccad3f3ad8857d674f748f1c89835da478`.
+- `ps5-sdk-mtp-container-probe-elf` — 60,649 bytes; SHA-256:
+  `83e3a490774082e71f225a966f5af3ae9c32813a81ed70c693def882232663e9`.
+- `ps5-sdk-mtp-dataset-reader-probe-elf` — 61,453 bytes; SHA-256:
+  `71098a47bfe721bf7aee8395f3010a1001b2497432735b5b4e108e82caee1acc`.
+
+This does not make the three parser translation units PS5 SDK-compatible as a
+whole: their models and collection handling still depend on C++ STL. The
+no-STL guarantee applies to the standalone dataset reader implementation and
+its dedicated probe only.
