@@ -13,6 +13,29 @@
 
 using namespace mtp_explorer;
 
+namespace {
+void put16le(std::uint8_t* p, std::uint16_t value) {
+    p[0] = static_cast<std::uint8_t>(value);
+    p[1] = static_cast<std::uint8_t>(value >> 8);
+}
+void put32le(std::uint8_t* p, std::uint32_t value) {
+    put16le(p, static_cast<std::uint16_t>(value));
+    put16le(p + 2, static_cast<std::uint16_t>(value >> 16));
+}
+void put64le(std::uint8_t* p, std::uint64_t value) {
+    put32le(p, static_cast<std::uint32_t>(value));
+    put32le(p + 4, static_cast<std::uint32_t>(value >> 32));
+}
+std::uint32_t journal_checksum(const std::uint8_t* bytes, std::size_t size) {
+    std::uint32_t hash = 2166136261u;
+    for (std::size_t i = 0; i < size; ++i) {
+        hash ^= bytes[i];
+        hash *= 16777619u;
+    }
+    return hash;
+}
+} // namespace
+
 int main() {
     char directory_template[] = "/tmp/mtp-journal-test-XXXXXX";
     char* directory = ::mkdtemp(directory_template);
@@ -180,5 +203,46 @@ int main() {
     (void)::unlinkat(directory_fd, ".ps5-mtp-upload-journal", 0);
     (void)::close(directory_fd);
     (void)::rmdir(directory);
+
+    // A checksum-valid v2 intent with an embedded NUL in its device serial
+    // must be rejected by the parser, not accepted as a persisted identity.
+    char nul_directory_template[] = "/tmp/mtp-journal-nul-test-XXXXXX";
+    char* nul_directory = ::mkdtemp(nul_directory_template);
+    assert(nul_directory != nullptr);
+    const int nul_directory_fd = ::open(nul_directory, O_RDONLY | O_DIRECTORY);
+    assert(nul_directory_fd >= 0);
+    std::vector<std::uint8_t> malformed_intent(40 + 1 + 8 + 4, 0);
+    put32le(malformed_intent.data(), 0x4a50544du);
+    put16le(malformed_intent.data() + 4, 2);
+    put16le(malformed_intent.data() + 6,
+            static_cast<std::uint16_t>(PendingUploadJournalState::Intent));
+    put64le(malformed_intent.data() + 8, 1);
+    put32le(malformed_intent.data() + 16, 1);
+    put16le(malformed_intent.data() + 24, 1);
+    put16le(malformed_intent.data() + 26, 8);
+    malformed_intent[40] = 0; // Invalid NUL byte in device serial.
+    std::memcpy(malformed_intent.data() + 41, "file.bin", 8);
+    put32le(malformed_intent.data() + 49,
+            journal_checksum(malformed_intent.data(), 49));
+    const int malformed_fd = ::openat(nul_directory_fd,
+        ".ps5-mtp-upload-journal", O_WRONLY | O_CREAT | O_EXCL, 0600);
+    assert(malformed_fd >= 0);
+    assert(::write(malformed_fd, malformed_intent.data(),
+                   malformed_intent.size()) ==
+           static_cast<ssize_t>(malformed_intent.size()));
+    assert(::fsync(malformed_fd) == 0);
+    assert(::close(malformed_fd) == 0);
+    {
+        PendingUploadJournal recovered(nul_directory_fd);
+        PendingUploadJournalEntry entry{};
+        bool found = false;
+        const Status status = recovered.load(entry, found);
+        assert(!status.ok());
+        assert(status.code == ErrorCode::ProtocolError);
+        assert(!found);
+    }
+    (void)::unlinkat(nul_directory_fd, ".ps5-mtp-upload-journal", 0);
+    (void)::close(nul_directory_fd);
+    (void)::rmdir(nul_directory);
     return 0;
 }
