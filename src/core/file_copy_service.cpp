@@ -50,6 +50,14 @@ Status copy_file_between_roots(
         return Status::failure(ErrorCode::InvalidArgument,
                                "Source and destination roots are required");
     }
+    if (source_entry.kind != EntryKind::File) {
+        return Status::failure(ErrorCode::InvalidArgument,
+                               "Only regular files can be copied");
+    }
+    if (!source_entry.readable) {
+        return Status::failure(ErrorCode::PermissionDenied,
+                               "The selected source file is not readable");
+    }
 
     FileCopyPlan plan;
     Status status = plan_file_copy(source_entry, destination_root_writable,
