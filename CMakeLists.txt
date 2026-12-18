@@ -45,6 +45,20 @@ if(MTP_EXPLORER_BUILD_PS5_POSIX_PROBE)
     )
     target_link_directories(ps5_sdk_posix_probe PRIVATE "$ENV{PS5SDK}/lib")
     target_link_libraries(ps5_sdk_posix_probe PRIVATE ps5sdk_crt)
+
+    # This target compiles the real MTP wire-header codec, not a duplicate probe
+    # implementation. It deliberately uses only C headers and no C++ STL.
+    add_executable(ps5_sdk_mtp_container_probe
+        tests/ps5_sdk_mtp_container_probe.cpp
+        src/core/mtp_container.cpp
+    )
+    target_include_directories(ps5_sdk_mtp_container_probe PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        "$ENV{PS5SDK}"
+        "$ENV{PS5SDK}/include"
+    )
+    target_link_directories(ps5_sdk_mtp_container_probe PRIVATE "$ENV{PS5SDK}/lib")
+    target_link_libraries(ps5_sdk_mtp_container_probe PRIVATE ps5sdk_crt)
 endif()
 
 if(MTP_EXPLORER_BUILD_TESTS)
