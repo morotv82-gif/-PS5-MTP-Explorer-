@@ -32,7 +32,6 @@ private:
     Status load_directory(FileSystemProvider& provider,
                           const std::string& path,
                           const std::string& preserve_object_id);
-    void sort_entries();
 
     std::vector<StorageRoot> roots_;
     std::vector<FileEntry> entries_;
