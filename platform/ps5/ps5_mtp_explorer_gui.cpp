@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -293,7 +294,8 @@ void queued_copy_progress(void* opaque, std::uint64_t transferred,
 
     const auto rate = operation.manager->active_rate();
     const int bar_width = total
-        ? static_cast<int>((transferred * 1200u) / total) : 1200;
+        ? static_cast<int>((static_cast<long double>(transferred) * 1200.0L) /
+                           static_cast<long double>(total)) : 1200;
     const SDL_Color background{12, 18, 30, 255};
     const SDL_Color panel{23, 33, 49, 255};
     const SDL_Color accent{45, 155, 220, 255};
@@ -314,12 +316,27 @@ void queued_copy_progress(void* opaque, std::uint64_t transferred,
     fill_rect(ui->renderer, 330, 610, 1200, 24, background);
     fill_rect(ui->renderer, 330, 610,
               std::max(0, std::min(1200, bar_width)), 24, accent);
+    std::uint64_t queue_remaining = 0;
+    for (const auto& item : operation.manager->queue().items()) {
+        if (item.job.state() != mtp_explorer::TransferState::Pending &&
+            item.job.state() != mtp_explorer::TransferState::Running)
+            continue;
+        const std::uint64_t remaining = item.job.total_bytes() -
+            item.job.transferred_bytes();
+        if (remaining <= UINT64_MAX - queue_remaining)
+            queue_remaining += remaining;
+        else
+            queue_remaining = UINT64_MAX;
+    }
     const std::string speed = "AVERAGE " +
         std::to_string(rate.average_bytes_per_second) + " B/S";
-    const std::string eta = rate.eta_available
-        ? " ETA " + std::to_string(rate.estimated_remaining_seconds) + " S"
-        : " ETA --";
-    draw_text(ui->renderer, 330, 665, speed + eta, 2, muted, 85);
+    const std::string eta = rate.average_bytes_per_second
+        ? " QUEUE ETA " + std::to_string(
+            queue_remaining / rate.average_bytes_per_second) + " S"
+        : " QUEUE ETA --";
+    draw_text(ui->renderer, 330, 665,
+              speed + eta + " LEFT " + std::to_string(queue_remaining) + " B",
+              2, muted, 105);
     SDL_RenderPresent(ui->renderer);
 }
 
@@ -626,7 +643,9 @@ void apply_action(
             status_message = "NO WRITABLE DESTINATION ROOT IS AVAILABLE";
             return;
         }
-        status_message = "SELECT DESTINATION - CROSS COPY - CIRCLE CANCEL";
+        status_message = selected->kind == mtp_explorer::EntryKind::Directory
+            ? "FOLDER QUEUE: DIRECT FILES ONLY - SELECT DESTINATION"
+            : "SELECT DESTINATION - CROSS COPY - CIRCLE CANCEL";
         return;
     }
 
