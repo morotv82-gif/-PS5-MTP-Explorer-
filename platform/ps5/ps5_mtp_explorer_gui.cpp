@@ -734,7 +734,7 @@ void apply_action(
                 return;
             }
             pending_cleanup_confirmation = false;
-            status_message = "INCOMPLETE REMOTE OBJECT CLEANED AFTER SAME-DEVICE CONFIRMATION";
+            status_message = "RECOVERY RECORD ACKNOWLEDGED - CHECK PHONE FOR ANY REMAINING PARTIAL FILE";
             if (provider) (void)model.load_roots(*provider);
             return;
         }
