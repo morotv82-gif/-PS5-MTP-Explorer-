@@ -34,13 +34,15 @@ int main() {
            storage.free_space_in_objects==0x1234);
 
     // ObjectInfo fixed fields (52 bytes) followed by four empty strings.
-    const uint8_t object_wire[]={
-        1,0,0,0, 0x01,0x30, 0,0, 0x78,0x56,0x34,0x12,
-        0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0,
-        0,0,0,0, 0,0, 0,0,0,0, 0,0,0,0,
-        0,0,0,0, 0,0,0,0, 0,0,0,0,
-        0,0,0,0
-    };
+    uint8_t object_wire[56]{};
+    object_wire[0] = 1;       // StorageID
+    object_wire[4] = 0x01;    // Association format
+    object_wire[5] = 0x30;
+    object_wire[8] = 0x78;    // Compressed size
+    object_wire[9] = 0x56;
+    object_wire[10] = 0x34;
+    object_wire[11] = 0x12;
+    // Remaining fixed fields are zero; four zero-length strings follow.
     MtpWireObjectInfo object{};
     assert(mtp_wire_parse_object_info(object_wire,sizeof(object_wire),&object)==MtpDatasetReadResult::Ok);
     assert(object.storage_id==1 && object.object_format==0x3001 &&
