@@ -397,11 +397,34 @@ private:
 }
 
 Status MtpWireFileSystemProvider::cleanup_pending_upload() {
-    if (pending_upload_object_handle_ == 0) return Status::success();
+    if (pending_upload_object_handle_ == 0) {
+        pending_cleanup_confirmation_required_ = false;
+        pending_cleanup_authorized_ = false;
+        return Status::success();
+    }
     if (!browser_.session || !browser_.session->is_open || browser_.session->poisoned) {
         return Status::failure(ErrorCode::NotConnected,
             "An incomplete MTP upload is awaiting cleanup; reconnect the device and retry");
     }
+
+    std::string connected_serial;
+    const Status identity = read_device_serial(browser_.session, connected_serial);
+    if (identity.ok()) current_device_serial_ = connected_serial;
+    else current_device_serial_.clear();
+    if (browser_.session->poisoned)
+        return Status::failure(ErrorCode::NotConnected,
+            "MTP session became unsynchronized while checking device identity");
+
+    const bool same_device = !pending_upload_device_serial_.empty() &&
+        !current_device_serial_.empty() &&
+        pending_upload_device_serial_ == current_device_serial_;
+    if (!same_device && !pending_cleanup_authorized_) {
+        // Never issue DeleteObject against a newly connected device unless its
+        // MTP serial matches the device that received SendObjectInfo.
+        pending_cleanup_confirmation_required_ = true;
+        return Status::success();
+    }
+
     const MtpWireStatus cleanup =
         mtp_wire_delete_object(browser_.session, pending_upload_object_handle_);
     if (!cleanup.ok()) {
@@ -410,10 +433,25 @@ Status MtpWireFileSystemProvider::cleanup_pending_upload() {
     }
     pending_upload_storage_id_ = 0;
     pending_upload_object_handle_ = 0;
+    pending_upload_device_serial_.clear();
+    pending_cleanup_confirmation_required_ = false;
+    pending_cleanup_authorized_ = false;
     return Status::success();
 }
 
+Status MtpWireFileSystemProvider::retry_pending_upload_cleanup() {
+    return cleanup_pending_upload();
+}
+
 Status MtpWireFileSystemProvider::enumerate_roots(std::vector<StorageRoot>& roots) {
+    if (pending_upload_object_handle_ == 0 && browser_.session &&
+        browser_.session->is_open && !browser_.session->poisoned) {
+        std::string serial;
+        if (read_device_serial(browser_.session, serial).ok())
+            current_device_serial_ = std::move(serial);
+        else
+            current_device_serial_.clear();
+    }
     Status cleanup = cleanup_pending_upload();
     if (!cleanup.ok()) return cleanup;
     MtpWireStatus status = mtp_wire_browser_refresh_storages(&browser_);
@@ -469,6 +507,9 @@ Status MtpWireFileSystemProvider::list_directory(const std::string& root_id,
         status = mtp_wire_browser_get_page(&browser_, offset, page, kPageSize, &written);
         if (!status.ok()) return convert_status(status);
         for (size_t i = 0; i < written; ++i) {
+            if (storage_id == pending_upload_storage_id_ &&
+                page[i].handle == pending_upload_object_handle_)
+                continue;
             FileEntry entry{};
             entry.name = page[i].filename;
             entry.path = relative_path.empty()
@@ -527,6 +568,9 @@ Status MtpWireFileSystemProvider::open_read(const std::string& root_id,
         status = mtp_wire_browser_get_page(&browser_, offset, entry, 1, &written);
         if (!status.ok()) return convert_status(status);
         if (written && filename == entry[0].filename) {
+            if (storage_id == pending_upload_storage_id_ &&
+                entry[0].handle == pending_upload_object_handle_)
+                continue;
             if (entry[0].is_directory)
                 return Status::failure(ErrorCode::InvalidArgument,
                                        "The requested MTP object is a directory");
@@ -553,8 +597,14 @@ Status MtpWireFileSystemProvider::create_atomic_writer(
     uint32_t storage_id = 0;
     if (!parse_storage_id(root_id, storage_id))
         return Status::failure(ErrorCode::InvalidArgument, "Invalid MTP storage identifier");
+    if (pending_upload_object_handle_ != 0 &&
+        pending_cleanup_confirmation_required_)
+        return Status::failure(ErrorCode::PermissionDenied,
+            "A previous incomplete upload needs same-device confirmation before another upload");
     writer.reset(new MtpWireUploadWriter(browser_, storage_id,
-        pending_upload_storage_id_, pending_upload_object_handle_));
+        pending_upload_storage_id_, pending_upload_object_handle_,
+        current_device_serial_, pending_upload_device_serial_,
+        pending_cleanup_confirmation_required_, pending_cleanup_authorized_));
     return Status::success();
 }
 
