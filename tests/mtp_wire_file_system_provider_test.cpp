@@ -374,6 +374,43 @@ int main(){
     assert(ambiguous_destination.input_offset==ambiguous_destination.input_size);
     assert(fake.input_offset==fake.input_size);
 
+    // Creating a remote directory must use MTP Association metadata, not a
+    // zero-byte regular-file upload.
+    FakeWire folder_creation{};
+    response(folder_creation,0);
+    data(folder_creation,0x1005,1,storage_info,sizeof(storage_info));response(folder_creation,1);
+    data(folder_creation,0x1007,2,empty_handles,sizeof(empty_handles));response(folder_creation,2);
+    const uint32_t created_folder_params[]={0x11223344u,kMtpWireRootParent,42u};
+    response_params(folder_creation,3,created_folder_params,3);
+    response(folder_creation,4);
+    mtp_wire_session_init(&session,{&folder_creation,write_wire,read_wire});
+    assert(mtp_wire_session_open(&session).ok());
+    uint32_t folder_storage_buffer[4]{},folder_handle_buffer[32]{};
+    uint8_t folder_dataset_buffer[1024]{};
+    MtpWireBrowser folder_browser{};
+    assert(mtp_wire_browser_init(&folder_browser,&session,folder_storage_buffer,4,
+        folder_handle_buffer,32,folder_dataset_buffer,sizeof(folder_dataset_buffer)).ok());
+    MtpWireFileSystemProvider folder_provider(folder_browser);
+    assert(folder_provider.create_directory("287454020","NewFolder").ok());
+    bool association_format_seen=false;
+    for(size_t i=0;i+8<=folder_creation.output_size;++i) {
+        if(folder_creation.output[i+4]==1 && folder_creation.output[i+5]==0 &&
+           folder_creation.output[i+6]==0x0c && folder_creation.output[i+7]==0x10) {
+            // The SendObjectInfo dataset follows its command container and
+            // parameters; search the emitted bytes for the Association format.
+            for(size_t j=i+12;j+44<folder_creation.output_size;++j) {
+                if(folder_creation.output[j]==0x01 && folder_creation.output[j+1]==0x30 &&
+                   folder_creation.output[j+42]==0x01 && folder_creation.output[j+43]==0x00) {
+                    association_format_seen=true; break;
+                }
+            }
+            break;
+        }
+    }
+    assert(association_format_seen);
+    assert(mtp_wire_session_close(&session).ok());
+    assert(folder_creation.input_offset==folder_creation.input_size);
+
     bool payload_seen = false;
     for (size_t i = 0; i + upload_bytes.size() <= fake.output_size; ++i) {
         if (std::memcmp(fake.output + i, upload_bytes.data(), upload_bytes.size()) == 0) {
