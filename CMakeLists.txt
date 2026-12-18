@@ -34,7 +34,17 @@ target_include_directories(mtp_explorer_core PUBLIC
 target_compile_features(mtp_explorer_core PUBLIC cxx_std_17)
 
 if(MTP_EXPLORER_BUILD_PS5_POSIX_PROBE)
+    if(NOT DEFINED ENV{PS5SDK})
+        message(FATAL_ERROR "PS5SDK must point to a built PS5Dev/PS5SDK checkout")
+    endif()
+
     add_executable(ps5_sdk_posix_probe tests/ps5_sdk_posix_probe.cpp)
+    target_include_directories(ps5_sdk_posix_probe PRIVATE
+        "$ENV{PS5SDK}"
+        "$ENV{PS5SDK}/include"
+    )
+    target_link_directories(ps5_sdk_posix_probe PRIVATE "$ENV{PS5SDK}/lib")
+    target_link_libraries(ps5_sdk_posix_probe PRIVATE ps5sdk_crt)
 endif()
 
 if(MTP_EXPLORER_BUILD_TESTS)
