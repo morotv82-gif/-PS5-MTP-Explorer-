@@ -408,26 +408,26 @@ Status MtpWireFileSystemProvider::cleanup_pending_upload() {
             "An incomplete MTP upload is awaiting cleanup; reconnect the device and retry");
     }
 
-    std::string connected_serial;
-    const Status identity = read_device_serial(browser_.session, connected_serial);
-    if (identity.ok()) current_device_serial_ = connected_serial;
-    else current_device_serial_.clear();
-    if (browser_.session->poisoned)
-        return Status::failure(ErrorCode::NotConnected,
-            "MTP session became unsynchronized while checking device identity");
+    if (!pending_cleanup_authorized_) {
+        std::string connected_serial;
+        const Status identity = read_device_serial(browser_.session, connected_serial);
+        if (identity.ok()) current_device_serial_ = connected_serial;
+        else current_device_serial_.clear();
+        if (browser_.session->poisoned)
+            return Status::failure(ErrorCode::NotConnected,
+                "MTP session became unsynchronized while checking device identity");
 
-    const bool same_device = !pending_upload_device_serial_.empty() &&
-        !current_device_serial_.empty() &&
-        pending_upload_device_serial_ == current_device_serial_;
-    if (!same_device && !pending_cleanup_authorized_) {
-        // Never issue DeleteObject against a newly connected device unless its
-        // MTP serial matches the device that received SendObjectInfo.
-        pending_cleanup_confirmation_required_ = true;
-        return Status::success();
+        const bool same_device = !pending_upload_device_serial_.empty() &&
+            !current_device_serial_.empty() &&
+            pending_upload_device_serial_ == current_device_serial_;
+        if (!same_device) {
+            // Never issue DeleteObject against a newly connected device unless
+            // its serial matches or the user explicitly confirms device identity.
+            pending_cleanup_confirmation_required_ = true;
+            return Status::success();
+        }
     }
-
-    if (same_device || pending_cleanup_authorized_)
-        pending_cleanup_confirmation_required_ = false;
+    pending_cleanup_confirmation_required_ = false;
     const MtpWireStatus cleanup =
         mtp_wire_delete_object(browser_.session, pending_upload_object_handle_);
     if (!cleanup.ok()) {
