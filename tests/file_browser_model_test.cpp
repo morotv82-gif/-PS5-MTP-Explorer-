@@ -75,5 +75,5 @@ int main() {
     assert(browser.selected_entry()->object_id == "dir-m");
 
     assert(!browser.open_root(provider, "../bad").ok());
-    assert(browser.root_id == std::string{}); // placeholder
+    assert(browser.has_open_root());
 }
