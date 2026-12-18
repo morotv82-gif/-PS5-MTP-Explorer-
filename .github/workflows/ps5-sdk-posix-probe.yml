@@ -1,0 +1,65 @@
+name: PS5 SDK POSIX link probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ps5-sdk-posix-probe:
+    runs-on: ubuntu-latest
+    env:
+      PS5SDK: ${{ github.workspace }}/external/PS5SDK
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned PS5Dev SDK
+        uses: actions/checkout@v4
+        with:
+          repository: PS5Dev/PS5SDK
+          ref: a2e03a2a0231a3a3397fa6cd087a01ca6d04f273
+          path: external/PS5SDK
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang lld ninja-build cmake
+
+      - name: Configure PS5Dev SDK
+        run: |
+          cmake -S "$PS5SDK" -B "$PS5SDK/build" -G Ninja \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_ASM_COMPILER=clang \
+            -DCMAKE_TOOLCHAIN_FILE="$PS5SDK/cmake/toolchain-ps5.cmake"
+
+      - name: Build PS5 SDK CRT
+        run: cmake --build "$PS5SDK/build" --target ps5sdk_crt --verbose
+
+      - name: Prepare SDK linker script
+        run: cp "$PS5SDK/linker.x" ./linker.x
+
+      - name: Configure project POSIX probe
+        run: |
+          cmake -S . -B build-ps5 -G Ninja \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_TOOLCHAIN_FILE="$PS5SDK/cmake/toolchain-ps5.cmake" \
+            -DMTP_EXPLORER_BUILD_TESTS=OFF \
+            -DMTP_EXPLORER_BUILD_PS5_POSIX_PROBE=ON
+
+      - name: Compile and link POSIX import probe
+        run: cmake --build build-ps5 --target ps5_sdk_posix_probe --verbose
+
+      - name: Verify output format
+        run: |
+          file build-ps5/ps5_sdk_posix_probe
+          readelf --file-header build-ps5/ps5_sdk_posix_probe
+
+      - name: Upload probe ELF
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps5-sdk-posix-probe-elf
+          path: build-ps5/ps5_sdk_posix_probe
+          if-no-files-found: error
