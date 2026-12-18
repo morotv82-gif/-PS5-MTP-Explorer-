@@ -6,6 +6,7 @@
 #include <cstring>
 #include <cstdio>
 #include <memory>
+#include <limits>
 #include <vector>
 
 using namespace mtp_explorer;
@@ -196,6 +197,8 @@ int main(){
     assert(provider.create_atomic_writer("287454020", upload_writer).ok());
     assert(upload_writer != nullptr);
     assert(upload_writer->begin("../escape.bin", 4, false).code == ErrorCode::InvalidArgument);
+    assert(upload_writer->begin("too-large.bin", std::numeric_limits<std::uint64_t>::max(),
+                                false).code == ErrorCode::InvalidArgument);
     const std::vector<std::uint8_t> upload_bytes = {'U','P','L','D'};
     MemoryReader upload_source(upload_bytes);
     ProgressState upload_progress{};
