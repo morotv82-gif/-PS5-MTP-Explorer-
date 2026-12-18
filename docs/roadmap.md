@@ -23,6 +23,7 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - Provider-neutral file and transfer models.
 - FIFO transfer queue model with stable numeric IDs, one active transfer, progress validation, completion/failure/cancellation, and pending-count tracking.
 - Transfer-rate meter that reports average bytes/second and ETA from caller-supplied monotonic timestamps, with validation for backwards samples and overflow-safe calculations.
+- Controller-facing transfer queue view model for selection, FIFO start, and cancellation of pending or active transfers.
 - MTP container-header encode/decode with bounded length validation.
 - Callback-based bulk transport contract.
 - MTP OpenSession / CloseSession transaction handling.
@@ -44,7 +45,7 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - Architecture and roadmap explicitly target PS5 homebrew.
 
 Still pending:
-- Host CMake build and all 13 CTest tests passed in GitHub Actions on 18 Dec 2026 after transfer-queue addition; rerun after subsequent code changes.
+- Host CMake build and all 13 CTest tests passed in GitHub Actions on 18 Dec 2026 after transfer-queue addition; rerun after subsequent code changes. Transfer-rate meter and queue-view changes are awaiting CI verification.
 - Safe large-directory limits and robust per-entry error policy; GetObjectHandles returns one dataset and no unsupported pagination is assumed.
 - Expand fake-transport coverage for upload bridge edge cases and malformed device responses.
 - Implement the concrete PS5 USB Host adapter against a verified runtime API.
