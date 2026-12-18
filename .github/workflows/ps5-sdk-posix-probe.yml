@@ -81,6 +81,13 @@ jobs:
           path: build-ps5/ps5_sdk_posix_probe
           if-no-files-found: error
 
+      - name: Upload USB ioctl probe ELF
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps5-sdk-usb-ioctl-probe-elf
+          path: build-ps5/ps5_sdk_usb_ioctl_probe
+          if-no-files-found: error
+
       - name: Upload MTP container probe ELF
         uses: actions/upload-artifact@v4
         with:
