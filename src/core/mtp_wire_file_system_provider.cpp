@@ -324,7 +324,7 @@ public:
         pending_cleanup_authorized_ = false;
         pending_device_identity_verified_ = !current_device_serial_.empty();
         if (journal_) {
-            const Status persisted = journal_->store_pending(
+            Status persisted = journal_->store_pending(
                 pending_storage_id_, pending_object_handle_, pending_device_serial_);
             if (!persisted.ok()) {
                 const MtpWireStatus cleanup =
