@@ -1,7 +1,9 @@
 #include "mtp_explorer/mtp_wire_file_system_provider.hpp"
 
+#include "mtp_explorer/mtp_object_info_upload.hpp"
 #include "mtp_explorer/safe_path.hpp"
 
+#include <cstdio>
 #include <cstdint>
 #include <limits>
 #include <string>
@@ -12,6 +14,8 @@ namespace mtp_explorer {
 namespace {
 constexpr size_t kPageSize = 8;
 constexpr size_t kPathLookupPageSize = 1;
+constexpr uint16_t kMtpResponseOk = 0x2001;
+constexpr uint16_t kMtpSendObjectInfo = 0x100c;
 
 Status convert_status(MtpWireStatus status) {
     if (status.ok()) return Status::success();
@@ -78,9 +82,6 @@ public:
             eof_ = true;
             return Status::success();
         }
-        // Consume the MTP response immediately after the final payload bytes.
-        // This keeps the session reusable even when the caller knows the size
-        // and does not issue an additional EOF read.
         if (state_.remaining_bytes == 0) {
             status = mtp_wire_object_read_finish(&state_);
             if (!status.ok()) return convert_status(status);
@@ -108,6 +109,161 @@ Status find_and_enter(MtpWireBrowser& browser, const std::string& folder_name) {
     }
     return Status::failure(ErrorCode::InvalidArgument, "MTP directory path does not exist");
 }
+
+// MTP has no atomic rename/publish primitive in this provider. We therefore
+// spool locally first, then create the remote object only from commit(). This
+// prevents failed local reads/copies from creating a partial remote file.
+class MtpWireUploadWriter final : public AtomicFileWriter {
+public:
+    MtpWireUploadWriter(MtpWireBrowser& browser, uint32_t storage_id) noexcept
+        : browser_(browser), storage_id_(storage_id) {}
+    ~MtpWireUploadWriter() override { abort(); }
+
+    Status begin(const std::string& relative_path, std::uint64_t expected_size,
+                 bool replace_existing) override {
+        abort();
+        if (replace_existing)
+            return Status::failure(ErrorCode::NotImplemented,
+                "Replacing an existing MTP object is not supported yet");
+        if (expected_size > std::numeric_limits<uint32_t>::max())
+            return Status::failure(ErrorCode::InvalidArgument,
+                "This MTP provider currently supports files up to 4 GiB minus one byte");
+        Status valid = validate_relative_path(relative_path);
+        if (!valid.ok()) return valid;
+
+        const size_t slash = relative_path.find_last_of('/');
+        parent_path_ = slash == std::string::npos
+            ? std::string{} : relative_path.substr(0, slash);
+        filename_ = slash == std::string::npos
+            ? relative_path : relative_path.substr(slash + 1);
+        if (filename_.empty())
+            return Status::failure(ErrorCode::InvalidArgument, "Upload filename is empty");
+
+        spool_ = std::tmpfile();
+        if (!spool_)
+            return Status::failure(ErrorCode::IoError, "Unable to create temporary upload spool");
+        expected_size_ = expected_size;
+        written_ = 0;
+        begun_ = true;
+        return Status::success();
+    }
+
+    Status write(const std::uint8_t* data, std::size_t size,
+                 std::size_t& bytes_written) override {
+        bytes_written = 0;
+        if (!begun_ || !spool_ || (size && !data))
+            return Status::failure(ErrorCode::InvalidArgument, "MTP upload writer is not active");
+        if (size > expected_size_ - written_)
+            return Status::failure(ErrorCode::IoError, "Upload exceeds declared file size");
+        if (size && std::fwrite(data, 1, size, spool_) != size)
+            return Status::failure(ErrorCode::IoError, "Writing upload spool failed");
+        written_ += size;
+        bytes_written = size;
+        return Status::success();
+    }
+
+    Status commit() override {
+        if (!begun_ || !spool_)
+            return Status::failure(ErrorCode::InvalidArgument, "MTP upload writer is not active");
+        if (written_ != expected_size_)
+            return Status::failure(ErrorCode::IoError, "Upload byte count differs from declared file size");
+        if (std::fflush(spool_) != 0)
+            return Status::failure(ErrorCode::IoError, "Flushing upload spool failed");
+        std::rewind(spool_);
+
+        Status status = resolve_destination();
+        if (!status.ok()) return status;
+
+        MtpObjectInfoUpload info{};
+        info.filename = filename_;
+        info.size_bytes = expected_size_;
+        info.storage_id = storage_id_;
+        info.parent_object = parent_handle_;
+        std::vector<std::uint8_t> dataset;
+        status = build_mtp_object_info_dataset(info, dataset);
+        if (!status.ok()) return status;
+
+        const uint32_t parameters[] = {storage_id_, parent_handle_};
+        MtpWireDataResponse response{};
+        MtpWireStatus wire = mtp_wire_send_data(browser_.session, kMtpSendObjectInfo,
+            parameters, 2, dataset.data(), dataset.size(), &response);
+        if (!wire.ok()) return convert_status(wire);
+        if (response.code != kMtpResponseOk || response.parameter_count != 3 ||
+            response.parameters[0] != storage_id_ ||
+            response.parameters[1] != parent_handle_ || response.parameters[2] == 0) {
+            return Status::failure(ErrorCode::ProtocolError,
+                "SendObjectInfo returned invalid storage, parent, or object handle");
+        }
+
+        struct SpoolSource { std::FILE* file; };
+        SpoolSource source{spool_};
+        const auto read_spool = [](void* opaque, std::uint8_t* buffer,
+                                   std::size_t capacity, std::size_t* produced) -> int {
+            auto* input = static_cast<SpoolSource*>(opaque);
+            if (!input || !input->file || !produced) return 1;
+            *produced = std::fread(buffer, 1, capacity, input->file);
+            return (*produced == 0 && std::ferror(input->file)) ? 1 : 0;
+        };
+        wire = mtp_wire_send_object_stream(browser_.session, expected_size_,
+            read_spool, &source, nullptr, nullptr);
+        if (!wire.ok()) return convert_status(wire);
+
+        std::fclose(spool_);
+        spool_ = nullptr;
+        begun_ = false;
+        return Status::success();
+    }
+
+    void abort() noexcept override {
+        if (spool_) std::fclose(spool_);
+        spool_ = nullptr;
+        begun_ = false;
+        written_ = 0;
+        expected_size_ = 0;
+        parent_path_.clear();
+        filename_.clear();
+    }
+
+private:
+    Status resolve_destination() {
+        MtpWireStatus wire = mtp_wire_browser_open_storage(&browser_, storage_id_);
+        if (!wire.ok()) return convert_status(wire);
+        if (browser_.storage_info.access_capability != 0)
+            return Status::failure(ErrorCode::PermissionDenied, "MTP storage is read-only");
+
+        size_t start = 0;
+        while (start < parent_path_.size()) {
+            const size_t slash = parent_path_.find('/', start);
+            const size_t end = slash == std::string::npos ? parent_path_.size() : slash;
+            Status entered = find_and_enter(browser_, parent_path_.substr(start, end - start));
+            if (!entered.ok()) return entered;
+            start = end + 1;
+        }
+        parent_handle_ = browser_.depth
+            ? browser_.directory_stack[browser_.depth - 1] : kMtpWireRootParent;
+
+        MtpWireBrowserEntry entry[1]{};
+        for (size_t offset = 0; offset < browser_.object_count; ++offset) {
+            size_t count = 0;
+            wire = mtp_wire_browser_get_page(&browser_, offset, entry, 1, &count);
+            if (!wire.ok()) return convert_status(wire);
+            if (count && filename_ == entry[0].filename)
+                return Status::failure(ErrorCode::IoError,
+                    "An object with this name already exists; overwrite is disabled");
+        }
+        return Status::success();
+    }
+
+    MtpWireBrowser& browser_;
+    uint32_t storage_id_{0};
+    std::FILE* spool_{nullptr};
+    std::string parent_path_;
+    std::string filename_;
+    uint64_t expected_size_{0};
+    uint64_t written_{0};
+    uint32_t parent_handle_{0};
+    bool begun_{false};
+};
 }
 
 Status MtpWireFileSystemProvider::enumerate_roots(std::vector<StorageRoot>& roots) {
@@ -236,10 +392,13 @@ Status MtpWireFileSystemProvider::open_read(const std::string& root_id,
 }
 
 Status MtpWireFileSystemProvider::create_atomic_writer(
-    const std::string&, std::unique_ptr<AtomicFileWriter>& writer) {
+    const std::string& root_id, std::unique_ptr<AtomicFileWriter>& writer) {
     writer.reset();
-    return Status::failure(ErrorCode::NotImplemented,
-                           "MTP atomic upload writer is not connected to this provider yet");
+    uint32_t storage_id = 0;
+    if (!parse_storage_id(root_id, storage_id))
+        return Status::failure(ErrorCode::InvalidArgument, "Invalid MTP storage identifier");
+    writer.reset(new MtpWireUploadWriter(browser_, storage_id));
+    return Status::success();
 }
 
 } // namespace mtp_explorer
