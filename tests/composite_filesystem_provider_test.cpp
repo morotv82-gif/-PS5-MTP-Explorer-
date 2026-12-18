@@ -88,6 +88,16 @@ public:
         writer.reset(new StubWriter());
         return Status::success();
     }
+    Status create_directory(const std::string& root_id,
+                            const std::string& relative_path) override {
+        if (root_id != root_.id)
+            return Status::failure(ErrorCode::InvalidArgument, "wrong root");
+        if (!root_.writable)
+            return Status::failure(ErrorCode::PermissionDenied, "read only");
+        last_created_path = relative_path;
+        return Status::success();
+    }
+    std::string last_created_path;
 private:
     StorageRoot root_;
     std::string content_;
@@ -136,6 +146,13 @@ int main() {
     std::size_t written = 0;
     assert(writer->write(bytes, sizeof(bytes), written).ok());
     assert(writer->commit().ok());
+
+    assert(composite.create_directory("phone:123", "saved/nested").ok());
+    assert(phone.last_created_path == "saved/nested");
+    assert(composite.create_directory("ps5:internal", "games").ok());
+    assert(ps5.last_created_path == "games");
+    assert(composite.create_directory("unknown:root", "x").code ==
+           ErrorCode::InvalidArgument);
 
     assert(composite.list_directory("unknown:root", "", entries).code ==
            ErrorCode::InvalidArgument);
