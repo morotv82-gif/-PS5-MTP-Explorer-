@@ -353,10 +353,11 @@ public:
                     if (!cleared.ok())
                         persisted.message += "; remote object was deleted but the intent could not be cleared from the journal";
                 } else {
-                    // Keep the live handle available for explicit cleanup. The
-                    // durable intent remains the conservative crash-recovery record.
+                    // The durable marker deliberately discards the handle:
+                    // never retry DeleteObject after this attempt.
+                    pending_object_handle_ = 0;
                     pending_cleanup_confirmation_required_ = true;
-                    pending_upload_intent_unresolved_ = false;
+                    pending_upload_intent_unresolved_ = true;
                 }
                 Status failure = persisted;
                 failure.message += cleanup.ok()
