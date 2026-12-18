@@ -42,7 +42,13 @@ public:
                 return entry.kind == EntryKind::Directory ? Status::success()
                     : Status::failure(ErrorCode::IoError, "not a directory");
         }
-        it->second.push_back(dir(name, parent));
+        FileEntry created{};
+        created.name = name;
+        created.path = path;
+        created.object_id = path;
+        created.kind = EntryKind::Directory;
+        created.readable = true;
+        it->second.push_back(created);
         tree[path] = {};
         return Status::success();
     }
