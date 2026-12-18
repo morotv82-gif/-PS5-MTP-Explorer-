@@ -42,7 +42,7 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - Architecture and roadmap explicitly target PS5 homebrew.
 
 Still pending:
-- Execute the complete host CMake/CTest suite and resolve any failures; current CI run status has not been confirmed.
+- Host CMake build and all 11 CTest tests passed in GitHub Actions on 18 Dec 2026; rerun after subsequent code changes.
 - Safe large-directory limits and robust per-entry error policy; GetObjectHandles returns one dataset and no unsupported pagination is assumed.
 - Expand fake-transport coverage for upload bridge edge cases and malformed device responses.
 - Implement the concrete PS5 USB Host adapter against a verified runtime API.
