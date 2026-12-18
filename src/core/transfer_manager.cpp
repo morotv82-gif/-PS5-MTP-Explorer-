@@ -41,19 +41,26 @@ Status TransferManager::run_next(TransferId& id) {
                                "Transfer manager has no monotonic clock");
     }
 
-    Status status = coordinator_.start_next(clock_(clock_context_), id);
-    if (!status.ok()) return status;
+    Status status;
+    std::shared_ptr<Task> task;
+    {
+        // Keep cancel() from mistaking a just-starting active job for a
+        // pending job. Publish the active task before releasing this lock.
+        std::lock_guard<std::mutex> lock(running_mutex_);
+        status = coordinator_.start_next(clock_(clock_context_), id);
+        if (!status.ok()) return status;
 
-    std::shared_ptr<Task> task = find_task(id);
-    if (!task) {
-        const std::string reason = "Queued transfer has no execution handler";
-        coordinator_.fail(id, reason);
-        id = 0;
-        return Status::failure(ErrorCode::InvalidArgument, reason);
+        task = find_task(id);
+        if (!task) {
+            const std::string reason = "Queued transfer has no execution handler";
+            coordinator_.fail(id, reason);
+            id = 0;
+            return Status::failure(ErrorCode::InvalidArgument, reason);
+        }
+
+        task->state.store(Task::State::Running, std::memory_order_release);
+        running_task_ = task;
     }
-
-    task->state.store(Task::State::Running, std::memory_order_release);
-    std::atomic_store_explicit(&running_task_, task, std::memory_order_release);
     ProgressContext progress{this, id, Status::success()};
     status = task->operation(task->operation_context, report_progress, &progress,
                              check_cancelled, task.get());
@@ -96,12 +103,16 @@ Status TransferManager::run_next(TransferId& id) {
 
     task->state.store(Task::State::Finished, std::memory_order_release);
     erase_task(id);
-    std::atomic_store_explicit(&running_task_, std::shared_ptr<Task>{}, std::memory_order_release);
+    {
+        std::lock_guard<std::mutex> lock(running_mutex_);
+        running_task_.reset();
+    }
     return status;
 }
 
 Status TransferManager::cancel(TransferId id) {
-    std::shared_ptr<Task> active = std::atomic_load_explicit(&running_task_, std::memory_order_acquire);
+    std::lock_guard<std::mutex> lock(running_mutex_);
+    const std::shared_ptr<Task> active = running_task_;
     if (active && active->id == id) {
         Task::State expected = Task::State::Running;
         if (active->state.compare_exchange_strong(
@@ -120,8 +131,8 @@ Status TransferManager::cancel(TransferId id) {
                                "Transfer task does not exist or is already finished");
     }
 
-    // Pending cancellation is performed by the manager's owner thread;
-    // only active cancellation is designed to be requested concurrently.
+    // Holding the same lock prevents run_next() from promoting this pending
+    // task between the active-task check and the queue cancellation.
     Status status = coordinator_.cancel(id);
     if (status.ok()) erase_task(id);
     return status;
