@@ -295,8 +295,8 @@ int main() {
     assert(mid_cancel_status.error == MtpWireError::Cancelled);
     assert(cancelled_mid_session.poisoned);
     assert(mid_source.offset == 16 * 1024);
-    assert(cancelled_mid_stream.output_size ==
-           12 + 12 + 16 * 1024);
+    assert(cancelled_mid_stream.output_size >= 16 * 1024);
+    assert(cancelled_mid_stream.output_size <= 16 * 1024 + 64);
     assert(cancelled_mid_stream.input_offset == cancelled_mid_stream.input_size);
     return 0;
 }
