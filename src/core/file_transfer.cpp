@@ -82,6 +82,9 @@ Status copy_stream(FileReader& source, AtomicFileWriter& destination,
 
     status = destination.commit();
     if (!status.ok()) return abort_with(status);
+    // From this point onward the destination has been published. Preserve
+    // that fact so a concurrent late cancellation cannot mark it uncommitted.
+    status.side_effect_committed = true;
     return status;
 }
 
