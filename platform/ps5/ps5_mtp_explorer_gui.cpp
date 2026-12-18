@@ -285,7 +285,7 @@ void render_ui(SDL_Renderer* renderer, const mtp_explorer::FileBrowserModel& mod
     fill_rect(renderer, 0, 88, kScreenWidth, 4, accent);
     draw_text(renderer, 36, 24, "PS5 MTP EXPLORER", 4, white, 36);
     draw_text(renderer, 38, 116,
-              root_view ? "ANDROID STORAGE ROOTS" :
+              root_view ? "AVAILABLE STORAGE ROOTS" :
                   ("PATH: " + model.current_path()),
               2, white, 100);
     draw_text(renderer, 38, 150, status_message, 2, warning, 120);
