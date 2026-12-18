@@ -1,5 +1,6 @@
 #include "mtp_explorer/directory_copy_planner.hpp"
 #include "mtp_explorer/file_operations.hpp"
+#include "mtp_explorer/file_copy_service.hpp"
 #include "mtp_explorer/safe_path.hpp"
 #include <algorithm>
 #include <set>
