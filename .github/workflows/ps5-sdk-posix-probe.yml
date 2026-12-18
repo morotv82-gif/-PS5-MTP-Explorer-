@@ -1,4 +1,4 @@
-name: PS5 SDK POSIX link probe
+name: PS5 SDK POSIX and MTP codec probes
 
 on:
   push:
@@ -44,7 +44,7 @@ jobs:
       - name: Prepare SDK linker script
         run: cp "$PS5SDK/linker.x" ./linker.x
 
-      - name: Configure project POSIX probe
+      - name: Configure project POSIX and MTP probes
         run: |
           cmake -S . -B build-ps5 -G Ninja \
             -DCMAKE_CXX_COMPILER=clang++ \
@@ -52,17 +52,29 @@ jobs:
             -DMTP_EXPLORER_BUILD_TESTS=OFF \
             -DMTP_EXPLORER_BUILD_PS5_POSIX_PROBE=ON
 
-      - name: Compile and link POSIX import probe
-        run: cmake --build build-ps5 --target ps5_sdk_posix_probe --verbose
+      - name: Compile and link POSIX and MTP codec probes
+        run: |
+          cmake --build build-ps5 \
+            --target ps5_sdk_posix_probe ps5_sdk_mtp_container_probe \
+            --verbose
 
-      - name: Verify output format
+      - name: Verify output formats
         run: |
           file build-ps5/ps5_sdk_posix_probe
+          file build-ps5/ps5_sdk_mtp_container_probe
           readelf --file-header build-ps5/ps5_sdk_posix_probe
+          readelf --file-header build-ps5/ps5_sdk_mtp_container_probe
 
-      - name: Upload probe ELF
+      - name: Upload POSIX probe ELF
         uses: actions/upload-artifact@v4
         with:
           name: ps5-sdk-posix-probe-elf
           path: build-ps5/ps5_sdk_posix_probe
+          if-no-files-found: error
+
+      - name: Upload MTP container probe ELF
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps5-sdk-mtp-container-probe-elf
+          path: build-ps5/ps5_sdk_mtp_container_probe
           if-no-files-found: error
