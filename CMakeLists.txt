@@ -379,6 +379,22 @@ if(MTP_EXPLORER_BUILD_TESTS)
     target_link_libraries(pending_upload_journal_test PRIVATE mtp_explorer_core)
     add_test(NAME pending_upload_journal_test COMMAND pending_upload_journal_test)
 
+    # Linker-wrapped POSIX calls provide deterministic persistence fault
+    # injection without changing production journal APIs or code paths.
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND UNIX)
+        add_executable(pending_upload_journal_fault_test
+            tests/pending_upload_journal_fault_test.cpp)
+        target_link_libraries(pending_upload_journal_fault_test PRIVATE mtp_explorer_core)
+        target_link_options(pending_upload_journal_fault_test PRIVATE
+            -Wl,--wrap=fsync
+            -Wl,--wrap=write
+            -Wl,--wrap=renameat
+            -Wl,--wrap=close
+        )
+        add_test(NAME pending_upload_journal_fault_test
+                 COMMAND pending_upload_journal_fault_test)
+    endif()
+
     add_executable(mtp_usb_fs_transport_test tests/mtp_usb_fs_transport_test.cpp)
     target_link_libraries(mtp_usb_fs_transport_test PRIVATE mtp_explorer_core)
     add_test(NAME mtp_usb_fs_transport_test COMMAND mtp_usb_fs_transport_test)
