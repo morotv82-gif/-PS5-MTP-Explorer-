@@ -258,7 +258,6 @@ int main() {
     const int not_directory_fd = ::openat(directory_fd, "not-a-directory",
         O_WRONLY | O_CREAT | O_EXCL, 0600);
     assert(not_directory_fd >= 0);
-    assert(::close(not_directory_fd) == 0);
     {
         PendingUploadJournal unavailable_journal(not_directory_fd);
         assert(!unavailable_journal.available());
@@ -268,6 +267,7 @@ int main() {
         assert(!unavailable_load.ok());
         assert(unavailable_load.code == ErrorCode::IoError);
     }
+    assert(::close(not_directory_fd) == 0);
     assert(::unlinkat(directory_fd, "not-a-directory", 0) == 0);
 
     (void)::close(directory_fd);
