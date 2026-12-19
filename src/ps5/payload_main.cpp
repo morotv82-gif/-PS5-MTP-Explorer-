@@ -1,10 +1,14 @@
 #include <libusb20.h>
+#include <libusb20_desc.h>
+#include <dev/usb/usb.h>
+#include <dev/usb/usb_ioctl.h>
 
-#include <cerrno>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <cstddef>
 #include <cstdio>
-#include <cstring>
-#include <sys/stat.h>
+#include <cstdlib>
 
 namespace {
 
@@ -13,55 +17,58 @@ struct NotificationRequest {
     char message[3075];
 };
 
-bool path_exists(const char* path, int& error_number) {
-    struct stat info {};
-    errno = 0;
-    const bool exists = (::stat(path, &info) == 0);
-    error_number = exists ? 0 : errno;
-    return exists;
-}
-
-void collect_usb_diagnostics(
-    bool& usb_control_present,
-    int& usb_control_error,
-    bool& usb_directory_present,
-    int& usb_directory_error,
-    int& device_count,
-    int& host_mode_count,
-    bool& backend_created) {
-
-    usb_control_present = path_exists("/dev/usbctl", usb_control_error);
-    usb_directory_present = path_exists("/dev/usb", usb_directory_error);
-    device_count = 0;
-    host_mode_count = 0;
-    backend_created = false;
-
-    // The FreeBSD UGEN backend performs device-descriptor and device-info
-    // reads only during enumeration. It does not claim interfaces, change
-    // configurations, reset devices, or submit endpoint transfers here.
-    if (!usb_control_present || !usb_directory_present) {
-        return;
+bool has_mtp_bulk_altsetting(const libusb20_interface& iface) {
+    const auto& desc = iface.desc;
+    if (desc.bInterfaceClass != 0x06 ||
+        desc.bInterfaceSubClass != 0x01 ||
+        desc.bInterfaceProtocol != 0x01) {
+        return false;
     }
 
-    libusb20_backend* backend = libusb20_be_alloc_ugen20();
-    if (backend == nullptr) {
-        return;
-    }
-
-    backend_created = true;
-    libusb20_device* device = nullptr;
-    while ((device = libusb20_be_device_foreach(backend, device)) != nullptr) {
-        ++device_count;
-        if (libusb20_dev_get_mode(device) == LIBUSB20_MODE_HOST) {
-            ++host_mode_count;
+    bool bulk_in = false;
+    bool bulk_out = false;
+    for (std::uint8_t i = 0; i < iface.num_endpoints; ++i) {
+        const auto& endpoint = iface.endpoints[i].desc;
+        if ((endpoint.bmAttributes & 0x03) != UE_BULK) {
+            continue;
+        }
+        if ((endpoint.bEndpointAddress & UE_DIR_IN) != 0) {
+            bulk_in = true;
+        } else {
+            bulk_out = true;
         }
     }
-
-    libusb20_be_free(backend);
+    return bulk_in && bulk_out;
 }
 
-constexpr char kStartupMessage[] =
-    "PS5 MTP Explorer: read-only USB diagnostic loaded.";
+bool has_mtp_bulk_interface(const libusb20_config& config) {
+    for (std::uint8_t i = 0; i < config.num_interface; ++i) {
+        const auto& first = config.interface[i];
+        if (has_mtp_bulk_altsetting(first)) {
+            return true;
+        }
+        for (std::uint8_t alt = 0; alt < first.num_altsetting; ++alt) {
+            if (has_mtp_bulk_altsetting(first.altsetting[alt])) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool path_exists(const char* path, bool* is_directory = nullptr) {
+    struct stat info {};
+    if (stat(path, &info) != 0) {
+        if (is_directory) {
+            *is_directory = false;
+        }
+        return false;
+    }
+    if (is_directory) {
+        *is_directory = S_ISDIR(info.st_mode);
+    }
+    return true;
+}
 
 }  // namespace
 
@@ -72,42 +79,62 @@ extern "C" int sceKernelSendNotificationRequest(
     int);
 
 int main() {
-    bool usb_control_present = false;
-    bool usb_directory_present = false;
-    bool backend_created = false;
-    int usb_control_error = 0;
-    int usb_directory_error = 0;
-    int device_count = 0;
-    int host_mode_count = 0;
+    bool usb_dir_is_directory = false;
+    const bool usbctl_exists = path_exists("/dev/usbctl");
+    const bool usb_dir_exists = path_exists("/dev/usb", &usb_dir_is_directory);
+    const bool usbctl_readable = access("/dev/usbctl", R_OK) == 0;
+    const bool usb_dir_readable = access("/dev/usb", R_OK | X_OK) == 0;
 
-    collect_usb_diagnostics(
-        usb_control_present,
-        usb_control_error,
-        usb_directory_present,
-        usb_directory_error,
-        device_count,
-        host_mode_count,
-        backend_created);
+    std::size_t device_count = 0;
+    std::size_t host_device_count = 0;
+    std::size_t config_readable_count = 0;
+    std::size_t mtp_candidate_count = 0;
 
-    NotificationRequest request{};
+    libusb20_backend* backend = libusb20_be_alloc_ugen20();
+    if (backend != nullptr) {
+        for (libusb20_device* device =
+                 libusb20_be_device_foreach(backend, nullptr);
+             device != nullptr;
+             device = libusb20_be_device_foreach(backend, device)) {
+            ++device_count;
+
+            usb_device_info device_info {};
+            if (libusb20_dev_get_info(device, &device_info) == 0 &&
+                device_info.udi_mode == USB_MODE_HOST) {
+                ++host_device_count;
+            }
+
+            libusb20_config* config = libusb20_dev_alloc_config(device, 0);
+            if (config != nullptr) {
+                ++config_readable_count;
+                if (has_mtp_bulk_interface(*config)) {
+                    ++mtp_candidate_count;
+                }
+                std::free(config);
+            }
+        }
+        libusb20_be_free(backend);
+    }
+
+    NotificationRequest request {};
     std::snprintf(
         request.message,
         sizeof(request.message),
-        "%s\n"
-        "/dev/usbctl: %s (errno %d)\n"
-        "/dev/usb: %s (errno %d)\n"
-        "UGEN backend: %s\n"
-        "Devices enumerated: %d\n"
-        "Host-mode devices: %d\n"
-        "No interface claim or USB data transfer was attempted.",
-        kStartupMessage,
-        usb_control_present ? "present" : "missing",
-        usb_control_error,
-        usb_directory_present ? "present" : "missing",
-        usb_directory_error,
-        backend_created ? "created" : "not created",
+        "PS5 MTP Explorer USB read-only probe\n"
+        "/dev/usbctl: %s, readable: %s\n"
+        "/dev/usb: %s, directory: %s, readable: %s\n"
+        "UGEN devices: %zu, host-mode: %zu\n"
+        "Readable configs: %zu, MTP bulk candidates: %zu\n"
+        "No interface detach or USB data transfer was attempted.",
+        usbctl_exists ? "present" : "missing",
+        usbctl_readable ? "yes" : "no",
+        usb_dir_exists ? "present" : "missing",
+        usb_dir_is_directory ? "yes" : "no",
+        usb_dir_readable ? "yes" : "no",
         device_count,
-        host_mode_count);
+        host_device_count,
+        config_readable_count,
+        mtp_candidate_count);
 
     return sceKernelSendNotificationRequest(0, &request, sizeof(request), 0);
 }
