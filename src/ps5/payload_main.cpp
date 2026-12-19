@@ -1,3 +1,5 @@
+#include "mtp_explorer/ps5_ugen_mtp_transport.hpp"
+
 #include <libusb20.h>
 #include <libusb20_desc.h>
 
@@ -78,6 +80,10 @@ extern "C" int sceKernelSendNotificationRequest(
     int);
 
 int main() {
+    // Force the transport adapter into the ELF link without opening a device.
+    Ps5UgenMtpTransport transport_adapter;
+    (void)transport_adapter.transport();
+
     bool usb_dir_is_directory = false;
     const bool usbctl_exists = path_exists("/dev/usbctl");
     const bool usb_dir_exists = path_exists("/dev/usb", &usb_dir_is_directory);
