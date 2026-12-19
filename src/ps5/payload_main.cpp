@@ -7,8 +7,10 @@
 #include <libusb20_desc.h>
 
 #include <sys/stat.h>
+#include <sys/mount.h>
 #include <unistd.h>
 
+#include <fcntl.h>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -111,6 +113,50 @@ int main() {
     std::size_t host_device_count = 0;
     std::size_t config_readable_count = 0;
     std::size_t mtp_candidate_count = 0;
+
+    struct statfs* mounted_filesystems = nullptr;
+    const int mount_count = ::getmntinfo(&mounted_filesystems, MNT_NOWAIT);
+    char mount_summary[1400]{};
+    std::size_t mount_summary_size = 0;
+    if (mount_count < 0) {
+        std::snprintf(mount_summary, sizeof(mount_summary),
+                      "Mount table unavailable (getmntinfo failed).");
+    } else {
+        const int shown_mounts = mount_count < 8 ? mount_count : 8;
+        for (int i = 0; i < shown_mounts; ++i) {
+            const auto& mount = mounted_filesystems[i];
+            const bool read_access =
+                ::access(mount.f_mntonname, R_OK | X_OK) == 0;
+            const bool write_access =
+                (mount.f_flags & MNT_RDONLY) == 0 &&
+                ::access(mount.f_mntonname, W_OK) == 0;
+            const int written = std::snprintf(
+                mount_summary + mount_summary_size,
+                sizeof(mount_summary) - mount_summary_size,
+                "%.80s [%.15s] %s, read:%s write:%s\n",
+                mount.f_mntonname, mount.f_fstypename,
+                (mount.f_flags & MNT_RDONLY) ? "read-only" : "read-write",
+                read_access ? "yes" : "no",
+                write_access ? "yes" : "no");
+            if (written < 0) break;
+            const auto remaining = sizeof(mount_summary) - mount_summary_size;
+            if (static_cast<std::size_t>(written) >= remaining) {
+                mount_summary_size = sizeof(mount_summary) - 1;
+                break;
+            }
+            mount_summary_size += static_cast<std::size_t>(written);
+        }
+        if (mount_count > shown_mounts &&
+            mount_summary_size < sizeof(mount_summary) - 1) {
+            std::snprintf(mount_summary + mount_summary_size,
+                          sizeof(mount_summary) - mount_summary_size,
+                          "... and %d more mount points", mount_count - shown_mounts);
+        }
+        if (mount_count == 0) {
+            std::snprintf(mount_summary, sizeof(mount_summary),
+                          "No mounted filesystems were reported.");
+        }
+    }
 
     if (usbctl_exists && usb_dir_exists && usb_dir_is_directory &&
         usbctl_readable && usb_dir_readable) {
@@ -244,6 +290,7 @@ int main() {
         "/dev/usb: %s, dir: %s, access: %s\n"
         "UGEN: %zu devices, %zu host, %zu configs\n"
         "MTP descriptor candidates: %zu\n"
+        "Mounts: %d (showing up to 8)\n%s\n"
         "Bulk endpoints opened: %s\n"
         "MTP session: %s, DeviceInfo: %s (%zu bytes)\n"
         "StorageIDs: %s (%zu), StorageInfo: %s\n"
@@ -259,6 +306,8 @@ int main() {
         host_device_count,
         config_readable_count,
         mtp_candidate_count,
+        mount_count,
+        mount_summary,
         endpoint_transport_open ? "yes" : "no",
         mtp_session_open ? "yes" : "no",
         device_info_ok ? "OK" : "failed",
