@@ -12,6 +12,8 @@
 
 #include <fcntl.h>
 #include <cstddef>
+#include <cerrno>
+#include <cstring>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -74,6 +76,51 @@ bool has_mtp_bulk_interface(const libusb20_config& config) {
     return false;
 }
 
+bool is_usb_mass_storage_source(const char* source) {
+    if (source == nullptr || std::strncmp(source, "/dev/da", 7) != 0) return false;
+    return source[7] >= '0' && source[7] <= '9';
+}
+
+std::string save_report_to_usb(const char* report) {
+    if (report == nullptr) return {};
+    struct statfs* mounts = nullptr;
+    const int count = ::getmntinfo(&mounts, MNT_NOWAIT);
+    if (count <= 0 || mounts == nullptr) return {};
+    for (int i = 0; i < count; ++i) {
+        const auto& mount = mounts[i];
+        if ((mount.f_flags & MNT_RDONLY) != 0 ||
+            !is_usb_mass_storage_source(mount.f_mntfromname) ||
+            mount.f_mntonname[0] != '/' || std::strcmp(mount.f_mntonname, "/") == 0) continue;
+        const int dirfd = ::open(mount.f_mntonname, O_RDONLY | O_DIRECTORY);
+        if (dirfd < 0) continue;
+        int fd = -1;
+        char filename[48]{};
+        for (unsigned int n = 0; n < 10; ++n) {
+            if (n == 0) std::snprintf(filename, sizeof(filename), "mtp_diagnostic.log");
+            else std::snprintf(filename, sizeof(filename), "mtp_diagnostic_%u.log", n);
+            fd = ::openat(dirfd, filename, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+            if (fd >= 0 || errno != EEXIST) break;
+        }
+        bool saved = false;
+        if (fd >= 0) {
+            const std::size_t length = std::strlen(report);
+            std::size_t offset = 0;
+            bool ok = true;
+            while (offset < length) {
+                const ssize_t n = ::write(fd, report + offset, length - offset);
+                if (n < 0 && errno == EINTR) continue;
+                if (n <= 0) { ok = false; break; }
+                offset += static_cast<std::size_t>(n);
+            }
+            if (ok && ::fsync(fd) == 0) saved = true;
+            ::close(fd);
+            if (!saved) (void)::unlinkat(dirfd, filename, 0);
+        }
+        ::close(dirfd);
+        if (saved) return std::string(mount.f_mntonname) + "/" + filename;
+    }
+    return {};
+}
 bool path_exists(const char* path, bool* is_directory = nullptr) {
     struct stat info {};
     if (stat(path, &info) != 0) {
@@ -320,6 +367,17 @@ int main() {
         storage_capacity_mib,
         storage_free_mib,
         mtp_error.empty() ? usb_open_error.c_str() : mtp_error.c_str());
+
+    // Write only to a writable USB mass-storage mount (/dev/daN*).
+    // The notification remains the fallback if no safe target is available.
+    const std::string report_path = save_report_to_usb(request.message);
+    const char* save_line = report_path.empty()
+        ? "\nReport file: not saved (no writable USB mass-storage mount)."
+        : "\nReport file: saved to USB root.";
+    const std::size_t used = std::strlen(request.message);
+    if (used < sizeof(request.message) - 1) {
+        std::strncat(request.message, save_line, sizeof(request.message) - used - 1);
+    }
 
     return sceKernelSendNotificationRequest(0, &request, sizeof(request), 0);
 }
