@@ -58,7 +58,9 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - GitHub Actions run #914 (run ID `50425486046`) passed configure, build, and all 21 CTest targets after the 4,096-entry directory-limit regression test was added and its fake transport type was corrected.
 - GitHub Actions run #915 (run ID `50425577633`) passed configure, build, all 21 normal CTest targets, a separate AddressSanitizer + UndefinedBehaviorSanitizer build, and all 21 sanitizer CTest targets. Total: 42 successful test executions across normal and sanitizer configurations.
 - GitHub Actions run #936 (run ID `50426735589`, commit `99983988871c51821a45a23adf9cf6cebce95572`) passed the updated 22-target suite in both normal and ASan/UBSan builds after adding endpoint-count consistency and descriptor-order checks.
-- These are Linux host tests only. They do not verify PS5 SDK compilation, USB enumeration, USB bulk transfers, PS5 filesystem access, controller input, or execution on a console.
+- GitHub Actions PS5 SDK compile probe run #6 (run ID `50427336668`, commit `5f359a7919f52d681413b0c2769222cc140c6a2d`) succeeded with the official PS5 Payload SDK v0.50 toolchain. All 22 provider-neutral core translation units compiled for `x86_64-sie-ps5`, the `ps5_sdk_posix_probe` compiled and linked successfully (including references to `openat`, `dup`, and `close`), and `libmtp_explorer_core.a` was created. This confirms compile/link compatibility for the current core and the tested POSIX declarations only; it does not create the application ELF/payload or prove runtime behavior on a console.
+- GitHub Actions host run #945 (run ID `50427336629`, commit `5f359a7919f52d681413b0c2769222cc140c6a2d`) passed the host test workflow.
+- These are compile/link and Linux host results. They do not verify USB enumeration, USB bulk transfers, PS5 filesystem access, controller input, or execution on a console.
 
 Still pending:
 - Implement and verify a concrete PS5 USB Host adapter. `docs/usb-mtp-research.md` records candidate FreeBSD/libusb-style headers but no proven linked runtime implementation or usable device-node path.
