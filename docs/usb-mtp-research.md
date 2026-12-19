@@ -84,3 +84,17 @@ Next USB proof steps:
 2. Compare the SDK's USB ioctl definitions and structures with the selected FreeBSD backend revision.
 3. Build the smallest read-only enumeration probe; do not claim interfaces or issue bulk writes yet.
 4. Only after enumeration succeeds, test interface claim/alternate-setting and bulk IN/OUT with a disposable device and explicit timeout handling.
+
+## Vendored FreeBSD 11.4 libusb20 compile milestone
+
+The project now vendors the FreeBSD `releng/11.4` libusb20 userland implementation (`libusb20.c`, `libusb20_desc.c`, `libusb20_ugen20.c`, and its private header) under the source files' retained BSD-2-Clause notices. This revision matches the FreeBSD 11.4-era USB ioctl header shipped in the inspected PS5 Payload SDK more closely than current FreeBSD main.
+
+The optional CMake target `MTP_EXPLORER_BUILD_PS5_LIBUSB20=ON` builds a separate static archive, `libps5_libusb20.a`. GitHub Actions PS5 SDK run #24 (19 Dec 2026) successfully compiled all three C sources and created that archive, while also producing the separate diagnostic ELF and passing the POSIX and USB ioctl header probes.
+
+This is a meaningful compile milestone, **not yet a concrete MTP transport**:
+- The archive is not yet linked into the diagnostic payload or connected to `MtpTransport`.
+- The FreeBSD UGEN backend expects `/dev/usbctl`, `/dev/usb`, and `/dev/ugen<bus>.<address>` device nodes and FreeBSD USB ioctl behavior.
+- No evidence yet shows that those nodes exist on the PS5, are accessible to a payload, or expose a compatible host-mode controller.
+- No USB device enumeration, interface claim, bulk transfer, or MTP session has been tested on console.
+
+The next engineering step is to write a narrowly scoped, read-only PS5 runtime probe that checks the candidate device nodes and attempts backend enumeration without issuing configuration changes, interface claims, resets, or writes. Only if the runtime proves the UGEN path exists should we connect the library to the MTP transport and proceed to interface/endpoint tests.
