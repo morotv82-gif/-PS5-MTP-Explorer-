@@ -35,6 +35,17 @@ a phone or PS5.
   - Verify that the pending record is restored and requires user confirmation.
   - Confirm that retiring the stale record writes a durable cleared snapshot
     without issuing `DeleteObject` against the possibly reused handle.
+- Inject a truncated recovery-journal record into a separate simulator/provider:
+  - Verify root enumeration reports a clear `ProtocolError` before issuing MTP
+    storage-enumeration commands.
+  - Verify upload-writer creation and cleanup retry are rejected while recovery
+    state is unreadable.
+  - Verify no `SendObjectInfo`, `SendObject`, or `DeleteObject` command is
+    emitted and the corrupt journal bytes remain unchanged.
+- The journal unit test additionally covers invalid record magic and checksum
+  mismatch. It verifies that a new pending record cannot be appended over
+  corrupt data and that failed recovery/append attempts preserve the file
+  byte-for-byte. The existing torn-tail case remains covered.
 
 ## Important limits
 
