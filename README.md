@@ -23,21 +23,21 @@ The target is a PS5 homebrew ELF/payload, not a desktop program, Android app, or
 ## Latest verified CI (2026-12-19)
 
 The latest host test suite passed **42/42 tests** on commit
-`60979e2667cf07c6f826a1d0ad896151cd38717e`. This includes deterministic
+`4b69fcedc1eb595df22ed063c2258dd257d70361`. This includes deterministic
 fault injection for interrupted/partial writes, EINTR retry, file and directory
 fsync failures, close and rename failures, plus 256 KiB MTP upload and download roundtrips
 verified byte-for-byte. Existing coverage includes corrupt/torn journal records,
 checksum and invalid-header rejection, FIFO/non-directory path rejection, and
 fail-closed provider behavior. The PS5 SDK POSIX/MTP probe
-workflow passed on commit `a54b81a085ed65cb4916f93c46c6020bba6de66c` and
+workflow passed on commit `4b69fcedc1eb595df22ed063c2258dd257d70361` and
 uploaded six probe ELF artifacts. The full GUI and diagnostic PS5 Payload SDK
 build passed on commit `7c1bcceeb3d74c3a03ac97f47a4eaa78fd6cd22e`, which
 includes the journal open-flag hardening.
 
 | Workflow | Result | Run |
 |---|---:|---|
-| Host tests | 42/42 passed | [Run 50424549146](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50424549146) |
-| PS5 SDK POSIX/MTP probes | Passed; six probe ELF artifacts uploaded | [Run 50424261901](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50424261901) |
+| Host tests | 42/42 passed | [Run 50424623986](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50424623986) |
+| PS5 SDK POSIX/MTP probes | Passed; six probe ELF artifacts uploaded | [Run 50424624188](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50424624188) |
 | Full PS5 Payload SDK build | Passed; GUI and diagnostic ELF artifacts uploaded | [Run 50422984462](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422984462) |
 
 The stateful MTP simulator exercises the production wire session, browser, and
