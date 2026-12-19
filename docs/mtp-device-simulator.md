@@ -21,6 +21,7 @@ a phone or PS5.
     and exact payload bytes.
 - Upload a zero-byte file and verify its empty data phase.
 - Upload a deterministic 256 KiB file over multiple short transport writes and verify the declared size and every payload byte after the simulated device receives it.
+- Download a deterministic 256 KiB object through the production streaming reader using bounded output buffers and short transport reads, then compare every byte.
 - Force short transport writes and reads so container framing is exercised
   across multiple callback invocations.
 - Inject a USB disconnect partway through the `SendObject` data phase:
