@@ -33,16 +33,16 @@ The Android phone-to-PS5 USB Host connection is treated as available for protoco
 - MTP-to-file and file-to-MTP transfer bridges: `download_mtp_object` writes streamed Android objects through an atomic writer; `upload_file_to_mtp` streams a PS5-side reader into the MTP upload sequence.
 - A provider-neutral `FileSystemProvider` contract for enumerating PS5 storage roots, listing directories, opening readers, and creating atomic writers; storage roots are represented by opaque IDs rather than assumed filesystem paths.
 - Root-relative path validation rejects traversal components, absolute paths, malformed UTF-8, control characters, and platform-specific separators.
-- Host-side fake-transport and in-memory transfer tests are registered in CMake; GitHub Actions successfully built the project and passed all 11 CTest tests (18 Dec 2026).
+- Host-side fake-transport and in-memory transfer tests are registered in CMake. GitHub Actions run #914 passed all 21 CTest targets; run #915 passed the same 21 targets both normally and under AddressSanitizer + UndefinedBehaviorSanitizer (19 Dec 2026).
 
 ## Still pending
 
-- Host CMake build and all 11 CTest tests pass in GitHub Actions; rerun after subsequent code changes.
-- Add robust large-directory limits and per-entry error policy; no unsupported pagination is assumed.
-- Implement the concrete PS5 USB Host adapter against a verified runtime API.
-- Implement the PS5 filesystem adapter, including root confinement, symlink/reparse-point handling, temporary files, and atomic publication where supported.
-- Build the controller UI and package the PS5 payload.
-- Perform PS5 SDK compilation and real-console testing.
+- Host CMake build, all 21 CTest targets, and the ASan/UBSan test pass are green in GitHub Actions run #915.
+- Directory listings are capped at 4,096 entries; the current policy is fail-fast if an entry's metadata request fails. A recoverable per-entry error policy remains future work.
+- Implement and verify the concrete PS5 USB Host adapter. SDK header availability is not proof of a linked, usable USB host backend; see `docs/usb-mtp-research.md`.
+- Implement the concrete PS5 filesystem provider with trusted-root acquisition, safe temporary files, collision re-checks, and atomic publication where supported.
+- Add the PS5 application/payload entry point, controller UI, lifecycle/logging, and build/package integration.
+- Compile with the actual PS5 Payload SDK/toolchain, then perform USB enumeration, MTP, filesystem, and transfer tests on the console.
 
 ## Important filesystem safety boundary
 
@@ -80,6 +80,10 @@ Host tests do not prove PS5 compatibility. PS5 SDK compilation and on-console ex
 4. Never silently overwrite destination files.
 5. Do not claim a feature is complete until tested on the PS5 target.
 6. No PKG installation or system-security modification is in the initial scope.
+
+## Verification boundary
+
+The current green CI validates only the portable host core. This repository does **not** yet contain a concrete PS5 USB adapter, concrete PS5 filesystem provider, PS5 application entry point/controller UI, or a PS5-built ELF artifact. Therefore it is not yet a console-test-ready release, and no PS5 compatibility is claimed.
 
 ## License
 
