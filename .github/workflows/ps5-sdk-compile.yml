@@ -55,8 +55,16 @@ jobs:
             -DCMAKE_MAKE_PROGRAM="$NINJA_PATH" \
             -DCMAKE_TOOLCHAIN_FILE="$PS5_TOOLCHAIN_FILE" \
             -DMTP_EXPLORER_BUILD_TESTS=OFF \
-            -DMTP_EXPLORER_BUILD_PS5_POSIX_PROBE=ON \
+            -DMTP_EXPLORER_BUILD_PS5_POSIX_PROBE=ON \\
+            -DMTP_EXPLORER_BUILD_PS5_PAYLOAD=ON \
             -DCMAKE_BUILD_TYPE=Release
 
       - name: Compile core and link POSIX probe
         run: cmake --build build-ps5 --verbose
+
+      - name: Upload diagnostic ELF artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps5-mtp-explorer-diagnostic-elf
+          path: build-ps5/ps5_mtp_explorer.elf
+          if-no-files-found: error
