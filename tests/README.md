@@ -10,6 +10,6 @@ cmake --build build --parallel 2
 ctest --test-dir build --output-on-failure
 ```
 
-GitHub Actions run #931 passed all 22 tests in the normal build and all 22 again in an AddressSanitizer + UndefinedBehaviorSanitizer build (44 successful test executions). The suite includes USB MTP configuration-descriptor parsing tests. These are host tests only. They do not validate PS5 SDK compatibility, USB hardware, PS5 storage permissions, or console execution.
+GitHub Actions run #936 passed all 22 tests in the normal build and all 22 again in an AddressSanitizer + UndefinedBehaviorSanitizer build (44 successful test executions). The suite includes USB MTP descriptor parsing, alternate-setting fallback, endpoint-count consistency, and malformed-order checks. These are host tests only. They do not validate PS5 SDK compatibility, USB hardware, PS5 storage permissions, or console execution.
 
 Hardware integration tests must be recorded separately and must not be described as passing until run on target hardware.
