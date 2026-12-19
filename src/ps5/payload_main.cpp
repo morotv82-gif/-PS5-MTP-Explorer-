@@ -7,6 +7,7 @@
 #include <unistd.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 
@@ -125,7 +126,7 @@ int main() {
         "/dev/usb: %s, directory: %s, readable: %s\n"
         "UGEN devices: %zu, host-mode: %zu\n"
         "Readable configs: %zu, MTP bulk candidates: %zu\n"
-        "No interface detach or USB data transfer was attempted.",
+        "No interface detach or bulk transfer was attempted.",
         usbctl_exists ? "present" : "missing",
         usbctl_readable ? "yes" : "no",
         usb_dir_exists ? "present" : "missing",
