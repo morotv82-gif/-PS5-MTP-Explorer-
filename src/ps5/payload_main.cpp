@@ -27,11 +27,19 @@ bool has_mtp_bulk_altsetting(const libusb20_interface& iface) {
         return false;
     }
 
+    if (desc.bNumEndpoints != iface.num_endpoints ||
+        (iface.num_endpoints != 0 && iface.endpoints == nullptr)) {
+        return false;
+    }
+
     bool bulk_in = false;
     bool bulk_out = false;
     for (std::uint8_t i = 0; i < iface.num_endpoints; ++i) {
         const auto& endpoint = iface.endpoints[i].desc;
-        if ((endpoint.bmAttributes & 0x03) != 0x02) {
+        if ((endpoint.bmAttributes & 0x03) != 0x02 ||
+            endpoint.wMaxPacketSize == 0 ||
+            (endpoint.bEndpointAddress & 0x0f) == 0 ||
+            (endpoint.bEndpointAddress & 0x70) != 0) {
             continue;
         }
         if ((endpoint.bEndpointAddress & 0x80) != 0) {
@@ -44,12 +52,17 @@ bool has_mtp_bulk_altsetting(const libusb20_interface& iface) {
 }
 
 bool has_mtp_bulk_interface(const libusb20_config& config) {
+    if (config.num_interface != 0 && config.interface == nullptr) {
+        return false;
+    }
     for (std::uint8_t i = 0; i < config.num_interface; ++i) {
         const auto& first = config.interface[i];
         if (has_mtp_bulk_altsetting(first)) {
             return true;
         }
-        for (std::uint8_t alt = 0; alt < first.num_altsetting; ++alt) {
+        for (std::uint8_t alt = 0;
+             first.altsetting != nullptr && alt < first.num_altsetting;
+             ++alt) {
             if (has_mtp_bulk_altsetting(first.altsetting[alt])) {
                 return true;
             }
@@ -111,9 +124,10 @@ int main() {
             // Enumeration already records the USB mode in libusb20_device.
             // libusb20_dev_get_info() requires an opened device and is not valid
             // on the closed device handles returned by backend enumeration.
-            if (libusb20_dev_get_mode(device) == LIBUSB20_MODE_HOST) {
-                ++host_device_count;
+            if (libusb20_dev_get_mode(device) != LIBUSB20_MODE_HOST) {
+                continue;
             }
+            ++host_device_count;
 
             libusb20_config* config = libusb20_dev_alloc_config(device, 0);
             if (config != nullptr) {
