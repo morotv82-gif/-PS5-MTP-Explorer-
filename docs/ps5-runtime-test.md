@@ -11,7 +11,7 @@ This procedure is for the diagnostic ELF built by the PS5 SDK workflow. It is no
 
 ## Run
 
-1. Download the `ps5-mtp-explorer-diagnostic-elf` artifact from the latest successful **PS5 SDK compile probe** GitHub Actions run.
+1. Download the [latest verified diagnostic ELF artifact (PS5 SDK run #78)](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50429055960/artifacts/17284938798).
 2. Extract `ps5_mtp_explorer.elf` from the artifact ZIP.
 3. Load the ELF with the PS5 payload/ELF loader.
 4. Wait for the PS5 notification and capture the complete notification text.
