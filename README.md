@@ -24,7 +24,8 @@ The Android phone-to-PS5 USB Host connection is treated as available for protoco
 - MTP container-header encode/decode with bounded length validation.
 - Callback-based bulk transport contract and MTP session transaction handling.
 - DeviceInfo, StorageIDs, StorageInfo, ObjectHandles, and ObjectInfo parsers with bounded lengths and UTF-16LE validation.
-- Transactional directory listing using GetObjectHandles followed by GetObjectInfo.
+- Transactional directory listing using GetObjectHandles followed by GetObjectInfo, with a 4,096-entry cap because standard GetObjectHandles has no pagination in this implementation.
+- Explicit `ResourceLimit` status and regression coverage for oversized unpaged directory listings.
 - MTP GetObject data-in streaming and SendObjectInfo / SendObject data-out streaming APIs, using fixed 16 KiB buffers.
 - MTP ObjectInfo upload dataset builder with strict UTF-8 validation, UTF-16LE encoding, and safe filename checks.
 - High-level upload orchestration validates the SendObjectInfo response tuple before streaming SendObject.
