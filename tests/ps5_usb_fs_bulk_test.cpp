@@ -186,6 +186,23 @@ int main() {
                        "invalid first pipe must be cleaned up");
 
     reset_fake();
+    g_reported_max_bufsize = 0;
+    failures += expect(ps5_usb_fs_bulk_init(&device, 7, 0x81, 0x02, 65536) == EPROTO,
+                       "zero negotiated buffer size must be rejected");
+    failures += expect(g_close_count == 1 && g_uninit_count == 1,
+                       "zero negotiated buffer size must clean up");
+
+    reset_fake();
+    g_reported_max_bufsize = 65537;
+    failures += expect(ps5_usb_fs_bulk_init(&device, 7, 0x81, 0x02, 65536) == EPROTO,
+                       "negotiated buffer larger than requested must be rejected");
+
+    reset_fake();
+    g_reported_packet_size = 0;
+    failures += expect(ps5_usb_fs_bulk_init(&device, 7, 0x81, 0x02, 65536) == EPROTO,
+                       "zero negotiated packet size must be rejected");
+
+    reset_fake();
     g_fail_second_open = 1;
     failures += expect(ps5_usb_fs_bulk_init(&device, 7, 0x81, 0x02, 65536) == EBUSY,
                        "second endpoint open failure should propagate");
