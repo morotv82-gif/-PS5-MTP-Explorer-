@@ -23,7 +23,7 @@ The target is a PS5 homebrew ELF/payload, not a desktop program, Android app, or
 ## Latest verified CI (2026-12-19)
 
 The latest host test suite passed **42/42 tests** on commit
-`a54b81a085ed65cb4916f93c46c6020bba6de66c`. This includes deterministic
+`60979e2667cf07c6f826a1d0ad896151cd38717e`. This includes deterministic
 fault injection for interrupted/partial writes, EINTR retry, file and directory
 fsync failures, close and rename failures, plus 256 KiB MTP upload and download roundtrips
 verified byte-for-byte. Existing coverage includes corrupt/torn journal records,
@@ -36,7 +36,7 @@ includes the journal open-flag hardening.
 
 | Workflow | Result | Run |
 |---|---:|---|
-| Host tests | 42/42 passed | [Run 50424261812](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50424261812) |
+| Host tests | 42/42 passed | [Run 50424549146](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50424549146) |
 | PS5 SDK POSIX/MTP probes | Passed; six probe ELF artifacts uploaded | [Run 50424261901](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50424261901) |
 | Full PS5 Payload SDK build | Passed; GUI and diagnostic ELF artifacts uploaded | [Run 50422984462](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422984462) |
 
