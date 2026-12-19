@@ -27,6 +27,7 @@ add_library(mtp_explorer_core
     src/core/mtp_storage_info.cpp
     src/core/mtp_object_info.cpp
     src/core/mtp_object_info_upload.cpp
+    src/core/mtp_usb_descriptor.cpp
 )
 target_include_directories(mtp_explorer_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -123,4 +124,8 @@ if(MTP_EXPLORER_BUILD_TESTS)
     add_executable(mtp_object_info_upload_test tests/mtp_object_info_upload_test.cpp)
     target_link_libraries(mtp_object_info_upload_test PRIVATE mtp_explorer_core)
     add_test(NAME mtp_object_info_upload_test COMMAND mtp_object_info_upload_test)
+
+    add_executable(mtp_usb_descriptor_test tests/mtp_usb_descriptor_test.cpp)
+    target_link_libraries(mtp_usb_descriptor_test PRIVATE mtp_explorer_core)
+    add_test(NAME mtp_usb_descriptor_test COMMAND mtp_usb_descriptor_test)
 endif()
