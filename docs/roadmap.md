@@ -64,11 +64,13 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - All 22 provider-neutral core translation units compiled for `x86_64-sie-ps5`.
 - The POSIX probe compiled and linked references to `openat`, `dup`, and `close`, with `O_NOFOLLOW` and `O_DIRECTORY` visible.
 - The USB ioctl probe compiled against the SDK's FreeBSD USB declarations, including `usb_device_info`, `usb_fs_endpoint`, `usb_fs_init`, and the UGEN ioctl constants.
-- The vendored FreeBSD 11.4 `libusb20` UGEN implementation compiled as a separate static library.
-- The diagnostic payload linked against `libmtp_explorer_core.a`; the workflow verified the output as an x86-64 ELF and uploaded it as [ps5-mtp-explorer-diagnostic-elf](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50427647499/artifacts/17283499756).
-- The diagnostic ELF currently sends a startup notification only. The `libusb20` static library is not linked into the diagnostic ELF or connected to `MtpTransport`.
+- The vendored FreeBSD 11.4 `libusb20` UGEN implementation compiled into `libps5_libusb20.a`.
+- The diagnostic payload linked both `libmtp_explorer_core.a` and `libps5_libusb20.a`; the workflow verified the output as an x86-64 ELF and uploaded the artifact.
+- GitHub Actions PS5 SDK run #30 (run ID `50427786515`, commit `ae94c4f9f0f64641d2f4aa53e6590177868178a5`) passed after linking the UGEN backend into the diagnostic ELF. It uploaded [the diagnostic ELF artifact](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50427786515/artifacts/17284088285).
+- GitHub Actions PS5 SDK run #33 (run ID `50427837253`, commit `e576b96e7ba7aed7115d35480c0dd9a440a43744`) passed with the read-only UGEN enumeration and MTP configuration-descriptor scan included. It uploaded [the newer diagnostic ELF artifact](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50427837253/artifacts/17285010143).
+- The current diagnostic checks `/dev/usbctl` and `/dev/usb`, asks the UGEN backend to enumerate devices, reads configuration descriptors, and counts MTP Still Image interfaces with both bulk IN and bulk OUT endpoints. It does not claim/detach interfaces, alter configurations, reset devices, submit bulk transfers, or open an MTP session.
 
-These results establish compiler, header, and link compatibility for the tested source. They do **not** establish that the PS5 runtime exposes `/dev/usbctl`, `/dev/usb`, or `/dev/ugen*`, that the payload can access those nodes, that the runtime UGEN ioctl ABI matches the vendored FreeBSD backend, or that USB transfers work on-console.
+These results establish compiler, header, and link compatibility for the tested source. They do **not** establish that the PS5 runtime exposes `/dev/usbctl`, `/dev/usb`, or `/dev/ugen*`, that the payload can access those nodes, that the runtime UGEN ioctl ABI matches the vendored FreeBSD backend, or that USB transfers work on-console. The diagnostic payload has not yet been run on a PS5.
 
 ### Remaining work
 
