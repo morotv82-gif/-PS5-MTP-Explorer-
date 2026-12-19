@@ -12,6 +12,17 @@
 #include <time.h>
 #include <sys/ioctl.h>
 
+#if defined(MTP_EXPLORER_USB_FS_TESTING)
+extern "C" int mtp_usb_test_ioctl(int fd, unsigned long request, ...);
+extern "C" int mtp_usb_test_poll(struct pollfd* descriptors, nfds_t count,
+                                  int timeout_ms);
+extern "C" int mtp_usb_test_clock_gettime(clockid_t clock_id,
+                                          struct timespec* value);
+#define ioctl mtp_usb_test_ioctl
+#define poll mtp_usb_test_poll
+#define clock_gettime mtp_usb_test_clock_gettime
+#endif
+
 #define PS5_USB_IN_INDEX 0
 #define PS5_USB_OUT_INDEX 1
 
@@ -205,6 +216,14 @@ int ps5_usb_fs_bulk_init(Ps5UsbFsBulkDevice* device, int fd,
         return error;
     }
     device->opened[PS5_USB_IN_INDEX] = 1;
+    if (open_request.max_packet_length == 0 ||
+        open_request.max_bufsize == 0 ||
+        open_request.max_bufsize > buffer_capacity ||
+        (open_request.max_bufsize % open_request.max_packet_length) != 0) {
+        ps5_usb_fs_bulk_destroy(device);
+        return EPROTO;
+    }
+    device->capacities[PS5_USB_IN_INDEX] = open_request.max_bufsize;
 
     open_request = {};
     open_request.ep_index = PS5_USB_OUT_INDEX;
@@ -217,6 +236,14 @@ int ps5_usb_fs_bulk_init(Ps5UsbFsBulkDevice* device, int fd,
         return error;
     }
     device->opened[PS5_USB_OUT_INDEX] = 1;
+    if (open_request.max_packet_length == 0 ||
+        open_request.max_bufsize == 0 ||
+        open_request.max_bufsize > buffer_capacity ||
+        (open_request.max_bufsize % open_request.max_packet_length) != 0) {
+        ps5_usb_fs_bulk_destroy(device);
+        return EPROTO;
+    }
+    device->capacities[PS5_USB_OUT_INDEX] = open_request.max_bufsize;
     return 0;
 }
 
