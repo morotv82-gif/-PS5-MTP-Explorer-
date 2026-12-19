@@ -110,6 +110,7 @@ public:
     size_t send_object_count{0};
     std::vector<uint8_t> uploaded_file_bytes;
     uint32_t uploaded_object_handle{0};
+    uint32_t pending_send_info_transaction{0};
 
     int read(uint8_t* output, uint32_t capacity, uint32_t* transferred) {
         if (!output || !transferred) return 22;
@@ -170,12 +171,23 @@ private:
             const uint16_t code = get_u16(host_to_device_.data() + 6);
             const uint32_t transaction = get_u32(host_to_device_.data() + 8);
             if (type == kContainerData) {
-                if (code != 0x100d || uploaded_object_handle == 0) return 71;
-                uploaded_file_bytes.assign(
-                    host_to_device_.begin() + kMtpContainerHeaderSize,
-                    host_to_device_.begin() + length);
-                ++send_object_count;
-                respond(transaction);
+                if (code == 0x100c && pending_send_info_transaction == transaction) {
+                    // SendObjectInfo has a DATA phase followed by a three-parameter response.
+                    if (length <= kMtpContainerHeaderSize) return 71;
+                    uploaded_object_handle = 9;
+                    const uint32_t params[] = {kStorageId, kRootParent,
+                                               uploaded_object_handle};
+                    respond_params(transaction, kResponseOk, params, 3);
+                    pending_send_info_transaction = 0;
+                } else if (code == 0x100d && uploaded_object_handle != 0) {
+                    uploaded_file_bytes.assign(
+                        host_to_device_.begin() + kMtpContainerHeaderSize,
+                        host_to_device_.begin() + length);
+                    ++send_object_count;
+                    respond(transaction);
+                } else {
+                    return 71;
+                }
                 host_to_device_.erase(host_to_device_.begin(),
                                       host_to_device_.begin() + length);
                 continue;
@@ -224,14 +236,10 @@ private:
             case 0x1001: // GetDeviceInfo: unsupported serial lookup is non-fatal to uploads.
                 respond(transaction, kResponseOperationNotSupported);
                 break;
-            case 0x100c: { // SendObjectInfo
+            case 0x100c: // SendObjectInfo command; DATA container follows.
                 ++send_object_info_count;
-                uploaded_object_handle = 9;
-                const uint32_t params[] = {kStorageId, kRootParent,
-                                           uploaded_object_handle};
-                respond_params(transaction, kResponseOk, params, 3);
+                pending_send_info_transaction = transaction;
                 break;
-            }
             case 0x100d: // SendObject command; DATA container follows.
                 break;
             default:
