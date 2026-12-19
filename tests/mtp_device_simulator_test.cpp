@@ -1,4 +1,5 @@
 #include "mtp_explorer/mtp_wire_file_system_provider.hpp"
+#include "mtp_explorer/mtp_object_info.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -111,6 +112,8 @@ public:
     std::vector<uint8_t> uploaded_file_bytes;
     uint32_t uploaded_object_handle{0};
     uint32_t pending_send_info_transaction{0};
+    std::string uploaded_filename;
+    uint32_t uploaded_declared_size{0};
 
     int read(uint8_t* output, uint32_t capacity, uint32_t* transferred) {
         if (!output || !transferred) return 22;
@@ -174,6 +177,15 @@ private:
                 if (code == 0x100c && pending_send_info_transaction == transaction) {
                     // SendObjectInfo has a DATA phase followed by a three-parameter response.
                     if (length <= kMtpContainerHeaderSize) return 71;
+                    MtpObjectInfo uploaded_info{};
+                    const uint8_t* dataset = host_to_device_.data() + kMtpContainerHeaderSize;
+                    const size_t dataset_size = length - kMtpContainerHeaderSize;
+                    if (!parse_mtp_object_info(dataset, dataset_size, uploaded_info).ok() ||
+                        uploaded_info.storage_id != kStorageId ||
+                        uploaded_info.parent_object != kRootParent)
+                        return 71;
+                    uploaded_filename = uploaded_info.filename;
+                    uploaded_declared_size = uploaded_info.compressed_size;
                     uploaded_object_handle = 9;
                     const uint32_t params[] = {kStorageId, kRootParent,
                                                uploaded_object_handle};
@@ -322,6 +334,8 @@ int main() {
     assert(upload_writer->commit().ok());
     assert(device.send_object_info_count == 1);
     assert(device.send_object_count == 1);
+    assert(device.uploaded_filename == "roundtrip-upload.bin");
+    assert(device.uploaded_declared_size == upload_bytes.size());
     assert(device.uploaded_file_bytes == upload_bytes);
 
     assert(device.get_storage_ids_count == 1);
