@@ -14,6 +14,15 @@ typedef struct Ps5UsbMtpDevice {
     int interface_number;
     int interface_index;
     int configuration_index;
+    uint16_t vendor_id;
+    uint16_t product_id;
+    uint8_t device_class;
+    uint8_t device_subclass;
+    uint8_t device_protocol;
+    uint8_t bulk_in_endpoint;
+    uint8_t bulk_out_endpoint;
+    uint16_t bulk_in_max_packet_size;
+    uint16_t bulk_out_max_packet_size;
     char device_path[64];
     Ps5UsbFsBulkDevice bulk;
 } Ps5UsbMtpDevice;
