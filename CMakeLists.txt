@@ -43,6 +43,10 @@ if(MTP_EXPLORER_BUILD_PS5_PAYLOAD)
     add_executable(ps5_mtp_explorer_payload src/ps5/payload_main.cpp)
     target_link_libraries(ps5_mtp_explorer_payload PRIVATE mtp_explorer_core)
     target_compile_features(ps5_mtp_explorer_payload PRIVATE cxx_std_17)
+    set_target_properties(ps5_mtp_explorer_payload PROPERTIES
+        OUTPUT_NAME "ps5_mtp_explorer"
+        SUFFIX ".elf"
+    )
 endif()
 
 if(MTP_EXPLORER_BUILD_TESTS)
