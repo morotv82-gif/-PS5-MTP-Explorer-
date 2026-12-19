@@ -8,7 +8,7 @@ When launched as a PS5 ELF payload, it:
 
 1. Scans the bounded `/dev/ugen` range configured in the entrypoint.
 2. Opens the first compatible USB MTP interface without switching USB configurations or detaching an active driver.
-3. Opens an MTP session.
+3. Opens an MTP session and prints the USB VID:PID, device class tuple, active configuration, interface claim state, bulk endpoint addresses, and endpoint maximum packet sizes.
 4. Enumerates storage roots and prints their names and write-capability flags.
 5. Opens each storage root and prints at most the first 16 entries.
 6. Closes the MTP session and releases the USB interface.
@@ -31,7 +31,7 @@ The workflow uses the pinned PS5 Payload SDK v0.50 and links the complete core l
 ## Interpreting results
 
 - **USB/MTP connection failed:** the payload did not find or claim a compatible MTP interface in its configured scan range, or the USB host operation failed.
-- **MTP session opened:** the USB bulk transport and MTP OpenSession exchange completed.
+- **MTP session opened:** the USB bulk transport and MTP OpenSession exchange completed. The printed VID:PID and endpoint details identify which interface was selected; they are diagnostic observations, not proof that every transfer size or operation is supported.
 - **Storage roots listed:** GetStorageIDs and GetStorageInfo succeeded.
 - **Root entries listed:** GetObjectHandles and the initial GetObjectInfo requests succeeded or were safely represented as unavailable metadata entries.
 - **Diagnostic completed:** CloseSession and USB cleanup returned successfully.
