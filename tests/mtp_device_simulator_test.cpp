@@ -112,6 +112,10 @@ public:
     size_t send_object_count{0};
     size_t delete_object_count{0};
     bool reject_next_send_object{false};
+    bool disconnect_during_next_send_object{false};
+    bool disconnected{false};
+    size_t total_host_bytes{0};
+    size_t fail_after_host_bytes{static_cast<size_t>(-1)};
     std::vector<uint8_t> uploaded_file_bytes;
     uint32_t uploaded_object_handle{0};
     uint32_t pending_send_info_transaction{0};
@@ -120,6 +124,7 @@ public:
 
     int read(uint8_t* output, uint32_t capacity, uint32_t* transferred) {
         if (!output || !transferred) return 22;
+        if (disconnected) return 19;
         const size_t remaining = device_to_host_.size() - response_offset_;
         if (!remaining) { *transferred = 0; return 11; }
         const size_t count = std::min({remaining, static_cast<size_t>(capacity),
@@ -133,8 +138,14 @@ public:
 
     int write(const uint8_t* input, uint32_t size, uint32_t* transferred) {
         if ((!input && size) || !transferred) return 22;
+        if (disconnected || total_host_bytes >= fail_after_host_bytes) {
+            disconnected = true;
+            *transferred = 0;
+            return 19; // ENODEV: simulated USB disconnect.
+        }
         const size_t count = std::min(static_cast<size_t>(size), max_write_chunk);
         host_to_device_.insert(host_to_device_.end(), input, input + count);
+        total_host_bytes += count;
         *transferred = static_cast<uint32_t>(count);
         return process_complete_containers();
     }
@@ -144,6 +155,15 @@ private:
     std::vector<uint8_t> device_to_host_;
     size_t response_offset_{0};
 
+    void reconnect_transport() {
+        // A new USB transport generation starts with empty bulk pipes. Keep
+        // device-side objects intact so tests can model stale MTP handles.
+        host_to_device_.clear();
+        device_to_host_.clear();
+        response_offset_ = 0;
+        disconnected = false;
+        fail_after_host_bytes = static_cast<size_t>(-1);
+    }
     void compact_response_queue() {
         if (response_offset_ == device_to_host_.size()) {
             device_to_host_.clear();
@@ -262,6 +282,13 @@ private:
                 pending_send_info_transaction = transaction;
                 break;
             case 0x100d: // SendObject command; DATA container follows.
+                if (disconnect_during_next_send_object) {
+                    disconnect_during_next_send_object = false;
+                    // Stop partway through the following DATA container,
+                    // leaving a device-side incomplete object behind.
+                    fail_after_host_bytes = total_host_bytes +
+                        kMtpContainerHeaderSize + 4;
+                }
                 break;
             case 0x100b: // DeleteObject: used to clean up a rejected upload.
                 ++delete_object_count;
@@ -381,6 +408,42 @@ int main() {
     assert(device.uploaded_object_handle == 0);
     assert(!provider.has_pending_upload_cleanup());
     assert(!session.poisoned);
+
+    // Disconnect in the middle of SendObject's DATA phase. The remote object
+    // was created by SendObjectInfo, but its payload is incomplete and the
+    // transaction stream cannot be trusted after the USB transport is lost.
+    device.disconnect_during_next_send_object = true;
+    std::unique_ptr<AtomicFileWriter> interrupted_upload_writer;
+    assert(provider.create_atomic_writer(roots[0].id, interrupted_upload_writer).ok());
+    assert(interrupted_upload_writer->begin("interrupted-upload.bin",
+                                            upload_bytes.size(), false).ok());
+    upload_written = 0;
+    assert(interrupted_upload_writer->write(upload_bytes.data(), upload_bytes.size(),
+                                            upload_written).ok());
+    const Status interrupted_status = interrupted_upload_writer->commit();
+    assert(!interrupted_status.ok());
+    assert(session.poisoned && !session.is_open);
+    assert(provider.has_pending_upload_cleanup());
+    assert(device.disconnected);
+    assert(device.uploaded_object_handle == 9);
+
+    // Reconnect creates a fresh MTP session. The old object handle belongs to
+    // the previous transport generation, so automatic DeleteObject is unsafe:
+    // firmware may have reused that handle. Require explicit review and retire
+    // the stale cleanup record without sending DeleteObject to the new session.
+    mtp_wire_session_transport_lost(&session);
+    device.reconnect_transport();
+    mtp_wire_session_init(&session, {&device, simulator_write, simulator_read});
+    assert(mtp_wire_session_open(&session).ok());
+    provider.reset_device_identity_cache();
+    assert(provider.pending_cleanup_confirmation_required());
+    const size_t deletes_before_stale_handle_review = device.delete_object_count;
+    provider.authorize_pending_upload_cleanup();
+    assert(provider.retry_pending_upload_cleanup().ok());
+    assert(!provider.has_pending_upload_cleanup());
+    assert(device.delete_object_count == deletes_before_stale_handle_review);
+    assert(!session.poisoned);
+    assert(mtp_wire_session_close(&session).ok());
 
     assert(device.get_storage_ids_count == 1);
     assert(device.get_storage_info_count >= 3);
