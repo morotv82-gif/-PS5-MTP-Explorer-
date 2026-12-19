@@ -231,6 +231,45 @@ int main() {
 
     (void)::unlinkat(directory_fd, ".ps5-mtp-upload-journal", 0);
     (void)::unlinkat(directory_fd, "journal-target.bin", 0);
+
+    // A FIFO at the journal path is not a regular journal. Opening it must
+    // not block waiting for a peer; recovery and append must fail closed.
+    assert(::mkfifoat(directory_fd, ".ps5-mtp-upload-journal", 0600) == 0);
+    {
+        PendingUploadJournal fifo_journal(directory_fd);
+        assert(fifo_journal.available());
+        PendingUploadJournalEntry entry{};
+        bool found = false;
+        const Status load_fifo = fifo_journal.load(entry, found);
+        assert(!load_fifo.ok());
+        assert(load_fifo.code == ErrorCode::ProtocolError);
+        const Status append_fifo = fifo_journal.store_pending(
+            0x11223344u, 89u, "SERIAL-C");
+        assert(!append_fifo.ok());
+        assert(append_fifo.code == ErrorCode::ProtocolError);
+    }
+    struct stat fifo_info{};
+    assert(::fstatat(directory_fd, ".ps5-mtp-upload-journal",
+                     &fifo_info, AT_SYMLINK_NOFOLLOW) == 0);
+    assert(S_ISFIFO(fifo_info.st_mode));
+    assert(::unlinkat(directory_fd, ".ps5-mtp-upload-journal", 0) == 0);
+
+    // A regular file descriptor is not an acceptable trusted directory root.
+    const int not_directory_fd = ::openat(directory_fd, "not-a-directory",
+        O_WRONLY | O_CREAT | O_EXCL, 0600);
+    assert(not_directory_fd >= 0);
+    assert(::close(not_directory_fd) == 0);
+    {
+        PendingUploadJournal unavailable_journal(not_directory_fd);
+        assert(!unavailable_journal.available());
+        PendingUploadJournalEntry entry{};
+        bool found = false;
+        const Status unavailable_load = unavailable_journal.load(entry, found);
+        assert(!unavailable_load.ok());
+        assert(unavailable_load.code == ErrorCode::IoError);
+    }
+    assert(::unlinkat(directory_fd, "not-a-directory", 0) == 0);
+
     (void)::close(directory_fd);
     (void)::rmdir(directory);
     return 0;
