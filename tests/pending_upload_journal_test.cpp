@@ -129,6 +129,79 @@ int main() {
 
     (void)::unlinkat(directory_fd, ".ps5-mtp-upload-journal", 0);
 
+    // A checksum mismatch must be rejected, and attempted appends must leave
+    // the corrupt journal byte-for-byte intact for diagnosis/manual repair.
+    {
+        PendingUploadJournal journal(directory_fd);
+        assert(journal.store_pending(0x11223344u, 91u, "SERIAL-X").ok());
+    }
+    int corrupt_fd = ::openat(directory_fd, ".ps5-mtp-upload-journal",
+                              O_RDWR | O_NOFOLLOW);
+    assert(corrupt_fd >= 0);
+    struct stat corrupt_info{};
+    assert(::fstat(corrupt_fd, &corrupt_info) == 0);
+    assert(corrupt_info.st_size == 28 + 8 + 4);
+    unsigned char checksum_byte = 0;
+    assert(::pread(corrupt_fd, &checksum_byte, 1, corrupt_info.st_size - 1) == 1);
+    checksum_byte ^= 0xffu;
+    assert(::pwrite(corrupt_fd, &checksum_byte, 1, corrupt_info.st_size - 1) == 1);
+    assert(::fsync(corrupt_fd) == 0);
+    assert(::close(corrupt_fd) == 0);
+
+    std::string corrupt_snapshot(static_cast<std::size_t>(corrupt_info.st_size), '\\0');
+    corrupt_fd = ::openat(directory_fd, ".ps5-mtp-upload-journal", O_RDONLY | O_NOFOLLOW);
+    assert(corrupt_fd >= 0);
+    assert(::read(corrupt_fd, &corrupt_snapshot[0], corrupt_snapshot.size()) ==
+           static_cast<ssize_t>(corrupt_snapshot.size()));
+    assert(::close(corrupt_fd) == 0);
+    {
+        PendingUploadJournal journal(directory_fd);
+        PendingUploadJournalEntry entry{};
+        bool found = false;
+        const Status failed_load = journal.load(entry, found);
+        assert(!failed_load.ok());
+        assert(failed_load.code == ErrorCode::ProtocolError);
+        const Status failed_append = journal.store_pending(
+            0x11223344u, 92u, "SERIAL-Y");
+        assert(!failed_append.ok());
+        assert(failed_append.code == ErrorCode::ProtocolError);
+    }
+    corrupt_fd = ::openat(directory_fd, ".ps5-mtp-upload-journal", O_RDONLY | O_NOFOLLOW);
+    assert(corrupt_fd >= 0);
+    std::string after_failed_append(corrupt_snapshot.size(), '\\0');
+    assert(::read(corrupt_fd, &after_failed_append[0], after_failed_append.size()) ==
+           static_cast<ssize_t>(after_failed_append.size()));
+    assert(::close(corrupt_fd) == 0);
+    assert(after_failed_append == corrupt_snapshot);
+    (void)::unlinkat(directory_fd, ".ps5-mtp-upload-journal", 0);
+
+    // Invalid record magic is rejected before any record can be trusted.
+    const unsigned char invalid_record[32]{};
+    corrupt_fd = ::openat(directory_fd, ".ps5-mtp-upload-journal",
+        O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+    assert(corrupt_fd >= 0);
+    assert(::write(corrupt_fd, invalid_record, sizeof(invalid_record)) ==
+           static_cast<ssize_t>(sizeof(invalid_record)));
+    assert(::fsync(corrupt_fd) == 0);
+    assert(::close(corrupt_fd) == 0);
+    {
+        PendingUploadJournal journal(directory_fd);
+        PendingUploadJournalEntry entry{};
+        bool found = false;
+        const Status failed_load = journal.load(entry, found);
+        assert(!failed_load.ok());
+        assert(failed_load.code == ErrorCode::ProtocolError);
+        const Status failed_append = journal.store_pending(
+            0x11223344u, 93u, "SERIAL-Z");
+        assert(!failed_append.ok());
+        assert(failed_append.code == ErrorCode::ProtocolError);
+    }
+    struct stat invalid_info{};
+    assert(::fstatat(directory_fd, ".ps5-mtp-upload-journal",
+                     &invalid_info, AT_SYMLINK_NOFOLLOW) == 0);
+    assert(invalid_info.st_size == static_cast<off_t>(sizeof(invalid_record)));
+    (void)::unlinkat(directory_fd, ".ps5-mtp-upload-journal", 0);
+
     // A journal path replaced by a symlink must fail closed. In particular,
     // an unsuccessful journal open must never truncate or append to its target.
     const int target_fd = ::openat(directory_fd, "journal-target.bin",
