@@ -46,7 +46,8 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - Explicit conflict planning is checked against the current destination listing; the platform atomic writer must re-check collisions at commit time to close time-of-check/time-of-use races.
 - MTP-to-filesystem and filesystem-to-MTP bridge functions, plus a provider-neutral PS5 storage-root/filesystem adapter contract.
 - Path validation and bridge tests for streamed download, size mismatch, and traversal rejection.
-- POSIX rooted-file opening through a trusted directory file descriptor: descriptor-relative `openat` traversal applies `O_NOFOLLOW` to every path component, with host tests rejecting parent traversal and intermediate/final symlink escapes. This is a host-side POSIX reference implementation; PS5 SDK compatibility is not yet established.
+- POSIX rooted-file opening through a trusted directory file descriptor: descriptor-relative `openat` traversal applies `O_NOFOLLOW` to every path component.
+- `PosixFileSystemProvider` now implements registered trusted roots, sorted metadata-only directory listings, regular-file readers, and atomic destination writers. It rejects symlink traversal, hides private temporary files, validates destination identity at commit, uses exclusive `linkat` publication for new files, and uses revalidated atomic `renameat` replacement for approved existing files. Root paths are not hard-coded; the platform layer must register only verified PS5 paths.
 - File-to-MTP upload bridge tests for partial source reads, progress, cancellation, metadata-response mismatch, source failure, and zero-byte files.
 - Provider-neutral file-browser state for root selection, directory navigation, refresh, stable selection, and controller-style movement.
 - Architecture and roadmap explicitly target PS5 homebrew.
@@ -67,7 +68,8 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - The vendored FreeBSD 11.4 `libusb20` UGEN implementation compiled into `libps5_libusb20.a`.
 - The PS5-specific `Ps5UgenMtpTransport` adapter compiled and linked. It enumerates host-mode devices, selects a Still Image/MTP interface with valid bulk IN/OUT endpoints, opens the interface alternate setting when needed, opens both bulk endpoints, and exposes blocking bulk callbacks with 10-second timeouts and error/disconnect mapping. It does not automatically detach a kernel driver.
 - GitHub Actions PS5 SDK run #51 (run ID `50428197913`, commit `5211a70f284f9087d589423eaa240fffabb2d1e3`) passed with the MTP metadata diagnostic linked into the ELF.
-- GitHub Actions PS5 SDK run #58 (run ID `50428323787`, commit `1207add674695130105107b75be15c5722cd248f`) passed after adding a bounded MTP root-directory listing to the diagnostic. The workflow verified the artifact as an x86-64 ELF64 PIE and uploaded [the latest diagnostic ELF](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50428323787/artifacts/17283884898).
+- GitHub Actions PS5 SDK run #58 (run ID `50428323787`, commit `1207add674695130105107b75be15c5722cd248f`) passed after adding a bounded MTP root-directory listing to the diagnostic.
+- GitHub Actions PS5 SDK run #74 (run ID `50428853610`, commit `0c3755bd600f1134a9b94ece89e399cbd9a27a63`) passed after linking `PosixFileSystemProvider` into the diagnostic ELF and expanding the POSIX probe to compile/link `fstatat`, `fdopendir`, `faccessat`, `linkat`, `renameat`, `unlinkat`, and `fsync` as well as the earlier rooted-open functions. It verified and uploaded [the latest diagnostic ELF](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50428853610/artifacts/17284498511).
 
 ### What the diagnostic ELF now does
 
@@ -90,9 +92,9 @@ These results establish compiler, header, and link compatibility for the tested 
 3. Test one small download, then one disposable test-file upload, with cancellation and disconnect handling.
 4. Implement the concrete PS5 `FileSystemProvider`: trusted storage-root acquisition, permissions, safe temporary-file creation, commit-time collision checks, and atomic publication where supported.
 5. Add the real MTP payload lifecycle, controller UI, transfer queue screen, and controller input.
-6. Verify internal/external storage visibility and write permissions on-console.
+6. Register only console-verified internal/external root paths with `PosixFileSystemProvider`, then verify visibility and write permissions on-console.
 
-See [the PS5 runtime diagnostic procedure](ps5-runtime-test.md) before running the ELF. The project is **not yet ready for user file transfers or final console validation**. The latest artifact is a diagnostic payload, not the finished file manager. Runtime USB/MTP support remains unverified until the diagnostic is run on the console.
+See [the PS5 runtime diagnostic procedure](ps5-runtime-test.md) before running the ELF. The generic POSIX filesystem provider is implemented and passed host sanitizer tests plus PS5 SDK compile/link checks, but no PS5 storage root is registered until its path and permissions are verified on-console. The project is **not yet ready for user file transfers or final console validation**. The latest artifact is a diagnostic payload, not the finished file manager. Runtime USB/MTP and storage access remain unverified until the diagnostic is run on the console.
 
 ## PS5 SDK/runtime note
 
