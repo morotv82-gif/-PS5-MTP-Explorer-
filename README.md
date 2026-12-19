@@ -23,31 +23,31 @@ The target is a PS5 homebrew ELF/payload, not a desktop program, Android app, or
 ## Latest verified CI (2026-12-19)
 
 The latest host test suite passed **41/41 tests** on commit
-`0b11f49ca4997a8451b86880daab04339c9de488`, including corrupt recovery-journal
-handling. The PS5 SDK POSIX/MTP probe workflow also passed on that commit and
-uploaded six probe ELF artifacts. The full GUI and diagnostic Payload SDK
-build passed on commit
-`ecea558a9df65f3c580b8c169be360a0cacede92`. A Git comparison of the 22
-commits since that full build confirms that only `README.md`,
-`docs/mtp-device-simulator.md`, and host-only test files changed; no production
-payload source changed.
+`c3ccdc09686dfd9e973e0fa546d9dff0e66f24d6`. This includes corrupt/torn journal
+records, checksum and invalid-header rejection, FIFO/non-directory path
+rejection, and fail-closed provider behavior. The PS5 SDK POSIX/MTP probe
+workflow passed on commit `3034478c42607ac2106075ce38cdcdf146f38b4c` and
+uploaded six probe ELF artifacts. The full GUI and diagnostic PS5 Payload SDK
+build passed on commit `7c1bcceeb3d74c3a03ac97f47a4eaa78fd6cd22e`, which
+includes the journal open-flag hardening.
 
 | Workflow | Result | Run |
 |---|---:|---|
-| Host tests | 41/41 passed, including truncated/corrupt journal fail-closed checks, blocked upload/cleanup, and byte-preservation checks | [Run 50422467741](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422467741) |
-| PS5 SDK POSIX/MTP probes | Passed; six probe ELF artifacts uploaded | [Run 50422467805](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422467805) |
-| Full PS5 Payload SDK build | Passed; GUI and diagnostic ELF artifacts uploaded; production sources unchanged since this build | [Run 50419484069](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50419484069) |
+| Host tests | 41/41 passed | [Run 50423009631](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50423009631) |
+| PS5 SDK POSIX/MTP probes | Passed; six probe ELF artifacts uploaded | [Run 50422998804](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422998804) |
+| Full PS5 Payload SDK build | Passed; GUI and diagnostic ELF artifacts uploaded | [Run 50422984462](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422984462) |
 
 The stateful MTP simulator exercises the production wire session, browser, and
 filesystem provider. It verifies browse/download/upload, zero-byte upload,
 short transport reads and writes, device-side upload rejection and cleanup,
 disconnect/reconnect with stale-handle safety, process-restart recovery, and
-fail-closed behavior when the durable recovery journal is truncated. In the
-corrupt-journal case, root enumeration fails before MTP storage enumeration;
-upload creation and cleanup retry are rejected; no remote upload or delete
-command is sent; and the corrupt file remains unchanged. The journal unit test
-also verifies invalid record magic, checksum mismatch, and refusal to append
-over corrupt data. See [MTP simulator coverage](docs/mtp-device-simulator.md).
+fail-closed behavior when the durable recovery journal is corrupt or truncated.
+In the corrupt-journal case, root enumeration fails before MTP storage
+enumeration; upload creation and cleanup retry are rejected; no remote upload
+or delete command is sent; and the corrupt file remains unchanged. Journal
+unit tests also cover invalid record magic, checksum mismatch, FIFO journal
+paths, invalid storage roots, and refusal to append over corrupt data. See
+[MTP simulator coverage](docs/mtp-device-simulator.md).
 
 The USB FS host mock compiles the production bulk adapter against the pinned
 SDK ABI subset and covers negotiated endpoint limits, short reads, writes,
@@ -55,19 +55,19 @@ partial-open cleanup, and timeout poisoning. It does not emulate the PS5 USB
 kernel or prove physical-device behavior; see
 [USB host validation scope](docs/ps5-usb-fs-host-validation.md).
 
-Full Payload build artifacts (run 50419484069):
+Full Payload build artifacts (run 50422984462):
 
-- **Interactive GUI:** [ps5-mtp-explorer-gui artifact](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50419484069/artifacts/17280652233).
-- **Read-only diagnostic:** [ps5-mtp-diagnostic-payload artifact](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50419484069/artifacts/17280672098).
+- **Interactive GUI:** [ps5-mtp-explorer-gui artifact](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422984462/artifacts/17282720802).
+- **Read-only diagnostic:** [ps5-mtp-diagnostic-payload artifact](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422984462/artifacts/17282576136).
 
 The six PS5 SDK probe ELF artifacts are available from
-[run 50422467805](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422467805):
-[POSIX](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422467805/artifacts/17280999555),
-[USB ioctl](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422467805/artifacts/17281079158),
-[MTP response](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422467805/artifacts/17281518488),
-[MTP dataset reader](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422467805/artifacts/17282735018),
-[MTP command](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422467805/artifacts/17282735015),
-and [MTP container](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422467805/artifacts/17280879819).
+[run 50422998804](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422998804):
+[POSIX](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422998804/artifacts/17281224584),
+[USB ioctl](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422998804/artifacts/17283000084),
+[MTP response](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422998804/artifacts/17282800524),
+[MTP dataset reader](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422998804/artifacts/17281633635),
+[MTP command](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422998804/artifacts/17282551102),
+and [MTP container](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422998804/artifacts/17282900279).
 GitHub Actions artifacts are temporary and currently expire on **2027-03-19**.
 These are CI artifacts, not a permanent GitHub Release.
 
