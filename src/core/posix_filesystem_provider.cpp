@@ -91,7 +91,7 @@ public:
     Status begin(const std::string& relative_path,
                  std::uint64_t expected_size,
                  bool replace_existing) override {
-        if (root_fd_ < 0 || begun_ || relative_path.empty()) {
+        if (root_fd_ < 0 || begun_ || committed_ || relative_path.empty()) {
             return Status::failure(ErrorCode::InvalidArgument,
                                    "Invalid atomic writer state or path");
         }
@@ -181,9 +181,11 @@ public:
         }
         if (size == 0) return Status::success();
 
+        const std::size_t request = std::min(
+            size, static_cast<std::size_t>(std::numeric_limits<ssize_t>::max()));
         ssize_t count = -1;
         do {
-            count = ::write(file_fd_, data, size);
+            count = ::write(file_fd_, data, request);
         } while (count < 0 && errno == EINTR);
 
         if (count < 0) return errno_status("Unable to write temporary destination file");
@@ -347,8 +349,21 @@ Status PosixFileSystemProvider::add_root(
                                "Storage root ID is already registered");
     }
 
-    const int fd = ::open(trusted_absolute_path.c_str(),
-                          O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+    int fd = -1;
+    if (trusted_absolute_path == "/") {
+        fd = ::open("/", O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+    } else {
+        const int filesystem_root_fd =
+            ::open("/", O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+        if (filesystem_root_fd < 0) {
+            return errno_status("Unable to open filesystem root");
+        }
+        const Status root_status = open_file_beneath(
+            filesystem_root_fd, trusted_absolute_path.substr(1),
+            O_RDONLY | O_DIRECTORY, 0, fd);
+        ::close(filesystem_root_fd);
+        if (!root_status.ok()) return root_status;
+    }
     if (fd < 0) return errno_status("Unable to open trusted storage root");
 
     struct stat info {};
