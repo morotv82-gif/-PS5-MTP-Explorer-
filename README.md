@@ -35,10 +35,12 @@ The Android phone-to-PS5 USB Host connection is treated as available for protoco
 - Root-relative path validation rejects traversal components, absolute paths, malformed UTF-8, control characters, and platform-specific separators.
 - Host-side fake-transport and in-memory transfer tests are registered in CMake. GitHub Actions run #914 passed all 21 CTest targets; run #915 passed the same 21 targets both normally and under AddressSanitizer + UndefinedBehaviorSanitizer (19 Dec 2026).
 
-## Still pending
+## Verification status
 
-- Host CMake build, all 21 CTest targets, and the ASan/UBSan test pass are green in GitHub Actions run #915.
+- GitHub Actions run #915 passed the normal build and all 21 CTest targets, then passed a separate ASan/UBSan build and all 21 sanitizer CTest targets (42 successful test executions total).
 - Directory listings are capped at 4,096 entries; the current policy is fail-fast if an entry's metadata request fails. A recoverable per-entry error policy remains future work.
+
+## Still pending
 - Implement and verify the concrete PS5 USB Host adapter. SDK header availability is not proof of a linked, usable USB host backend; see `docs/usb-mtp-research.md`.
 - Implement the concrete PS5 filesystem provider with trusted-root acquisition, safe temporary files, collision re-checks, and atomic publication where supported.
 - Add the PS5 application/payload entry point, controller UI, lifecycle/logging, and build/package integration.
