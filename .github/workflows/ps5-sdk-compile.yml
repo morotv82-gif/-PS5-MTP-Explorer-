@@ -38,7 +38,7 @@ jobs:
       - name: Locate SDK toolchain
         run: |
           echo "SDK root: $PS5_PAYLOAD_SDK"
-          find "$PS5_PAYLOAD_SDK" -maxdepth 5 -type f \\( -name 'prospero.cmake' -o -name 'prospero-clang' \\) -print
+          find "$PS5_PAYLOAD_SDK" -maxdepth 5 -type f -name 'prospero.cmake' -print
           TOOLCHAIN_FILE="$(find "$PS5_PAYLOAD_SDK" -type f -name prospero.cmake -print -quit)"
           if [ -z "$TOOLCHAIN_FILE" ]; then
             echo "::error::PS5 SDK archive does not contain prospero.cmake"
