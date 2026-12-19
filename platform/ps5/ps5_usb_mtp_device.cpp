@@ -132,8 +132,12 @@ int ps5_usb_mtp_open_first(Ps5UsbMtpDevice* device,
             device->interface_number = interface_number;
             device->interface_index = interface_index;
             device->configuration_index = current_configuration;
-            device->vendor_id = device_descriptor.idVendor;
-            device->product_id = device_descriptor.idProduct;
+            // FreeBSD's uWord USB descriptor fields are two-byte arrays.
+            // Decode them explicitly as little-endian USB descriptor values.
+            device->vendor_id = (uint16_t)device_descriptor.idVendor[0] |
+                ((uint16_t)device_descriptor.idVendor[1] << 8);
+            device->product_id = (uint16_t)device_descriptor.idProduct[0] |
+                ((uint16_t)device_descriptor.idProduct[1] << 8);
             device->device_class = device_descriptor.bDeviceClass;
             device->device_subclass = device_descriptor.bDeviceSubClass;
             device->device_protocol = device_descriptor.bDeviceProtocol;
