@@ -38,7 +38,7 @@ int main() {
                 connection.device.device_class,
                 connection.device.device_subclass,
                 connection.device.device_protocol);
-    std::printf("  Configuration=%d interface=%d index=%d claimed=%s\n",
+    std::printf("  Configuration=%d interface=%d index=%d claim_ioctl=%s\n",
                 connection.device.configuration_index,
                 connection.device.interface_number,
                 connection.device.interface_index,
