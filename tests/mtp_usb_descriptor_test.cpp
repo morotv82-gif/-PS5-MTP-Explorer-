@@ -32,9 +32,9 @@ static void endpoint(std::vector<std::uint8_t>& b,
 
 static std::vector<std::uint8_t> configuration() {
     std::vector<std::uint8_t> b{9, 2, 0, 0, 1, 1, 0, 0x80, 50};
-    interface(b, 0, 0, 0xff, 0, 0); // unrelated vendor interface
+    interface(b, 0, 0, 0xff, 0, 0, 1); // unrelated vendor interface
     endpoint(b, 0x81, 2, 512);
-    interface(b, 1, 0, 0x06, 0x01, 0x01); // MTP/PTP
+    interface(b, 1, 0, 0x06, 0x01, 0x01, 3); // MTP/PTP
     endpoint(b, 0x02, 2, 512); // bulk OUT
     endpoint(b, 0x83, 3, 16);  // optional interrupt IN
     endpoint(b, 0x84, 2, 512); // bulk IN
@@ -60,7 +60,7 @@ int main() {
     // alternate setting one for the same MTP interface.
     std::vector<std::uint8_t> alternate{9, 2, 0, 0, 1, 1, 0, 0x80, 50};
     interface(alternate, 2, 0, 0x06, 0x01, 0x01, 0);
-    interface(alternate, 2, 1, 0x06, 0x01, 0x01);
+    interface(alternate, 2, 1, 0x06, 0x01, 0x01, 2);
     endpoint(alternate, 0x05, 2, 64);
     endpoint(alternate, 0x86, 2, 64);
     const auto alternate_size = static_cast<std::uint16_t>(alternate.size());
@@ -77,6 +77,19 @@ int main() {
     no_bulk[3] = static_cast<std::uint8_t>(no_bulk_size >> 8);
     assert(find_mtp_usb_interface(no_bulk.data(), no_bulk.size(), found).code ==
            ErrorCode::NotFound);
+
+    auto wrong_endpoint_count = configuration();
+    wrong_endpoint_count[13] = 2; // vendor interface claims two endpoints, only one follows
+    assert(find_mtp_usb_interface(wrong_endpoint_count.data(),
+                                  wrong_endpoint_count.size(),
+                                  found).code == ErrorCode::ProtocolError);
+
+    auto endpoint_without_interface = std::vector<std::uint8_t>{
+        9, 2, 16, 0, 0, 1, 0, 0x80, 50, 7, 5, 0x81, 2, 64, 0, 0
+    };
+    assert(find_mtp_usb_interface(endpoint_without_interface.data(),
+                                 endpoint_without_interface.size(),
+                                 found).code == ErrorCode::ProtocolError);
 
     auto truncated = bytes;
     truncated[2] = 0xff;
