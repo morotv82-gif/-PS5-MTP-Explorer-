@@ -53,32 +53,33 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 
 ## Verification status (19 Dec 2026)
 
-- GitHub Actions run #931 (run ID `50426578717`, commit `3f9639e96bdf2b3fbb84d86375ddcc0cb45f1839`) passed configure, build, all 22 normal CTest targets, a separate AddressSanitizer + UndefinedBehaviorSanitizer build, and all 22 sanitizer CTest targets. Total: 44 successful test executions. The new USB descriptor parser tests include valid MTP endpoint selection, alternate-setting fallback, missing bulk endpoints, truncated configuration lengths, null input, and malformed descriptor lengths.
+### Host tests
 
-- GitHub Actions run #914 (run ID `50425486046`) passed configure, build, and all 21 CTest targets after the 4,096-entry directory-limit regression test was added and its fake transport type was corrected.
-- GitHub Actions run #915 (run ID `50425577633`) passed configure, build, all 21 normal CTest targets, a separate AddressSanitizer + UndefinedBehaviorSanitizer build, and all 21 sanitizer CTest targets. Total: 42 successful test executions across normal and sanitizer configurations.
-- GitHub Actions run #936 (run ID `50426735589`, commit `99983988871c51821a45a23adf9cf6cebce95572`) passed the updated 22-target suite in both normal and ASan/UBSan builds after adding endpoint-count consistency and descriptor-order checks.
-- GitHub Actions PS5 SDK compile probe run #6 (run ID `50427336668`, commit `5f359a7919f52d681413b0c2769222cc140c6a2d`) succeeded with the official PS5 Payload SDK v0.50 toolchain. All 22 provider-neutral core translation units compiled for `x86_64-sie-ps5`, the `ps5_sdk_posix_probe` compiled and linked successfully (including references to `openat`, `dup`, and `close`), and `libmtp_explorer_core.a` was created. This confirms compile/link compatibility for the current core and the tested POSIX declarations only; it does not create the application ELF/payload or prove runtime behavior on a console.
-- GitHub Actions host run #945 (run ID `50427336629`, commit `5f359a7919f52d681413b0c2769222cc140c6a2d`) passed the host test workflow.
-- GitHub Actions PS5 SDK compile probe run #7 (run ID `50427423734`, commit `fd1e5cb2168dfe8813d1b6ce7b4d5bff7567750f`) repeated the successful PS5 core compile and POSIX probe link after the research update.
-- GitHub Actions host run #946 (run ID `50427423748`, commit `fd1e5cb2168dfe8813d1b6ce7b4d5bff7567750f`) passed the host test workflow.
-- GitHub Actions PS5 SDK compile probe run #24 (run ID `50427638490`, commit `7e4a80eeed9b7e1e0725b09cdcf2d67ae7da66a3`) passed the expanded build: core library, POSIX probe, USB ioctl header probe, diagnostic payload ELF, and the vendored FreeBSD 11.4 `libusb20` UGEN static library all compiled/linked. The diagnostic artifact was verified as ELF64 PIE for x86-64 and uploaded as [ps5-mtp-explorer-diagnostic-elf](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50427638490/artifacts/17283654541). The payload currently only sends a startup notification; it does not initialize USB or MTP. The libusb20 archive is built separately and is not yet wired to the MTP transport.
-- These are compile/link and Linux host results. They do not verify USB enumeration, USB bulk transfers, PS5 filesystem access, controller input, or execution on a console.
-- GitHub Actions PS5 SDK build run #14 (run ID `50427529025`, commit `4a82d56978eba6a87a81fc0407a0efd09d87cce3`) succeeded with PS5 Payload SDK v0.50. It compiled all 22 core translation units for `x86_64-sie-ps5`, linked the POSIX probe (`openat`, `dup`, `close`), linked the opt-in diagnostic entry point against `libmtp_explorer_core.a`, and uploaded `ps5_mtp_explorer.elf` as artifact `ps5-mtp-explorer-diagnostic-elf` (artifact ID `17284810309`). This is a real SDK-built ELF with a minimal startup notification; it is **not** an MTP-capable file manager and has not been run on a console.
+- GitHub Actions host run #963 (run ID `50427638447`, commit `7e4a80eeed9b7e1e0725b09cdcf2d67ae7da66a3`) passed configure, build, all 22 normal CTest targets, a separate AddressSanitizer + UndefinedBehaviorSanitizer build, and all 22 sanitizer CTest targets: 44 successful test executions.
+- Earlier runs #915 and #936 also passed their then-current 21- and 22-target normal/sanitizer suites.
 
-Still pending:
-- Implement and verify a concrete PS5 USB Host adapter. `docs/usb-mtp-research.md` records candidate FreeBSD/libusb-style headers but no proven linked runtime implementation or usable device-node path.
-- The inspected PS5SDK `include/sys/fcntl.h` declares `openat` when BSD or POSIX.1-2008 visibility is enabled, while `O_NOFOLLOW` and `O_DIRECTORY` are guarded by `__BSD_VISIBLE`. The opt-in `ps5_sdk_posix_probe` target (`-DMTP_EXPLORER_BUILD_PS5_POSIX_PROBE=ON`) now passes compile/link with the actual PS5 SDK toolchain. Runtime behavior still requires target verification.
-- An opt-in `ps5_sdk_usb_ioctl_probe` now compiles declarations and ioctl constants from the SDK's FreeBSD USB headers. Its target build result is pending; even a successful compile will not prove that matching device nodes/ioctls exist or are accessible in the PS5 runtime.
-- The optional POSIX probe has passed with the PS5 SDK toolchain: the SDK exposes `O_NOFOLLOW`, `O_DIRECTORY`, and linkable `openat`, `dup`, and `close` symbols. This establishes compile/link compatibility only; it does not prove runtime path behavior or permissions on PS5.
-- Implement the concrete PS5 `FileSystemProvider` with trusted root acquisition, storage-specific permission checks, safe temporary-file creation, commit-time collision checks, and atomic publication where supported. The POSIX rooted helper is only a host reference implementation and does not provide the complete provider.
-- Verify internal/external storage visibility and write permissions on the actual console.
-- A minimal diagnostic payload entry point now exists and links successfully; it only sends a startup notification. The real MTP application lifecycle, initialization/shutdown, and error reporting are still pending.
-- Implement the controller UI, transfer queue screen, and controller input mapping.
-- A reproducible PS5 SDK build pipeline now emits a diagnostic ELF artifact. The production MTP payload, USB/filesystem integration, UI, and runtime packaging are still pending.
-- Compile with the actual PS5 toolchain, then verify USB enumeration, MTP session, directory listing, bidirectional transfer, cancellation/disconnect recovery, and internal/external storage permissions on-console.
+### PS5 SDK compile and ELF
 
-The project is **not yet ready for final console validation**: USB and filesystem platform adapters, UI/entry point, PS5 build integration, and the ELF artifact are still absent. Do not mark these complete based on host CI.
+- GitHub Actions PS5 SDK run #24 (run ID `50427638490`, commit `7e4a80eeed9b7e1e0725b09cdcf2d67ae7da66a3`) passed with the official PS5 Payload SDK v0.50 toolchain.
+- All 22 provider-neutral core translation units compiled for `x86_64-sie-ps5`.
+- The POSIX probe compiled and linked references to `openat`, `dup`, and `close`, with `O_NOFOLLOW` and `O_DIRECTORY` visible.
+- The USB ioctl probe compiled against the SDK's FreeBSD USB declarations, including `usb_device_info`, `usb_fs_endpoint`, `usb_fs_init`, and the UGEN ioctl constants.
+- The vendored FreeBSD 11.4 `libusb20` UGEN implementation compiled as a separate static library.
+- The diagnostic payload linked against `libmtp_explorer_core.a`; the workflow verified the output as an x86-64 ELF and uploaded it as [ps5-mtp-explorer-diagnostic-elf](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50427647499/artifacts/17283499756).
+- The diagnostic ELF currently sends a startup notification only. The `libusb20` static library is not linked into the diagnostic ELF or connected to `MtpTransport`.
+
+These results establish compiler, header, and link compatibility for the tested source. They do **not** establish that the PS5 runtime exposes `/dev/usbctl`, `/dev/usb`, or `/dev/ugen*`, that the payload can access those nodes, that the runtime UGEN ioctl ABI matches the vendored FreeBSD backend, or that USB transfers work on-console.
+
+### Remaining work
+
+1. Implement a narrow PS5 USB Host adapter around the compiled UGEN backend, with explicit device selection, interface/alternate-setting handling, bulk IN/OUT, bounded timeouts, and disconnect/error mapping.
+2. Add a read-only runtime diagnostic for USB device-node availability and enumeration; verify it on the actual console before enabling interface detachment or transfers.
+3. Connect the adapter to the existing `MtpTransport` and test Android MTP DeviceInfo, StorageIDs, and directory listing.
+4. Implement the concrete PS5 `FileSystemProvider`: trusted storage-root acquisition, permissions, safe temporary-file creation, commit-time collision checks, and atomic publication where supported.
+5. Add the real MTP payload lifecycle, controller UI, transfer queue screen, and controller input.
+6. Test bidirectional transfer, cancellation, disconnect recovery, and internal/external storage permissions on-console.
+
+The project is **not yet ready for user file transfers or final console validation**. The current ELF is diagnostic, and the UGEN backend has only passed compile/link checks. Do not treat these milestones as proof of runtime USB support.
 
 ## PS5 SDK/runtime note
 
