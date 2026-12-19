@@ -34,8 +34,8 @@ The host USB FS mock compiles the production bulk adapter against the pinned SDK
 
 The full build checks both payload files as ELF64, little-endian, x86-64, position-independent executable files, then uploads them:
 
-- **Interactive GUI:** [ps5-mtp-explorer-gui artifact](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50415571063/artifacts/17279017660) — ZIP size 940,816 bytes. SHA-256: `17ef860caa98e33bd731d848a48a2300cedd582614216a68886927969ea15aff`.
-- **Read-only diagnostic:** [ps5-mtp-diagnostic-payload artifact](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50415571063/artifacts/17278937733) — ZIP size 341,709 bytes. SHA-256: `3d9b713bc7fef2acaabfbf8fc3fae6235dfd42ca43e86564f98e07dd27e61c6e`.
+- **Interactive GUI:** [ps5-mtp-explorer-gui artifact](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50418187150/artifacts/17280152515) — ZIP size 940,984 bytes. SHA-256: `17d0de953a5cb267d37dda16ff76938744628b6617839333ff6d4c11be53c718`.
+- **Read-only diagnostic:** [ps5-mtp-diagnostic-payload artifact](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50418187150/artifacts/17280476453) — ZIP size 341,813 bytes. SHA-256: `2373c31a7298e40387fc45e1240e995cdbcf24235f45a35fffea541fc11b55aa`.
 
 GitHub Actions artifacts are temporary and currently expire on **2027-03-19**. These are CI artifacts, not a permanent GitHub Release.
 
