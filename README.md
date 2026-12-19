@@ -22,37 +22,49 @@ The target is a PS5 homebrew ELF/payload, not a desktop program, Android app, or
 
 ## Latest verified CI (2026-12-19)
 
-The latest host test suite and PS5 SDK probes passed on commit
-`7d47ee76877cea7a0331cea5c51837d1aa30ce83`. The full GUI and diagnostic
-Payload SDK build passed on commit
-`ecea558a9df65f3c580b8c169be360a0cacede92`; a Git comparison confirms that
-the only source change between that build and the latest commit was the host
-test file `tests/mtp_device_simulator_test.cpp`. No production payload source
-changed after the full build.
+The latest host test suite passed **41/41 tests** on commit
+`4ab4fd55ab6d556d911200222045176632603bfb`. The PS5 SDK POSIX/MTP probe
+workflow also passed on that commit and uploaded six probe ELF artifacts.
+The full GUI and diagnostic Payload SDK build passed on commit
+`ecea558a9df65f3c580b8c169be360a0cacede92`. A Git comparison confirms that
+the 12 commits since that full build changed only `README.md`,
+`docs/mtp-device-simulator.md`, and the host-only
+`tests/mtp_device_simulator_test.cpp`; no production payload source changed.
 
 | Workflow | Result | Run |
 |---|---:|---|
-| Host tests | 41/41 passed, including MTP browse/download/upload and zero-byte upload simulation | [Run 50420706727](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50420706727) |
-| PS5 SDK POSIX/MTP probes | Passed; six probe ELF artifacts uploaded | [Run 50420706746](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50420706746) |
+| Host tests | 41/41 passed, including simulated mid-upload USB disconnect and stale-handle recovery | [Run 50421286413](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50421286413) |
+| PS5 SDK POSIX/MTP probes | Passed; six probe ELF artifacts uploaded | [Run 50421286378](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50421286378) |
 | Full PS5 Payload SDK build | Passed; GUI and diagnostic ELF artifacts uploaded; production sources unchanged since this build | [Run 50419484069](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50419484069) |
 
 The stateful MTP simulator exercises the production wire session, browser, and
-filesystem provider. It verifies the `SendObjectInfo` command/data/response
-sequence, the `SendObject` command/data/response sequence, uploaded metadata
-and payload bytes, and a zero-byte upload. It also forces short transport reads
-and writes. See [MTP simulator coverage](docs/mtp-device-simulator.md).
+filesystem provider. It verifies browse/download/upload, zero-byte upload,
+short transport reads and writes, device-side upload rejection and cleanup,
+and a disconnect during the `SendObject` data phase followed by reconnect and
+safe handling of the stale object handle. See
+[MTP simulator coverage](docs/mtp-device-simulator.md).
 
 The USB FS host mock compiles the production bulk adapter against the pinned
 SDK ABI subset and covers negotiated endpoint limits, short reads, writes,
 partial-open cleanup, and timeout poisoning. It does not emulate the PS5 USB
-kernel or prove physical-device behavior; see [USB host validation scope](docs/ps5-usb-fs-host-validation.md).
+kernel or prove physical-device behavior; see
+[USB host validation scope](docs/ps5-usb-fs-host-validation.md).
 
 Full Payload build artifacts (run 50419484069):
 
 - **Interactive GUI:** [ps5-mtp-explorer-gui artifact](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50419484069/artifacts/17280652233).
 - **Read-only diagnostic:** [ps5-mtp-diagnostic-payload artifact](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50419484069/artifacts/17280672098).
 
-The six PS5 SDK probe ELF artifacts are available from [run 50420706746](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50420706746). GitHub Actions artifacts are temporary and currently expire on **2027-03-19**. These are CI artifacts, not a permanent GitHub Release.
+The six PS5 SDK probe ELF artifacts are available from
+[run 50421286378](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50421286378):
+[POSIX](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50421286378/artifacts/17281199890),
+[USB ioctl](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50421286378/artifacts/17281434003),
+[MTP response](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50421286378/artifacts/17281607081),
+[MTP dataset reader](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50421286378/artifacts/17281812582),
+[MTP command](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50421286378/artifacts/17282210711),
+and [MTP container](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50421286378/artifacts/17282235130).
+GitHub Actions artifacts are temporary and currently expire on **2027-03-19**.
+These are CI artifacts, not a permanent GitHub Release.
 
 ## What is not yet verified
 
@@ -60,7 +72,9 @@ The following require a physical PS5 and a supported homebrew payload loader:
 
 - USB device-node discovery, interface claim/release, bulk endpoint I/O, and Android MTP session establishment.
 - Actual Android storage enumeration and both transfer directions.
-- USB disconnect/reconnect, timeouts, interrupted transfers, cancellation, and cleanup.
+- Physical USB disconnect/reconnect, timeouts, interrupted transfers, cancellation,
+  and cleanup on the console (the host simulator covers only the software recovery
+  path, not real USB/kernel behavior).
 - Internal/external storage mount visibility, write permissions, free space, and temporary spool capacity.
 - SDL video output, DualSense input mappings, rendering, and firmware/runtime compatibility.
 - Journal durability and power-loss recovery on the console.
