@@ -2,6 +2,7 @@
 
 #include <libusb20.h>
 #include <libusb20_desc.h>
+#include <dev/usb/usb.h>
 
 #include <sys/stat.h>
 #include <unistd.h>
