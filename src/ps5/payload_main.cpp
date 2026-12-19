@@ -1,6 +1,7 @@
 #include "mtp_explorer/ps5_ugen_mtp_transport.hpp"
 #include "mtp_explorer/mtp_session.hpp"
 #include "mtp_explorer/mtp_storage_info.hpp"
+#include "mtp_explorer/posix_filesystem_provider.hpp"
 
 #include <libusb20.h>
 #include <libusb20_desc.h>
@@ -94,6 +95,12 @@ extern "C" int sceKernelSendNotificationRequest(
     int);
 
 int main() {
+    // Link-check the rooted PS5 filesystem provider without guessing or
+    // registering any internal/external storage path.
+    mtp_explorer::PosixFileSystemProvider filesystem_provider;
+    std::vector<mtp_explorer::StorageRoot> configured_roots;
+    (void)filesystem_provider.enumerate_roots(configured_roots);
+
     bool usb_dir_is_directory = false;
     const bool usbctl_exists = path_exists("/dev/usbctl");
     const bool usb_dir_exists = path_exists("/dev/usb", &usb_dir_is_directory);
