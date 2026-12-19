@@ -30,9 +30,9 @@ The repository now contains an experimental PS5 USB Host adapter using the pinne
 - Cross-provider browsing and file transfers between Android MTP storage and discovered PS5 storage roots.
 - A provider-neutral transfer queue with progress, average speed, ETA, cancellation, and partial-result reporting.
 - Bounded recursive directory-copy planning and execution, including nested and empty folders, existing-directory reuse, conflict renaming, and configurable depth/entry/job limits.
-- Latest Host CI run #766 passed all 39 CTest targets, including malformed bulk endpoint and optional MTP interrupt-event endpoint cases: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50408783838
-- PS5 SDK POSIX/MTP probe run #606 passed on the same test commit: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50408783960
-- Full PS5 Payload SDK build run #174 passed on source commit 87e103e1c2ab1f233ffe5351aaf2293eaec01a57 (the later commit 7229855 added tests only). It compiled and linked the complete core and GUI, verified both ELF files, and uploaded `ps5-mtp-explorer-gui` (938,748 bytes) and `ps5-mtp-diagnostic-payload` (339,504 bytes): https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50408778897
+- Latest Host CI run #791 passed all 39 CTest targets (100%): https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50414606244
+- PS5 SDK POSIX/MTP probe run #631 passed on the current branch HEAD: https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50414606242
+- Full PS5 Payload SDK build run #183 passed on source commit `9f8ef696326e8e195ab07b1ee8aa168076c7ce4c`; the current HEAD `c06d93d8e17ae8fa1ccf7235d35605f733c49497` adds tests only. The build compiled and linked all 287 steps, verified both ELF64 x86-64 payloads, and uploaded `ps5-mtp-explorer-gui` (940,740 bytes; artifact ID 17278279501) and `ps5-mtp-diagnostic-payload` (341,391 bytes; artifact ID 17278199758): https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50414597409
 - These CI results do not replace physical-console testing.
 
 ## Remaining work
