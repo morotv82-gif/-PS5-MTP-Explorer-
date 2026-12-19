@@ -2,6 +2,7 @@
 #include <fcntl.h>
 #include <stdio.h>
 #include <sys/stat.h>
+#include <sys/mount.h>
 #include <unistd.h>
 
 #ifndef O_NOFOLLOW
@@ -34,6 +35,7 @@ int main() {
     int (*unlink_at)(int, const char*, int) = &::unlinkat;
     int (*sync_fd)(int) = &::fsync;
     int (*stat_fd)(int, struct stat*) = &::fstat;
+    int (*get_mounts)(struct statfs**, int) = &::getmntinfo;
 
     (void)open_at;
     (void)duplicate_fd;
@@ -46,5 +48,6 @@ int main() {
     (void)unlink_at;
     (void)sync_fd;
     (void)stat_fd;
+    (void)get_mounts;
     return 0;
 }
