@@ -56,6 +56,11 @@ bool inspect_altsetting(const libusb20_interface& iface, MtpEndpoints& result) {
         return false;
     }
 
+    if (iface.desc.bNumEndpoints != iface.num_endpoints ||
+        (iface.num_endpoints != 0 && iface.endpoints == nullptr)) {
+        return false;
+    }
+
     bool found_in = false;
     bool found_out = false;
     std::uint8_t bulk_in = 0;
@@ -63,7 +68,10 @@ bool inspect_altsetting(const libusb20_interface& iface, MtpEndpoints& result) {
 
     for (std::uint8_t i = 0; i < iface.num_endpoints; ++i) {
         const auto& endpoint = iface.endpoints[i].desc;
-        if ((endpoint.bmAttributes & UE_XFERTYPE) != UE_BULK) {
+        if ((endpoint.bmAttributes & UE_XFERTYPE) != UE_BULK ||
+            endpoint.wMaxPacketSize == 0 ||
+            (endpoint.bEndpointAddress & UE_ADDR) == 0 ||
+            (endpoint.bEndpointAddress & 0x70) != 0) {
             continue;
         }
         if ((endpoint.bEndpointAddress & UE_DIR_IN) != 0) {
@@ -105,11 +113,17 @@ bool find_mtp_endpoints(libusb20_device* device, MtpEndpoints& result) {
     }
 
     bool found = false;
+    if (config->num_interface != 0 && config->interface == nullptr) {
+        std::free(config);
+        return false;
+    }
     for (std::uint8_t i = 0; i < config->num_interface && !found; ++i) {
         const auto& first = config->interface[i];
         found = inspect_altsetting(first, result);
 
-        for (std::uint8_t alt = 0; alt < first.num_altsetting && !found; ++alt) {
+        for (std::uint8_t alt = 0;
+             first.altsetting != nullptr && alt < first.num_altsetting && !found;
+             ++alt) {
             found = inspect_altsetting(first.altsetting[alt], result);
         }
     }
@@ -207,6 +221,7 @@ Status Ps5UgenMtpTransport::open_first_mtp_device() {
         return Status::success();
     }
 
+    close();
     return Status::failure(
         ErrorCode::NotFound,
         "No accessible host-mode USB device with a Still Image/MTP bulk interface was found");
