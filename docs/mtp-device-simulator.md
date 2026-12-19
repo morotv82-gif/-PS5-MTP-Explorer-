@@ -22,17 +22,25 @@ a phone or PS5.
 - Upload a zero-byte file and verify its empty data phase.
 - Force short transport writes and reads so container framing is exercised
   across multiple callback invocations.
+- Inject a USB disconnect partway through the `SendObject` data phase:
+  - Verify the wire session is poisoned and upload cleanup remains pending.
+  - Reconnect with fresh bulk pipes and open a new MTP session.
+  - Mark the previous transport generation's object handle as stale.
+  - Require explicit cleanup review and verify that no `DeleteObject` is
+    sent with the stale handle.
 
 ## Important limits
 
 This simulator is a protocol peer, not an Android MTP implementation or a USB
 device emulator. It does not establish compatibility with a particular phone's
 MTP descriptors, object-handle behavior, storage quirks, USB endpoint timing,
-or PS5 USB FS kernel behavior. It also does not replace physical testing of
-disconnect/reconnect, power loss, cancellation, large transfers, or sustained
-throughput on the console.
+or PS5 USB FS kernel behavior. It does not replace physical testing of USB disconnect/reconnect, power loss,
+cancellation, large transfers, or sustained throughput on the console. The
+disconnect scenario validates the production session/provider recovery logic
+against a simulated transport failure; it does not emulate electrical USB
+detachment, PS5 kernel events, or Android firmware behavior.
 
-The separate provider tests cover interrupted uploads, poisoned sessions,
-pending-upload journal recovery, and conservative cleanup after reconnect.
-Those tests are still host-side tests and do not prove the same behavior on
-physical hardware.
+The separate provider tests additionally cover interrupted uploads, poisoned
+sessions, pending-upload journal recovery, and conservative cleanup after
+reconnect. All of these remain host-side evidence, not proof of physical
+hardware compatibility.
