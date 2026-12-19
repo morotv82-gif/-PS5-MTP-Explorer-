@@ -50,24 +50,24 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - Provider-neutral file-browser state for root selection, directory navigation, refresh, stable selection, and controller-style movement.
 - Architecture and roadmap explicitly target PS5 homebrew.
 
-## Verification status
+## Verification status (19 Dec 2026)
 
-- GitHub Actions run 50193983259 (run #128) passed configure, build, and all 19 CTest targets after adding failure-injection coverage.
-- GitHub Actions run 50194879473 (run #132) passed configure, build, and all 20 CTest targets after adding the dedicated safe-relative-path validation suite; `safe_path_test` passed.
-- GitHub Actions run 50195207379 (run #138) passed configure, build, and all 21 CTest targets after adding the POSIX rooted-filesystem helper and symlink-escape tests; `posix_rooted_fs_test` passed.
-- The expanded file-transfer tests now cover cancellation after the final data byte, source read failure, destination begin/write failure, and commit failure; every failure after a successful begin must abort the temporary destination.
+- GitHub Actions run #914 (run ID `50425486046`) passed configure, build, and all 21 CTest targets after the 4,096-entry directory-limit regression test was added and its fake transport type was corrected.
+- GitHub Actions run #915 (run ID `50425577633`) passed configure, build, all 21 normal CTest targets, a separate AddressSanitizer + UndefinedBehaviorSanitizer build, and all 21 sanitizer CTest targets. Total: 42 successful test executions across normal and sanitizer configurations.
+- These are Linux host tests only. They do not verify PS5 SDK compilation, USB enumeration, USB bulk transfers, PS5 filesystem access, controller input, or execution on a console.
 
 Still pending:
-- Robust per-entry error policy remains pending. Directories above the current 4,096-entry cap are rejected; pagination is not assumed because GetObjectHandles returns one dataset.
-- Expand fake-transport coverage for upload bridge edge cases and malformed device responses.
-- Implement the concrete PS5 USB Host adapter against a verified runtime API.
+- Implement and verify a concrete PS5 USB Host adapter. `docs/usb-mtp-research.md` records candidate FreeBSD/libusb-style headers but no proven linked runtime implementation or usable device-node path.
 - The inspected PS5SDK `include/sys/fcntl.h` declares `openat` when BSD or POSIX.1-2008 visibility is enabled, while `O_NOFOLLOW` and `O_DIRECTORY` are guarded by `__BSD_VISIBLE`. Added an opt-in `ps5_sdk_posix_probe` target (`-DMTP_EXPLORER_BUILD_PS5_POSIX_PROBE=ON`) that checks those flags and forces link references to `openat`, `dup`, and `close`; it must be built with the actual PS5 SDK toolchain. Header inspection alone is not a successful compatibility test. Runtime behavior still requires target verification.
 - Run the optional POSIX probe with the actual PS5 SDK toolchain; resolve feature-visibility or missing-symbol failures before enabling the rooted helper in a console build.
-- Implement the concrete PS5 filesystem adapter with trusted root-FD acquisition, storage-specific permission checks, and safe temporary-file creation/atomic publication where supported. The current helper does not yet implement atomic publication.
+- Implement the concrete PS5 `FileSystemProvider` with trusted root acquisition, storage-specific permission checks, safe temporary-file creation, commit-time collision checks, and atomic publication where supported. The POSIX rooted helper is only a host reference implementation and does not provide the complete provider.
 - Verify internal/external storage visibility and write permissions on the actual console.
-- PS5 controller UI and packaging.
-- Rendered transfer queue screen and concrete PS5 controller input mapping.
-- On-console build and testing.
+- Add a PS5 application/payload entry point and lifecycle.
+- Implement the controller UI, transfer queue screen, and controller input mapping.
+- Add a reproducible PS5 SDK build/package pipeline and produce the actual ELF/payload artifact.
+- Compile with the actual PS5 toolchain, then verify USB enumeration, MTP session, directory listing, bidirectional transfer, cancellation/disconnect recovery, and internal/external storage permissions on-console.
+
+The project is **not yet ready for the user's one-and-only final PS5 test**: USB and filesystem platform adapters, UI/entry point, PS5 build integration, and the ELF artifact are still absent. Do not mark these complete based on host CI.
 
 ## PS5 SDK/runtime note
 
