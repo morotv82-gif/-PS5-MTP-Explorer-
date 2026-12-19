@@ -55,36 +55,42 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 
 ### Host tests
 
-- GitHub Actions host run #963 (run ID `50427638447`, commit `7e4a80eeed9b7e1e0725b09cdcf2d67ae7da66a3`) passed configure, build, all 22 normal CTest targets, a separate AddressSanitizer + UndefinedBehaviorSanitizer build, and all 22 sanitizer CTest targets: 44 successful test executions.
-- Earlier runs #915 and #936 also passed their then-current 21- and 22-target normal/sanitizer suites.
+- GitHub Actions host run #963 (run ID `50427638447`, commit `7e4a80eeed9b7e1e0725b09cdcf2d67ae7da66a3`) passed all 22 normal CTest targets and all 22 AddressSanitizer + UndefinedBehaviorSanitizer CTest targets: 44 successful test executions.
+- Earlier runs #915 and #936 also passed their then-current normal and sanitizer suites.
 
-### PS5 SDK compile and ELF
+### PS5 SDK build and diagnostic ELF
 
-- GitHub Actions PS5 SDK run #24 (run ID `50427638490`, commit `7e4a80eeed9b7e1e0725b09cdcf2d67ae7da66a3`) passed with the official PS5 Payload SDK v0.50 toolchain.
+- GitHub Actions PS5 SDK run #24 (run ID `50427638490`) passed with the official PS5 Payload SDK v0.50 toolchain.
 - All 22 provider-neutral core translation units compiled for `x86_64-sie-ps5`.
 - The POSIX probe compiled and linked references to `openat`, `dup`, and `close`, with `O_NOFOLLOW` and `O_DIRECTORY` visible.
-- The USB ioctl probe compiled against the SDK's FreeBSD USB declarations, including `usb_device_info`, `usb_fs_endpoint`, `usb_fs_init`, and the UGEN ioctl constants.
+- The USB ioctl probe compiled against the SDK's FreeBSD USB declarations, including the UGEN ioctl structures and constants.
 - The vendored FreeBSD 11.4 `libusb20` UGEN implementation compiled into `libps5_libusb20.a`.
-- The diagnostic payload linked both `libmtp_explorer_core.a` and `libps5_libusb20.a`; the workflow verified the output as an x86-64 ELF and uploaded the artifact.
-- GitHub Actions PS5 SDK run #30 (run ID `50427786515`, commit `ae94c4f9f0f64641d2f4aa53e6590177868178a5`) passed after linking the UGEN backend into the diagnostic ELF. It uploaded [the diagnostic ELF artifact](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50427786515/artifacts/17284088285).
-- GitHub Actions PS5 SDK run #33 (run ID `50427837253`, commit `e576b96e7ba7aed7115d35480c0dd9a440a43744`) passed with the read-only UGEN enumeration and MTP configuration-descriptor scan included. It uploaded [the newer diagnostic ELF artifact](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50427837253/artifacts/17285010143).
-- The PS5-specific `Ps5UgenMtpTransport` adapter is now implemented and compiled into the payload. It selects a host-mode Still Image/MTP interface, validates bulk IN/OUT endpoints, opens the selected alternate setting, and provides bounded synchronous bulk callbacks with 10-second timeouts and disconnect/error mapping. It does not automatically detach a kernel driver.
-- GitHub Actions PS5 SDK run #48 (run ID `50428101734`, commit `f96d7585a734f5b436842075c61d10514d8ddab5`) and run #49 (run ID `50428109647`, commit `f750532ef1969f34ae4aa71353ed76a37f199eba`) passed after the adapter was linked into the diagnostic ELF. The latest artifact is [available here](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50428109647/artifacts/17285270746). The ELF was verified as ELF64 PIE for x86-64.
-- The diagnostic payload currently instantiates the adapter to ensure it is linked, but it does **not** call `open_first_mtp_device()`; it performs only the read-only node/enumeration/configuration-descriptor scan. No USB interface has been claimed and no bulk transfer has been attempted.
-- The current diagnostic checks `/dev/usbctl` and `/dev/usb`, asks the UGEN backend to enumerate devices, reads configuration descriptors, and counts MTP Still Image interfaces with both bulk IN and bulk OUT endpoints. It does not claim/detach interfaces, alter configurations, reset devices, submit bulk transfers, or open an MTP session.
+- The PS5-specific `Ps5UgenMtpTransport` adapter compiled and linked. It enumerates host-mode devices, selects a Still Image/MTP interface with valid bulk IN/OUT endpoints, opens the interface alternate setting when needed, opens both bulk endpoints, and exposes blocking bulk callbacks with 10-second timeouts and error/disconnect mapping. It does not automatically detach a kernel driver.
+- GitHub Actions PS5 SDK run #51 (run ID `50428197913`, commit `5211a70f284f9087d589423eaa240fffabb2d1e3`) passed with the MTP metadata diagnostic linked into the ELF. The workflow verified the artifact as an x86-64 ELF64 PIE and uploaded [ps5-mtp-explorer-diagnostic-elf](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50428197913/artifacts/17284762735).
 
-These results establish compiler, header, and link compatibility for the tested source. They do **not** establish that the PS5 runtime exposes `/dev/usbctl`, `/dev/usb`, or `/dev/ugen*`, that the payload can access those nodes, that the runtime UGEN ioctl ABI matches the vendored FreeBSD backend, or that USB transfers work on-console. The diagnostic payload has not yet been run on a PS5.
+### What the diagnostic ELF now does
+
+When run on a compatible PS5 payload loader, the diagnostic:
+1. Checks whether `/dev/usbctl` and `/dev/usb` exist and are accessible.
+2. Uses the FreeBSD UGEN backend to enumerate USB devices and read configuration descriptors.
+3. Counts host-mode devices and Still Image/MTP interfaces with bulk IN and OUT endpoints.
+4. Attempts to open the selected MTP bulk endpoints without detaching a kernel driver.
+5. Attempts an MTP session and requests DeviceInfo, StorageIDs, and StorageInfo for the first storage.
+
+It does **not** list directories, read file objects, upload files, or modify phone files. The adapter and metadata diagnostic have passed compile/link checks only; the ELF has not yet been run on a PS5.
+
+These results establish compiler, header, and link compatibility for the tested source. They do **not** establish that the PS5 runtime exposes `/dev/usbctl`, `/dev/usb`, or `/dev/ugen*`, that the payload can access those nodes, that the runtime UGEN ioctl ABI matches the vendored FreeBSD backend, or that USB bulk transfers and MTP transactions work on-console.
 
 ### Remaining work
 
-1. Run the existing read-only UGEN/descriptor diagnostic on the actual PS5 and record device-node access, enumerated devices, and MTP bulk-endpoint candidates.
-2. If enumeration works, call `Ps5UgenMtpTransport::open_first_mtp_device()` and validate that interface selection and both bulk endpoints open without detaching a kernel driver.
-3. Connect the opened transport to `MtpSession`; test `GetDeviceInfo`, `GetStorageIDs`, and a bounded directory listing, then test one small download and upload.
+1. Run the diagnostic ELF on the actual PS5 with an Android phone connected in MTP/File Transfer mode; record the notification results for device nodes, enumeration, endpoint opening, MTP session, DeviceInfo, and storage metadata.
+2. If the metadata probe succeeds, add a bounded root-directory listing test and verify the parsed names and handles.
+3. Test one small download, then one disposable test-file upload, with cancellation and disconnect handling.
 4. Implement the concrete PS5 `FileSystemProvider`: trusted storage-root acquisition, permissions, safe temporary-file creation, commit-time collision checks, and atomic publication where supported.
 5. Add the real MTP payload lifecycle, controller UI, transfer queue screen, and controller input.
-6. Test bidirectional transfer, cancellation, disconnect recovery, and internal/external storage permissions on-console.
+6. Verify internal/external storage visibility and write permissions on-console.
 
-The project is **not yet ready for user file transfers or final console validation**. The current ELF is diagnostic, and the UGEN backend has only passed compile/link checks. Do not treat these milestones as proof of runtime USB support.
+The project is **not yet ready for user file transfers or final console validation**. The latest artifact is a diagnostic payload, not the finished file manager. Runtime USB/MTP support remains unverified until the diagnostic is run on the console.
 
 ## PS5 SDK/runtime note
 
