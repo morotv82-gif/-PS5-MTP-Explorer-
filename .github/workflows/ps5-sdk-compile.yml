@@ -1,0 +1,44 @@
+name: PS5 SDK compile probe
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  ps5-sdk-compile:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install SDK host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 lld-18 llvm-18-dev cmake ninja-build unzip wget
+
+      - name: Download PS5 Payload SDK
+        run: |
+          wget -q https://github.com/ps5-payload-dev/sdk/releases/latest/download/ps5-payload-sdk.zip -O /tmp/ps5-payload-sdk.zip
+          mkdir -p "$RUNNER_TEMP/ps5-payload-sdk"
+          unzip -q /tmp/ps5-payload-sdk.zip -d "$RUNNER_TEMP/ps5-payload-sdk"
+          echo "PS5_PAYLOAD_SDK=$RUNNER_TEMP/ps5-payload-sdk" >> "$GITHUB_ENV"
+          echo "LLVM_CONFIG=llvm-config-18" >> "$GITHUB_ENV"
+
+      - name: Verify SDK compiler
+        run: |
+          test -x "$PS5_PAYLOAD_SDK/bin/prospero-clang"
+          "$PS5_PAYLOAD_SDK/bin/prospero-clang" --version
+
+      - name: Configure PS5 cross-build
+        run: |
+          cmake -S . -B build-ps5 -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$PS5_PAYLOAD_SDK/host/toolchain/prospero.cmake" \
+            -DMTP_EXPLORER_BUILD_TESTS=OFF \
+            -DMTP_EXPLORER_BUILD_PS5_POSIX_PROBE=ON \
+            -DCMAKE_BUILD_TYPE=Release
+
+      - name: Compile core and link POSIX probe
+        run: cmake --build build-ps5 --verbose
