@@ -158,7 +158,7 @@ Status PendingUploadJournal::load(PendingUploadJournalEntry& entry,
     if (!available())
         return Status::failure(ErrorCode::IoError, "Upload recovery journal directory is unavailable");
 
-    const int fd = ::openat(directory_fd_, file_name_.c_str(), O_RDONLY | O_NOFOLLOW);
+    const int fd = ::openat(directory_fd_, file_name_.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0) {
         if (errno == ENOENT) return Status::success();
         return Status::failure(ErrorCode::IoError, "Opening upload recovery journal failed");
@@ -259,12 +259,12 @@ Status PendingUploadJournal::append_record(PendingUploadJournalState state,
 
     bool created = false;
     int fd = ::openat(directory_fd_, file_name_.c_str(),
-        O_WRONLY | O_APPEND | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+        O_WRONLY | O_APPEND | O_CREAT | O_EXCL | O_NOFOLLOW | O_NONBLOCK, 0600);
     if (fd >= 0) {
         created = true;
     } else if (errno == EEXIST) {
         fd = ::openat(directory_fd_, file_name_.c_str(),
-            O_WRONLY | O_APPEND | O_NOFOLLOW);
+            O_WRONLY | O_APPEND | O_NOFOLLOW | O_NONBLOCK);
     }
     if (fd < 0)
         return Status::failure(ErrorCode::IoError, "Opening upload recovery journal for append failed");
