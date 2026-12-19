@@ -150,7 +150,7 @@ public:
         for (unsigned int attempt = 0; attempt < 128; ++attempt) {
             const auto counter = g_temporary_file_counter.fetch_add(
                 1, std::memory_order_relaxed);
-            temporary_name_ = ".mtp-tmp-" + std::to_string(::getpid()) +
+            temporary_name_ = ".mtp-explorer-tmp-" + std::to_string(::getpid()) +
                               "-" + std::to_string(counter);
             file_fd_ = ::openat(parent_fd_, temporary_name_.c_str(),
                                 O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW,
@@ -414,7 +414,10 @@ Status PosixFileSystemProvider::list_directory(
             break;
         }
         const std::string name(item->d_name);
-        if (name == "." || name == "..") continue;
+        if (name == "." || name == ".." ||
+            name.rfind(".mtp-explorer-tmp-", 0) == 0) {
+            continue;
+        }
         if (!validate_relative_path(name).ok() ||
             name.find('/') != std::string::npos) {
             continue;
