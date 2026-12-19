@@ -14,7 +14,8 @@ enum class ErrorCode {
     IoError,
     ProtocolError,
     InvalidArgument,
-    Cancelled
+    Cancelled,
+    ResourceLimit
 };
 
 struct Status {
