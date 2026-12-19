@@ -26,9 +26,11 @@ All three workflows passed on commit `06ce3e3cc89401c93fc992e1706b7bd1b77b5eeb`:
 
 | Workflow | Result | Run |
 |---|---:|---|
-| Host tests | 39/39 passed | [Run 50415571173](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50415571173) |
+| Host tests | 40/40 passed, including the USB FS mock suite | [Run 50418191965](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50418191965) |
 | PS5 SDK POSIX/MTP probes | Passed; six probe ELF artifacts uploaded | [Run 50415571090](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50415571090) |
 | Full PS5 Payload SDK build | Passed; GUI and diagnostic ELF artifacts uploaded | [Run 50415571063](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50415571063) |
+
+The host USB FS mock compiles the production bulk adapter against the pinned SDK ABI subset and covers negotiated endpoint limits, short reads, writes, partial-open cleanup, and timeout poisoning. It does not emulate the PS5 USB kernel or prove physical-device behavior; see [host validation scope](docs/ps5-usb-fs-host-validation.md).
 
 The full build checks both payload files as ELF64, little-endian, x86-64, position-independent executable files, then uploads them:
 
