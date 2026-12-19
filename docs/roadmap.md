@@ -67,7 +67,7 @@ Still pending:
 - Add a reproducible PS5 SDK build/package pipeline and produce the actual ELF/payload artifact.
 - Compile with the actual PS5 toolchain, then verify USB enumeration, MTP session, directory listing, bidirectional transfer, cancellation/disconnect recovery, and internal/external storage permissions on-console.
 
-The project is **not yet ready for the user's one-and-only final PS5 test**: USB and filesystem platform adapters, UI/entry point, PS5 build integration, and the ELF artifact are still absent. Do not mark these complete based on host CI.
+The project is **not yet ready for final console validation**: USB and filesystem platform adapters, UI/entry point, PS5 build integration, and the ELF artifact are still absent. Do not mark these complete based on host CI.
 
 ## PS5 SDK/runtime note
 
