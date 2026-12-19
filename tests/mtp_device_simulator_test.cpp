@@ -1,0 +1,275 @@
+#include "mtp_explorer/mtp_wire_file_system_provider.hpp"
+
+#include <algorithm>
+#include <cassert>
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <vector>
+
+using namespace mtp_explorer;
+
+namespace {
+constexpr uint32_t kStorageId = 0x11223344u;
+constexpr uint32_t kFileHandle = 7u;
+constexpr uint32_t kRootParent = 0xffffffffu;
+constexpr uint16_t kResponseOk = 0x2001;
+constexpr uint16_t kResponseOperationNotSupported = 0x2005;
+constexpr uint16_t kContainerCommand = 1;
+constexpr uint16_t kContainerData = 2;
+constexpr uint16_t kContainerResponse = 3;
+
+uint16_t get_u16(const uint8_t* p) {
+    return static_cast<uint16_t>(p[0]) |
+           static_cast<uint16_t>(static_cast<uint16_t>(p[1]) << 8);
+}
+uint32_t get_u32(const uint8_t* p) {
+    return static_cast<uint32_t>(p[0]) |
+           (static_cast<uint32_t>(p[1]) << 8) |
+           (static_cast<uint32_t>(p[2]) << 16) |
+           (static_cast<uint32_t>(p[3]) << 24);
+}
+void put_u16(std::vector<uint8_t>& out, uint16_t v) {
+    out.push_back(static_cast<uint8_t>(v));
+    out.push_back(static_cast<uint8_t>(v >> 8));
+}
+void put_u32(std::vector<uint8_t>& out, uint32_t v) {
+    put_u16(out, static_cast<uint16_t>(v));
+    put_u16(out, static_cast<uint16_t>(v >> 16));
+}
+void put_u64(std::vector<uint8_t>& out, uint64_t v) {
+    put_u32(out, static_cast<uint32_t>(v));
+    put_u32(out, static_cast<uint32_t>(v >> 32));
+}
+void put_mtp_string(std::vector<uint8_t>& out, const std::string& value) {
+    assert(value.size() < 255);
+    out.push_back(static_cast<uint8_t>(value.size() + 1));
+    for (unsigned char ch : value) {
+        out.push_back(ch);
+        out.push_back(0);
+    }
+    out.push_back(0);
+    out.push_back(0);
+}
+void put_container(std::vector<uint8_t>& out, uint16_t type, uint16_t code,
+                   uint32_t transaction, const uint8_t* payload, size_t size) {
+    const uint32_t length = static_cast<uint32_t>(kMtpContainerHeaderSize + size);
+    uint8_t header[kMtpContainerHeaderSize]{};
+    assert(encode_mtp_container_header(
+        {length, static_cast<MtpContainerType>(type), code, transaction},
+        header, sizeof(header), UINT32_MAX));
+    out.insert(out.end(), header, header + sizeof(header));
+    if (size) out.insert(out.end(), payload, payload + size);
+}
+std::vector<uint8_t> storage_info_dataset() {
+    std::vector<uint8_t> out;
+    put_u16(out, 3); put_u16(out, 2); put_u16(out, 0);
+    put_u64(out, 16ull * 1024 * 1024 * 1024);
+    put_u64(out, 8ull * 1024 * 1024 * 1024);
+    put_u32(out, 1000);
+    put_mtp_string(out, "Phone storage");
+    put_mtp_string(out, "Internal");
+    return out;
+}
+std::vector<uint8_t> object_info_dataset(const std::string& filename,
+                                         uint32_t file_size) {
+    std::vector<uint8_t> out;
+    put_u32(out, kStorageId);
+    put_u16(out, 0x3000); // Undefined / generic file
+    put_u16(out, 0);      // Protection status
+    put_u32(out, file_size);
+    put_u16(out, 0);      // Thumbnail format
+    put_u32(out, 0); put_u32(out, 0); put_u32(out, 0);
+    put_u32(out, 0); put_u32(out, 0); put_u32(out, kRootParent);
+    put_u16(out, 0); put_u32(out, 0); put_u32(out, 0);
+    put_mtp_string(out, filename);
+    put_mtp_string(out, "");
+    put_mtp_string(out, "");
+    put_mtp_string(out, "");
+    return out;
+}
+
+class MtpDeviceSimulator {
+public:
+    std::vector<uint8_t> file_bytes{
+        'P','S','5','-','M','T','P','-','S','I','M','U','L','A','T','O','R'
+    };
+    size_t max_read_chunk{7};
+    size_t max_write_chunk{5};
+    size_t commands_seen{0};
+    size_t open_session_count{0};
+    size_t close_session_count{0};
+    size_t get_storage_ids_count{0};
+    size_t get_storage_info_count{0};
+    size_t get_object_handles_count{0};
+    size_t get_object_info_count{0};
+    size_t get_object_count{0};
+
+    int read(uint8_t* output, uint32_t capacity, uint32_t* transferred) {
+        if (!output || !transferred) return 22;
+        const size_t remaining = device_to_host_.size() - response_offset_;
+        if (!remaining) { *transferred = 0; return 11; }
+        const size_t count = std::min({remaining, static_cast<size_t>(capacity),
+                                       max_read_chunk});
+        std::copy_n(device_to_host_.data() + response_offset_, count, output);
+        response_offset_ += count;
+        *transferred = static_cast<uint32_t>(count);
+        compact_response_queue();
+        return 0;
+    }
+
+    int write(const uint8_t* input, uint32_t size, uint32_t* transferred) {
+        if ((!input && size) || !transferred) return 22;
+        const size_t count = std::min(static_cast<size_t>(size), max_write_chunk);
+        host_to_device_.insert(host_to_device_.end(), input, input + count);
+        *transferred = static_cast<uint32_t>(count);
+        return process_complete_containers();
+    }
+
+private:
+    std::vector<uint8_t> host_to_device_;
+    std::vector<uint8_t> device_to_host_;
+    size_t response_offset_{0};
+
+    void compact_response_queue() {
+        if (response_offset_ == device_to_host_.size()) {
+            device_to_host_.clear();
+            response_offset_ = 0;
+        }
+    }
+    void respond(uint32_t transaction, uint16_t code = kResponseOk) {
+        put_container(device_to_host_, kContainerResponse, code,
+                      transaction, nullptr, 0);
+    }
+    void data_response(uint16_t operation, uint32_t transaction,
+                       const std::vector<uint8_t>& dataset) {
+        put_container(device_to_host_, kContainerData, operation, transaction,
+                      dataset.data(), dataset.size());
+        respond(transaction);
+    }
+    int process_complete_containers() {
+        while (host_to_device_.size() >= kMtpContainerHeaderSize) {
+            const uint32_t length = get_u32(host_to_device_.data());
+            if (length < kMtpContainerHeaderSize || length > 32u * 1024u * 1024u)
+                return 71;
+            if (host_to_device_.size() < length) return 0;
+            const uint16_t type = get_u16(host_to_device_.data() + 4);
+            const uint16_t code = get_u16(host_to_device_.data() + 6);
+            const uint32_t transaction = get_u32(host_to_device_.data() + 8);
+            if (type != kContainerCommand) return 71;
+            ++commands_seen;
+            switch (code) {
+            case 0x1002: // OpenSession
+                ++open_session_count;
+                respond(transaction);
+                break;
+            case 0x1003: // CloseSession
+                ++close_session_count;
+                respond(transaction);
+                break;
+            case 0x1004: { // GetStorageIDs
+                ++get_storage_ids_count;
+                std::vector<uint8_t> dataset;
+                put_u32(dataset, 1);
+                put_u32(dataset, kStorageId);
+                data_response(code, transaction, dataset);
+                break;
+            }
+            case 0x1005: // GetStorageInfo
+                ++get_storage_info_count;
+                data_response(code, transaction, storage_info_dataset());
+                break;
+            case 0x1007: { // GetObjectHandles
+                ++get_object_handles_count;
+                std::vector<uint8_t> dataset;
+                put_u32(dataset, 1);
+                put_u32(dataset, kFileHandle);
+                data_response(code, transaction, dataset);
+                break;
+            }
+            case 0x1008: // GetObjectInfo
+                ++get_object_info_count;
+                data_response(code, transaction,
+                    object_info_dataset("simulated-save.dat",
+                                        static_cast<uint32_t>(file_bytes.size())));
+                break;
+            case 0x1009: // GetObject
+                ++get_object_count;
+                data_response(code, transaction, file_bytes);
+                break;
+            default:
+                respond(transaction, kResponseOperationNotSupported);
+                break;
+            }
+            host_to_device_.erase(host_to_device_.begin(),
+                                  host_to_device_.begin() + length);
+        }
+        return 0;
+    }
+};
+
+int simulator_read(void* context, uint8_t* output, uint32_t capacity,
+                   uint32_t* transferred) {
+    return static_cast<MtpDeviceSimulator*>(context)->read(output, capacity, transferred);
+}
+int simulator_write(void* context, const uint8_t* input, uint32_t size,
+                    uint32_t* transferred) {
+    return static_cast<MtpDeviceSimulator*>(context)->write(input, size, transferred);
+}
+} // namespace
+
+int main() {
+    MtpDeviceSimulator device;
+    MtpWireSession session{};
+    mtp_wire_session_init(&session,
+        {&device, simulator_write, simulator_read});
+    assert(mtp_wire_session_open(&session).ok());
+    assert(session.is_open && !session.poisoned);
+    assert(device.open_session_count == 1);
+
+    uint32_t storage_ids[4]{};
+    uint32_t object_handles[16]{};
+    uint8_t dataset_memory[4096]{};
+    MtpWireBrowser browser{};
+    assert(mtp_wire_browser_init(&browser, &session, storage_ids, 4,
+        object_handles, 16, dataset_memory, sizeof(dataset_memory)).ok());
+
+    MtpWireFileSystemProvider provider(browser);
+    std::vector<StorageRoot> roots;
+    assert(provider.enumerate_roots(roots).ok());
+    assert(roots.size() == 1);
+    assert(roots[0].id == "287454020");
+    assert(roots[0].display_name == "Internal");
+    assert(roots[0].writable);
+
+    std::vector<FileEntry> entries;
+    assert(provider.list_directory(roots[0].id, "", entries).ok());
+    assert(entries.size() == 1);
+    assert(entries[0].name == "simulated-save.dat");
+    assert(entries[0].readable && entries[0].size_known);
+    assert(entries[0].size_bytes == device.file_bytes.size());
+
+    std::unique_ptr<FileReader> reader;
+    assert(provider.open_read(roots[0].id, "simulated-save.dat", reader).ok());
+    assert(reader != nullptr);
+    uint8_t output[64]{};
+    size_t bytes_read = 0;
+    assert(reader->read(output, sizeof(output), bytes_read).ok());
+    assert(bytes_read == device.file_bytes.size());
+    assert(std::equal(device.file_bytes.begin(), device.file_bytes.end(), output));
+    assert(reader->read(output, sizeof(output), bytes_read).ok());
+    assert(bytes_read == 0);
+    reader.reset();
+
+    assert(device.get_storage_ids_count == 1);
+    assert(device.get_storage_info_count >= 3);
+    assert(device.get_object_handles_count >= 2);
+    assert(device.get_object_info_count >= 3);
+    assert(device.get_object_count == 1);
+    assert(!session.poisoned);
+    assert(mtp_wire_session_close(&session).ok());
+    assert(device.close_session_count == 1);
+    assert(!session.is_open && !session.poisoned);
+    return 0;
+}
