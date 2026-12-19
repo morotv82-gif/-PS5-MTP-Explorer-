@@ -1,7 +1,5 @@
 #include <libusb20.h>
 #include <libusb20_desc.h>
-#include <dev/usb/usb.h>
-#include <dev/usb/usb_ioctl.h>
 
 #include <sys/stat.h>
 #include <unistd.h>
@@ -99,9 +97,10 @@ int main() {
              device = libusb20_be_device_foreach(backend, device)) {
             ++device_count;
 
-            usb_device_info device_info {};
-            if (libusb20_dev_get_info(device, &device_info) == 0 &&
-                device_info.udi_mode == USB_MODE_HOST) {
+            // Enumeration already records the USB mode in libusb20_device.
+            // libusb20_dev_get_info() requires an opened device and is not valid
+            // on the closed device handles returned by backend enumeration.
+            if (libusb20_dev_get_mode(device) == LIBUSB20_MODE_HOST) {
                 ++host_device_count;
             }
 
