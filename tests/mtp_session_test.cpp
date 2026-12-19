@@ -301,5 +301,28 @@ int main() {
     assert(bad_upload_session.is_poisoned());
     assert(unused_source.offset == 0);
 
+    // Large unpaged listings are rejected before issuing thousands of ObjectInfo requests.
+    Fake large_directory_fake;
+    append_response(large_directory_fake, 0);
+    constexpr std::uint32_t too_many_entries = 4097;
+    std::vector<std::uint8_t> handles_payload(4 + too_many_entries * 4, 0);
+    handles_payload[0] = static_cast<std::uint8_t>(too_many_entries);
+    handles_payload[1] = static_cast<std::uint8_t>(too_many_entries >> 8);
+    handles_payload[2] = static_cast<std::uint8_t>(too_many_entries >> 16);
+    handles_payload[3] = static_cast<std::uint8_t>(too_many_entries >> 24);
+    append_data(large_directory_fake, kMtpOpGetObjectHandles, 1, handles_payload);
+    append_response(large_directory_fake, 1);
+    MtpTransport large_directory_transport{
+        &large_directory_fake, fake_write, fake_read
+    };
+    MtpSession large_directory_session(large_directory_transport);
+    assert(large_directory_session.open().ok());
+    std::vector<FileEntry> large_entries;
+    const Status large_listing = large_directory_session.list_directory(
+        0x1000, 0, large_entries);
+    assert(large_listing.code == ErrorCode::ResourceLimit);
+    assert(large_entries.empty());
+    assert(!large_directory_session.is_poisoned());
+
     return 0;
 }
