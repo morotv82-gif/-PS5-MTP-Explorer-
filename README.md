@@ -25,7 +25,7 @@ The target is a PS5 homebrew ELF/payload, not a desktop program, Android app, or
 The latest host test suite passed **42/42 tests** on commit
 `a54b81a085ed65cb4916f93c46c6020bba6de66c`. This includes deterministic
 fault injection for interrupted/partial writes, EINTR retry, file and directory
-fsync failures, close and rename failures, plus a 256 KiB MTP upload roundtrip
+fsync failures, close and rename failures, plus 256 KiB MTP upload and download roundtrips
 verified byte-for-byte. Existing coverage includes corrupt/torn journal records,
 checksum and invalid-header rejection, FIFO/non-directory path rejection, and
 fail-closed provider behavior. The PS5 SDK POSIX/MTP probe
@@ -41,8 +41,8 @@ includes the journal open-flag hardening.
 | Full PS5 Payload SDK build | Passed; GUI and diagnostic ELF artifacts uploaded | [Run 50422984462](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422984462) |
 
 The stateful MTP simulator exercises the production wire session, browser, and
-filesystem provider. It verifies browse/download/upload, zero-byte and 256 KiB
-byte-for-byte upload roundtrips,
+filesystem provider. It verifies browse/download/upload, zero-byte files plus 256 KiB
+byte-for-byte upload and streamed-download roundtrips,
 short transport reads and writes, device-side upload rejection and cleanup,
 disconnect/reconnect with stale-handle safety, process-restart recovery, and
 fail-closed behavior when the durable recovery journal is corrupt or truncated.
