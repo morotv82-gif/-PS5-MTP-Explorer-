@@ -16,8 +16,9 @@ static void interface(std::vector<std::uint8_t>& b,
                       std::uint8_t alternate,
                       std::uint8_t cls,
                       std::uint8_t sub,
-                      std::uint8_t proto) {
-    b.insert(b.end(), {9, 4, number, alternate, 2, cls, sub, proto, 0});
+                      std::uint8_t proto,
+                      std::uint8_t endpoint_count = 2) {
+    b.insert(b.end(), {9, 4, number, alternate, endpoint_count, cls, sub, proto, 0});
 }
 
 static void endpoint(std::vector<std::uint8_t>& b,
@@ -58,7 +59,7 @@ int main() {
     // Alternate setting zero without bulk endpoints must not hide a usable
     // alternate setting one for the same MTP interface.
     std::vector<std::uint8_t> alternate{9, 2, 0, 0, 1, 1, 0, 0x80, 50};
-    interface(alternate, 2, 0, 0x06, 0x01, 0x01);
+    interface(alternate, 2, 0, 0x06, 0x01, 0x01, 0);
     interface(alternate, 2, 1, 0x06, 0x01, 0x01);
     endpoint(alternate, 0x05, 2, 64);
     endpoint(alternate, 0x86, 2, 64);
@@ -70,7 +71,7 @@ int main() {
     assert(found.alternate_setting == 1);
 
     auto no_bulk = std::vector<std::uint8_t>{9, 2, 0, 0, 1, 1, 0, 0x80, 50};
-    interface(no_bulk, 3, 0, 0x06, 0x01, 0x01);
+    interface(no_bulk, 3, 0, 0x06, 0x01, 0x01, 0);
     const auto no_bulk_size = static_cast<std::uint16_t>(no_bulk.size());
     no_bulk[2] = static_cast<std::uint8_t>(no_bulk_size);
     no_bulk[3] = static_cast<std::uint8_t>(no_bulk_size >> 8);
