@@ -22,13 +22,13 @@ The target is a PS5 homebrew ELF/payload, not a desktop program, Android app, or
 
 ## Latest verified CI (2026-12-19)
 
-All three workflows passed on commit `06ce3e3cc89401c93fc992e1706b7bd1b77b5eeb`:
+Host tests and PS5 SDK probes passed on commit `61793648f19950b18ab60ede5e10c89c707dae04`. The full Payload SDK build passed on `725e2476f3537eb4bc593cd51ef7bb742bbf2d82`, which contains the same production USB adapter code; later commits only expanded tests and documentation:
 
 | Workflow | Result | Run |
 |---|---:|---|
-| Host tests | 40/40 passed, including the USB FS mock suite | [Run 50418191965](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50418191965) |
-| PS5 SDK POSIX/MTP probes | Passed; six probe ELF artifacts uploaded | [Run 50415571090](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50415571090) |
-| Full PS5 Payload SDK build | Passed; GUI and diagnostic ELF artifacts uploaded | [Run 50415571063](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50415571063) |
+| Host tests | 40/40 passed, including the USB FS mock suite | [Run 50418364288](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50418364288) |
+| PS5 SDK POSIX/MTP probes | Passed; six probe ELF artifacts uploaded | [Run 50418364256](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50418364256) |
+| Full PS5 Payload SDK build | Passed; GUI and diagnostic ELF artifacts uploaded | [Run 50418187150](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50418187150) |
 
 The host USB FS mock compiles the production bulk adapter against the pinned SDK ABI subset and covers negotiated endpoint limits, short reads, writes, partial-open cleanup, and timeout poisoning. It does not emulate the PS5 USB kernel or prove physical-device behavior; see [host validation scope](docs/ps5-usb-fs-host-validation.md).
 
