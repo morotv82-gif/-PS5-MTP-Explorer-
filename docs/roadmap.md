@@ -69,17 +69,19 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - The PS5-specific `Ps5UgenMtpTransport` adapter compiled and linked. It enumerates host-mode devices, selects a Still Image/MTP interface with valid bulk IN/OUT endpoints, opens the interface alternate setting when needed, opens both bulk endpoints, and exposes blocking bulk callbacks with 10-second timeouts and error/disconnect mapping. It does not automatically detach a kernel driver.
 - GitHub Actions PS5 SDK run #51 (run ID `50428197913`, commit `5211a70f284f9087d589423eaa240fffabb2d1e3`) passed with the MTP metadata diagnostic linked into the ELF.
 - GitHub Actions PS5 SDK run #58 (run ID `50428323787`, commit `1207add674695130105107b75be15c5722cd248f`) passed after adding a bounded MTP root-directory listing to the diagnostic.
-- GitHub Actions PS5 SDK run #74 (run ID `50428853610`, commit `0c3755bd600f1134a9b94ece89e399cbd9a27a63`) passed after linking `PosixFileSystemProvider` into the diagnostic ELF and expanding the POSIX probe to compile/link `fstatat`, `fdopendir`, `faccessat`, `linkat`, `renameat`, `unlinkat`, and `fsync` as well as the earlier rooted-open functions. It verified and uploaded [the latest diagnostic ELF](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50428853610/artifacts/17284498511).
+- GitHub Actions PS5 SDK run #74 (run ID `50428853610`, commit `0c3755bd600f1134a9b94ece89e399cbd9a27a63`) passed after linking `PosixFileSystemProvider` into the diagnostic ELF and expanding the POSIX probe to compile/link `fstatat`, `fdopendir`, `faccessat`, `linkat`, `renameat`, `unlinkat`, and `fsync` as well as the earlier rooted-open functions.
+- GitHub Actions PS5 SDK run #78 (run ID `50429055960`, commit `4c4bb7305470bcba75747b7ccc0056f90e04f799`) passed after adding the FreeBSD `getmntinfo(MNT_NOWAIT)` mount-table API to the compile/link probe and diagnostic ELF. The payload now reports up to eight mounted paths, filesystem types, read-only flags, and basic read/write access checks without registering or modifying any mount. It verified and uploaded [the latest diagnostic ELF](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50429055960/artifacts/17284938798).
 
 ### What the diagnostic ELF now does
 
 When run on a compatible PS5 payload loader, the diagnostic:
 1. Checks whether `/dev/usbctl` and `/dev/usb` exist and are accessible.
-2. Uses the FreeBSD UGEN backend to enumerate USB devices and read configuration descriptors.
-3. Counts host-mode devices and Still Image/MTP interfaces with bulk IN and OUT endpoints.
-4. Attempts to open the selected MTP bulk endpoints without detaching a kernel driver.
-5. Attempts an MTP session and requests DeviceInfo, StorageIDs, and StorageInfo for the first storage.
-6. Requests the root directory's ObjectHandles and ObjectInfo metadata, bounded by the core's 4,096-entry limit.
+2. Uses `getmntinfo(MNT_NOWAIT)` to report up to eight mount points, filesystem types, read-only flags, and read/write access checks.
+3. Uses the FreeBSD UGEN backend to enumerate USB devices and read configuration descriptors.
+4. Counts host-mode devices and Still Image/MTP interfaces with bulk IN and OUT endpoints.
+5. Attempts to open the selected MTP bulk endpoints without detaching a kernel driver.
+6. Attempts an MTP session and requests DeviceInfo, StorageIDs, and StorageInfo for the first storage.
+7. Requests the root directory's ObjectHandles and ObjectInfo metadata, bounded by the core's 4,096-entry limit.
 
 It does **not** read file contents, upload files, delete files, or modify phone files. The adapter and metadata/root-listing diagnostic have passed compile/link checks only; the ELF has not yet been run on a PS5.
 
@@ -87,10 +89,10 @@ These results establish compiler, header, and link compatibility for the tested 
 
 ### Remaining work
 
-1. Run the diagnostic ELF on the actual PS5 with an Android phone connected in MTP/File Transfer mode; record the notification results for device nodes, enumeration, endpoint opening, MTP session, storage metadata, and root listing.
+1. Run the diagnostic ELF on the actual PS5 with an Android phone connected in MTP/File Transfer mode; record the mount table, device-node access, enumeration, endpoint opening, MTP session, storage metadata, and root listing.
 2. If the root listing succeeds, verify the returned names and handles against the phone's visible storage.
-3. Test one small download, then one disposable test-file upload, with cancellation and disconnect handling.
-4. Register only console-verified internal/external mount paths with `PosixFileSystemProvider`; verify directory access, read/write permissions, and whether the target filesystems support the provider's exclusive `linkat` publication and atomic replacement behavior.
+3. Select only verified internal/external mount paths and register them with `PosixFileSystemProvider`; confirm read/write permissions and whether each filesystem supports exclusive `linkat` publication and atomic replacement.
+4. Test one small download, then one disposable test-file upload, with cancellation and disconnect handling.
 5. Connect the MTP session and local filesystem provider to the application lifecycle, then add the controller UI, transfer queue screen, and controller input.
 
 See [the PS5 runtime diagnostic procedure](ps5-runtime-test.md) before running the ELF. The generic POSIX filesystem provider is implemented and passed host sanitizer tests plus PS5 SDK compile/link checks, but no PS5 storage root is registered until its path and permissions are verified on-console. The project is **not yet ready for user file transfers or final console validation**. The latest artifact is a diagnostic payload, not the finished file manager. Runtime USB/MTP and storage access remain unverified until the diagnostic is run on the console.
