@@ -31,10 +31,10 @@ bool has_mtp_bulk_altsetting(const libusb20_interface& iface) {
     bool bulk_out = false;
     for (std::uint8_t i = 0; i < iface.num_endpoints; ++i) {
         const auto& endpoint = iface.endpoints[i].desc;
-        if ((endpoint.bmAttributes & 0x03) != UE_BULK) {
+        if ((endpoint.bmAttributes & 0x03) != 0x02) {
             continue;
         }
-        if ((endpoint.bEndpointAddress & UE_DIR_IN) != 0) {
+        if ((endpoint.bEndpointAddress & 0x80) != 0) {
             bulk_in = true;
         } else {
             bulk_out = true;
