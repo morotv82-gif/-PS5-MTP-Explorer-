@@ -137,8 +137,10 @@ int main() {
     bool device_info_ok = false;
     bool storage_ids_ok = false;
     bool storage_info_ok = false;
+    bool root_listing_ok = false;
     std::size_t device_info_bytes = 0;
     std::size_t storage_count = 0;
+    std::size_t root_entry_count = 0;
     unsigned long long storage_capacity_mib = 0;
     unsigned long long storage_free_mib = 0;
     std::string usb_open_error;
@@ -173,6 +175,15 @@ int main() {
                         storage_count = storage_ids.size();
 
                         if (!storage_ids.empty()) {
+                            std::vector<mtp_explorer::FileEntry> root_entries;
+                            const mtp_explorer::Status root_status =
+                                session.list_directory(storage_ids.front(), 0, root_entries);
+                            root_listing_ok = root_status.ok();
+                            root_entry_count = root_entries.size();
+                            if (!root_status.ok()) {
+                                mtp_error = root_status.message;
+                            }
+
                             std::vector<std::uint8_t> storage_info_data;
                             const mtp_explorer::Status storage_status =
                                 session.get_storage_info_data(
@@ -229,8 +240,9 @@ int main() {
         "Bulk endpoints opened: %s\n"
         "MTP session: %s, DeviceInfo: %s (%zu bytes)\n"
         "StorageIDs: %s (%zu), StorageInfo: %s\n"
+        "Root listing: %s (%zu entries)\n"
         "First storage: %llu MiB total, %llu MiB free\n"
-        "No file objects were read or written. Error: %.220s",
+        "No file contents were read or written. Error: %.220s",
         usbctl_exists ? "present" : "missing",
         usbctl_readable ? "readable" : "not readable",
         usb_dir_exists ? "present" : "missing",
@@ -247,6 +259,8 @@ int main() {
         storage_ids_ok ? "OK" : "failed",
         storage_count,
         storage_info_ok ? "OK" : "failed",
+        root_listing_ok ? "OK" : "failed",
+        root_entry_count,
         storage_capacity_mib,
         storage_free_mib,
         mtp_error.empty() ? usb_open_error.c_str() : mtp_error.c_str());
