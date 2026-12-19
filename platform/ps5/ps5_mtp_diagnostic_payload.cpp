@@ -42,7 +42,7 @@ int main() {
                 connection.device.configuration_index,
                 connection.device.interface_number,
                 connection.device.interface_index,
-                connection.device.claimed ? "yes" : "no");
+                connection.device.claimed ? "ioctl-success" : "unsupported-or-not-claimed");
     std::printf("  Bulk IN=0x%02x (%u-byte max packet), OUT=0x%02x (%u-byte max packet)\n",
                 connection.device.bulk_in_endpoint,
                 connection.device.bulk_in_max_packet_size,
