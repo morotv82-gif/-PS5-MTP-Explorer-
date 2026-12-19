@@ -10,12 +10,13 @@
 
 namespace {
 
-usb_fs_endpoint* g_endpoints = nullptr;
+struct usb_fs_endpoint* g_endpoints = nullptr;
 int g_open_count = 0;
 int g_close_count = 0;
 int g_uninit_count = 0;
 int g_stop_count = 0;
 int g_complete_busy_count = 0;
+uint8_t g_active_endpoint = 0;
 int g_poll_timeout = 0;
 int g_fail_second_open = 0;
 uint32_t g_reported_max_bufsize = 65536;
@@ -30,6 +31,7 @@ void reset_fake() {
     g_uninit_count = 0;
     g_stop_count = 0;
     g_complete_busy_count = 0;
+    g_active_endpoint = 0;
     g_poll_timeout = 0;
     g_fail_second_open = 0;
     g_reported_max_bufsize = 65536;
@@ -80,6 +82,7 @@ extern "C" int mtp_usb_test_ioctl(int fd, unsigned long request, ...) {
             errno = EINVAL;
             return -1;
         }
+        g_active_endpoint = start->ep_index;
         auto& endpoint = g_endpoints[start->ep_index];
         if (!endpoint.ppBuffer || !endpoint.pLength) {
             errno = EFAULT;
@@ -109,7 +112,7 @@ extern "C" int mtp_usb_test_ioctl(int fd, unsigned long request, ...) {
             errno = EBUSY;
             return -1;
         }
-        complete->ep_index = 0;
+        complete->ep_index = g_active_endpoint;
         return 0;
     }
     if (request == USB_FS_STOP) {
