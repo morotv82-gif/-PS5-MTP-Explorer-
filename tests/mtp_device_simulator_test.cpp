@@ -365,6 +365,30 @@ int main() {
     assert(bytes_read == 0);
     reader.reset();
 
+    // Exercise streamed download of a larger object using bounded caller
+    // buffers and short transport reads, then compare every received byte.
+    std::vector<uint8_t> large_download_bytes(256u * 1024u);
+    for (size_t i = 0; i < large_download_bytes.size(); ++i)
+        large_download_bytes[i] = static_cast<uint8_t>((i * 19u + 23u) & 0xffu);
+    device.file_bytes = large_download_bytes;
+    device.max_read_chunk = 4096;
+    std::unique_ptr<FileReader> large_reader;
+    assert(provider.open_read(roots[0].id, "simulated-save.dat", large_reader).ok());
+    std::vector<uint8_t> downloaded_bytes;
+    downloaded_bytes.reserve(large_download_bytes.size());
+    uint8_t download_buffer[8192]{};
+    for (;;) {
+        size_t count = 0;
+        assert(large_reader->read(download_buffer, sizeof(download_buffer), count).ok());
+        if (count == 0) break;
+        downloaded_bytes.insert(downloaded_bytes.end(), download_buffer,
+                                download_buffer + count);
+    }
+    assert(downloaded_bytes == large_download_bytes);
+    large_reader.reset();
+    device.file_bytes = {'P','S','5','-','M','T','P','-','S','I','M','U','L','A','T','O','R'};
+    device.max_read_chunk = 7;
+
     // Upload a second file through the production AtomicFileWriter path.
     const std::vector<uint8_t> upload_bytes{
         'U','P','L','O','A','D','-','O','K'
