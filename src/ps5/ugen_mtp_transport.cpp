@@ -164,9 +164,9 @@ Status Ps5UgenMtpTransport::open_first_mtp_device() {
              libusb20_be_device_foreach(impl_->backend, nullptr);
          candidate != nullptr;
          candidate = libusb20_be_device_foreach(impl_->backend, candidate)) {
-        usb_device_info info {};
-        if (libusb20_dev_get_info(candidate, &info) != 0 ||
-            info.udi_mode != USB_MODE_HOST) {
+        // Backend enumeration records the mode before closing the device node.
+        // libusb20_dev_get_info() requires an opened handle, so use the cached mode.
+        if (libusb20_dev_get_mode(candidate) != LIBUSB20_MODE_HOST) {
             continue;
         }
 
