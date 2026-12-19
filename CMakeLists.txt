@@ -37,6 +37,7 @@ target_compile_features(mtp_explorer_core PUBLIC cxx_std_17)
 
 if(MTP_EXPLORER_BUILD_PS5_POSIX_PROBE)
     add_executable(ps5_sdk_posix_probe tests/ps5_sdk_posix_probe.cpp)
+    add_executable(ps5_sdk_usb_ioctl_probe tests/ps5_sdk_usb_ioctl_probe.cpp)
 endif()
 
 if(MTP_EXPLORER_BUILD_PS5_PAYLOAD)
