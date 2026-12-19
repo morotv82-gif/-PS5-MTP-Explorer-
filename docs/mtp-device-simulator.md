@@ -28,6 +28,13 @@ a phone or PS5.
   - Mark the previous transport generation's object handle as stale.
   - Require explicit cleanup review and verify that no `DeleteObject` is
     sent with the stale handle.
+- Simulate a full application-process restart after a disconnected upload:
+  - Persist the pending object record through the production journal.
+  - Destroy the provider and journal objects without running cleanup.
+  - Recreate the journal/provider against the same directory and reconnect.
+  - Verify that the pending record is restored and requires user confirmation.
+  - Confirm that retiring the stale record writes a durable cleared snapshot
+    without issuing `DeleteObject` against the possibly reused handle.
 
 ## Important limits
 
