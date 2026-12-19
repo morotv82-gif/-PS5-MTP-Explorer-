@@ -96,7 +96,11 @@ int main() {
     std::size_t config_readable_count = 0;
     std::size_t mtp_candidate_count = 0;
 
-    libusb20_backend* backend = libusb20_be_alloc_ugen20();
+    libusb20_backend* backend = nullptr;
+    if (usbctl_exists && usb_dir_exists && usb_dir_is_directory &&
+        usbctl_readable && usb_dir_readable) {
+        backend = libusb20_be_alloc_ugen20();
+    }
     if (backend != nullptr) {
         for (libusb20_device* device =
                  libusb20_be_device_foreach(backend, nullptr);
