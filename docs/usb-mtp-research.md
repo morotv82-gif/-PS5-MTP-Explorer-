@@ -74,13 +74,13 @@ Primary upstream references:
 - [FreeBSD libusb20 UGEN backend](https://github.com/freebsd/freebsd-src/blob/main/lib/libusb/libusb20_ugen20.c)
 - [FreeBSD libusb20 core](https://github.com/freebsd/freebsd-src/blob/main/lib/libusb/libusb20.c)
 
-Compatibility warning: these references are current FreeBSD source, while the PS5 Payload SDK toolchain declares a FreeBSD 9 target and the PS5 kernel is modified. We must compare the exact ioctl ABI and structure layouts shipped in the PS5 SDK against the backend source before compiling or using it. A FreeBSD userland library must not be copied or linked blindly.
+Compatibility warning: these references are FreeBSD 11.4 userland source, while the PS5 Payload SDK toolchain declares a FreeBSD 9 target and the PS5 kernel is modified. The project has compiled the backend against the SDK's shipped headers, but that does not prove the runtime ioctl ABI or kernel behavior matches. A FreeBSD userland library must not be assumed to work until tested on the console.
 
 Next USB proof steps:
-1. Verify whether the PS5 runtime exposes `/dev/usbctl`, `/dev/usb`, or `/dev/ugen*` to the payload without privilege escalation.
-2. Compare the SDK's USB ioctl definitions and structures with the selected FreeBSD backend revision.
-3. Build the smallest read-only enumeration probe; do not claim interfaces or issue bulk writes yet.
-4. Only after enumeration succeeds, test interface claim/alternate-setting and bulk IN/OUT with a disposable device and explicit timeout handling.
+1. Run the read-only enumeration and MTP metadata diagnostic on the actual PS5.
+2. Record whether the expected device nodes are present and accessible, and whether UGEN enumeration returns the connected Android phone.
+3. Confirm that both bulk endpoints open and that OpenSession, GetDeviceInfo, GetStorageIDs, and GetStorageInfo succeed.
+4. Only after those checks pass, add bounded directory listing and disposable-file download/upload tests.
 
 ## Vendored FreeBSD 11.4 libusb20 compile milestone
 
@@ -88,7 +88,7 @@ The project now vendors the FreeBSD `releng/11.4` libusb20 userland implementati
 
 The optional CMake target `MTP_EXPLORER_BUILD_PS5_LIBUSB20=ON` builds a separate static archive, `libps5_libusb20.a`. GitHub Actions PS5 SDK run #24 (19 Dec 2026) successfully compiled all three C sources and created that archive, while also producing the separate diagnostic ELF and passing the POSIX and USB ioctl header probes.
 
-This is a meaningful compile milestone, **not yet a concrete MTP transport**:
+This is a meaningful compile milestone for a **candidate PS5 UGEN MTP transport**, but runtime functionality is still unverified:
 - The archive is now linked into the diagnostic ELF, and `Ps5UgenMtpTransport` is compiled and linked against it.
 - The adapter selects host-mode MTP interfaces, validates bulk IN/OUT endpoints, opens both endpoint transfers, and exposes blocking callbacks with timeouts and disconnect/error mapping. It does not automatically detach a kernel driver.
 - The diagnostic ELF now checks `/dev/usbctl` and `/dev/usb`, enumerates devices and MTP descriptors, attempts to open the bulk endpoints, opens an MTP session, and requests DeviceInfo, StorageIDs, and StorageInfo for the first storage.
