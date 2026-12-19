@@ -33,7 +33,7 @@ the 12 commits since that full build changed only `README.md`,
 
 | Workflow | Result | Run |
 |---|---:|---|
-| Host tests | 41/41 passed, including simulated mid-upload USB disconnect and stale-handle recovery | [Run 50421286413](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50421286413) |
+| Host tests | 41/41 passed, including mid-upload USB disconnect, process-restart journal recovery, and stale-handle safety | [Run 50421286413](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50421286413) |
 | PS5 SDK POSIX/MTP probes | Passed; six probe ELF artifacts uploaded | [Run 50421286378](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50421286378) |
 | Full PS5 Payload SDK build | Passed; GUI and diagnostic ELF artifacts uploaded; production sources unchanged since this build | [Run 50419484069](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50419484069) |
 
