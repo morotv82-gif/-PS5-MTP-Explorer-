@@ -565,5 +565,84 @@ int main() {
         ".ps5-mtp-upload-journal", 0) == 0);
     assert(::close(journal_directory_fd) == 0);
     assert(::rmdir(journal_directory) == 0);
+
+    // Corrupt durable recovery state must stop provider operations before any
+    // MTP storage enumeration, upload creation, or remote cleanup command.
+    char corrupt_directory_template[] = "/tmp/mtp-simulator-corrupt-XXXXXX";
+    char* corrupt_directory = ::mkdtemp(corrupt_directory_template);
+    assert(corrupt_directory != nullptr);
+    const int corrupt_directory_fd =
+        ::open(corrupt_directory, O_RDONLY | O_DIRECTORY);
+    assert(corrupt_directory_fd >= 0);
+    const char truncated_record[] = "M";
+    const int corrupt_journal_fd = ::openat(corrupt_directory_fd,
+        ".ps5-mtp-upload-journal", O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+    assert(corrupt_journal_fd >= 0);
+    assert(::write(corrupt_journal_fd, truncated_record,
+                   sizeof(truncated_record) - 1) ==
+           static_cast<ssize_t>(sizeof(truncated_record) - 1));
+    assert(::fsync(corrupt_journal_fd) == 0);
+    assert(::close(corrupt_journal_fd) == 0);
+
+    MtpDeviceSimulator corrupt_device;
+    PendingUploadJournal corrupt_journal(corrupt_directory_fd);
+    MtpWireSession corrupt_session{};
+    mtp_wire_session_init(&corrupt_session,
+        {&corrupt_device, simulator_write, simulator_read});
+    assert(mtp_wire_session_open(&corrupt_session).ok());
+    uint32_t corrupt_storage_ids[4]{};
+    uint32_t corrupt_object_handles[16]{};
+    uint8_t corrupt_dataset_memory[4096]{};
+    MtpWireBrowser corrupt_browser{};
+    assert(mtp_wire_browser_init(&corrupt_browser, &corrupt_session,
+        corrupt_storage_ids, 4, corrupt_object_handles, 16,
+        corrupt_dataset_memory, sizeof(corrupt_dataset_memory)).ok());
+    MtpWireFileSystemProvider corrupt_provider(
+        corrupt_browser, &corrupt_journal, true);
+
+    std::vector<StorageRoot> corrupt_roots;
+    const Status corrupt_enumeration = corrupt_provider.enumerate_roots(corrupt_roots);
+    assert(!corrupt_enumeration.ok());
+    assert(corrupt_enumeration.code == ErrorCode::ProtocolError);
+    assert(corrupt_enumeration.message.find("truncated record") != std::string::npos);
+    assert(corrupt_roots.empty());
+
+    std::unique_ptr<AtomicFileWriter> blocked_writer;
+    const Status blocked_upload =
+        corrupt_provider.create_atomic_writer(std::to_string(kStorageId), blocked_writer);
+    assert(!blocked_upload.ok());
+    assert(blocked_upload.code == ErrorCode::ProtocolError);
+    assert(blocked_writer == nullptr);
+    const Status blocked_cleanup = corrupt_provider.retry_pending_upload_cleanup();
+    assert(!blocked_cleanup.ok());
+    assert(blocked_cleanup.code == ErrorCode::ProtocolError);
+
+    // Only OpenSession has reached the simulated device. In particular, neither
+    // SendObjectInfo nor DeleteObject may be emitted using untrusted journal data.
+    assert(corrupt_device.commands_seen == 1);
+    assert(corrupt_device.send_object_info_count == 0);
+    assert(corrupt_device.send_object_count == 0);
+    assert(corrupt_device.delete_object_count == 0);
+    assert(!corrupt_device.disconnected);
+    assert(mtp_wire_session_close(&corrupt_session).ok());
+
+    struct stat corrupt_journal_info{};
+    assert(::fstatat(corrupt_directory_fd, ".ps5-mtp-upload-journal",
+                     &corrupt_journal_info, AT_SYMLINK_NOFOLLOW) == 0);
+    assert(corrupt_journal_info.st_size ==
+           static_cast<off_t>(sizeof(truncated_record) - 1));
+    const int verify_corrupt_fd = ::openat(corrupt_directory_fd,
+        ".ps5-mtp-upload-journal", O_RDONLY | O_NOFOLLOW);
+    assert(verify_corrupt_fd >= 0);
+    char preserved_corrupt_record[2]{};
+    assert(::read(verify_corrupt_fd, preserved_corrupt_record,
+                  sizeof(preserved_corrupt_record)) == 1);
+    assert(::close(verify_corrupt_fd) == 0);
+    assert(preserved_corrupt_record[0] == truncated_record[0]);
+
+    assert(::unlinkat(corrupt_directory_fd,
+        ".ps5-mtp-upload-journal", 0) == 0);
+    assert(::close(corrupt_directory_fd) == 0);
+    assert(::rmdir(corrupt_directory) == 0);
     return 0;
 }
