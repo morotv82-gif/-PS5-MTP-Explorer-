@@ -148,7 +148,7 @@ int main() {
     assert(::fsync(corrupt_fd) == 0);
     assert(::close(corrupt_fd) == 0);
 
-    std::string corrupt_snapshot(static_cast<std::size_t>(corrupt_info.st_size), '\\0');
+    std::string corrupt_snapshot(static_cast<std::size_t>(corrupt_info.st_size), '\0');
     corrupt_fd = ::openat(directory_fd, ".ps5-mtp-upload-journal", O_RDONLY | O_NOFOLLOW);
     assert(corrupt_fd >= 0);
     assert(::read(corrupt_fd, &corrupt_snapshot[0], corrupt_snapshot.size()) ==
@@ -168,7 +168,7 @@ int main() {
     }
     corrupt_fd = ::openat(directory_fd, ".ps5-mtp-upload-journal", O_RDONLY | O_NOFOLLOW);
     assert(corrupt_fd >= 0);
-    std::string after_failed_append(corrupt_snapshot.size(), '\\0');
+    std::string after_failed_append(corrupt_snapshot.size(), '\0');
     assert(::read(corrupt_fd, &after_failed_append[0], after_failed_append.size()) ==
            static_cast<ssize_t>(after_failed_append.size()));
     assert(::close(corrupt_fd) == 0);
