@@ -74,8 +74,8 @@ These results establish compiler, header, and link compatibility for the tested 
 
 ### Remaining work
 
-1. Implement a narrow PS5 USB Host adapter around the compiled UGEN backend, with explicit device selection, interface/alternate-setting handling, bulk IN/OUT, bounded timeouts, and disconnect/error mapping.
-2. Add a read-only runtime diagnostic for USB device-node availability and enumeration; verify it on the actual console before enabling interface detachment or transfers.
+1. Run the existing read-only UGEN/descriptor diagnostic on the actual PS5 and record device-node access, enumerated devices, and MTP bulk-endpoint candidates.
+2. If enumeration works, implement a narrow PS5 USB Host adapter around the compiled UGEN backend, with explicit device selection, interface/alternate-setting handling, bulk IN/OUT, bounded timeouts, and disconnect/error mapping.
 3. Connect the adapter to the existing `MtpTransport` and test Android MTP DeviceInfo, StorageIDs, and directory listing.
 4. Implement the concrete PS5 `FileSystemProvider`: trusted storage-root acquisition, permissions, safe temporary-file creation, commit-time collision checks, and atomic publication where supported.
 5. Add the real MTP payload lifecycle, controller UI, transfer queue screen, and controller input.
