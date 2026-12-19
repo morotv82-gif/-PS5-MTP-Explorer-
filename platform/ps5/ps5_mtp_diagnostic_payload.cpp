@@ -33,6 +33,21 @@ int main() {
         return 10;
     }
     std::printf("MTP session opened on %s\n", connection.device.device_path);
+    std::printf("  USB VID:PID %04x:%04x class=%02x/%02x/%02x\n",
+                connection.device.vendor_id, connection.device.product_id,
+                connection.device.device_class,
+                connection.device.device_subclass,
+                connection.device.device_protocol);
+    std::printf("  Configuration=%d interface=%d index=%d claimed=%s\n",
+                connection.device.configuration_index,
+                connection.device.interface_number,
+                connection.device.interface_index,
+                connection.device.claimed ? "yes" : "no");
+    std::printf("  Bulk IN=0x%02x (%u-byte max packet), OUT=0x%02x (%u-byte max packet)\n",
+                connection.device.bulk_in_endpoint,
+                connection.device.bulk_in_max_packet_size,
+                connection.device.bulk_out_endpoint,
+                connection.device.bulk_out_max_packet_size);
 
     mtp_explorer::MtpWireStatus wire = mtp_explorer::mtp_wire_browser_init(
         &browser, &connection.session,
