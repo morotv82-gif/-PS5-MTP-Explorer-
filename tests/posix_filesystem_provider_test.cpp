@@ -61,7 +61,13 @@ int main() {
     write_file(outside_secret, "outside-secret");
     assert(::symlink(outside_path.c_str(), (root_path + "/escape").c_str()) == 0);
 
+    assert(::symlink(root_path.c_str(), (root_path + "/root-link").c_str()) == 0);
     PosixFileSystemProvider provider;
+    assert(!provider.add_root("bad/id", "Invalid ID", StorageKind::Internal,
+                              root_path, true).ok());
+    assert(!provider.add_root("alias", "Symlink root", StorageKind::Internal,
+                              root_path + "/root-link", true).ok());
+    assert(::unlink((root_path + "/root-link").c_str()) == 0);
     assert(provider.add_root("internal", "Internal storage", StorageKind::Internal,
                              root_path, true).ok());
     assert(!provider.add_root("internal", "Duplicate", StorageKind::Internal,
@@ -100,12 +106,22 @@ int main() {
 
     assert(!provider.open_read("internal", "../outside-secret", reader).ok());
     assert(!provider.open_read("internal", "escape/secret.txt", reader).ok());
+    assert(::symlink(outside_secret.c_str(), (subdir + "/final-link").c_str()) == 0);
+    assert(!provider.open_read("internal", "subdir/final-link", reader).ok());
     assert(!provider.open_read("unknown", "subdir/source.txt", reader).ok());
+    assert(provider.create_atomic_writer("internal", writer).ok());
+    assert(!writer->begin("subdir/final-link", 3, true).ok());
+    writer.reset();
+    assert(::unlink((subdir + "/final-link").c_str()) == 0);
 
     std::unique_ptr<AtomicFileWriter> writer;
     assert(provider.create_atomic_writer("internal", writer).ok());
     assert(writer->begin("subdir/new.bin", 4, false).ok());
     assert(::access((subdir + "/new.bin").c_str(), F_OK) != 0);
+    assert(provider.list_directory("internal", "subdir", entries).ok());
+    for (const auto& entry : entries) {
+        assert(entry.name.rfind(".mtp-explorer-tmp-", 0) != 0);
+    }
     std::size_t bytes_written = 0;
     const std::uint8_t first[] = {'A', 'B'};
     const std::uint8_t second[] = {'C', 'D'};
@@ -116,6 +132,15 @@ int main() {
     assert(writer->commit().ok());
     writer.reset();
     assert(read_file(subdir + "/new.bin") == "ABCD");
+
+    assert(provider.create_atomic_writer("internal", writer).ok());
+    assert(writer->begin("subdir/short.bin", 4, false).ok());
+    const std::uint8_t short_payload[] = {'s', 'h', 't'};
+    assert(writer->write(short_payload, sizeof(short_payload), bytes_written).ok());
+    assert(!writer->commit().ok());
+    writer->abort();
+    writer.reset();
+    assert(::access((subdir + "/short.bin").c_str(), F_OK) != 0);
 
     // A no-replace writer must not overwrite a destination that appears
     // after begin() but before commit().
