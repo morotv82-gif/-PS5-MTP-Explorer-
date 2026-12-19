@@ -16,6 +16,7 @@ constexpr uint32_t kStorageId = 0x11223344u;
 constexpr uint32_t kFileHandle = 7u;
 constexpr uint32_t kRootParent = 0xffffffffu;
 constexpr uint16_t kResponseOk = 0x2001;
+constexpr uint16_t kResponseGeneralError = 0x2002;
 constexpr uint16_t kResponseOperationNotSupported = 0x2005;
 constexpr uint16_t kContainerCommand = 1;
 constexpr uint16_t kContainerData = 2;
@@ -109,6 +110,8 @@ public:
     size_t get_object_count{0};
     size_t send_object_info_count{0};
     size_t send_object_count{0};
+    size_t delete_object_count{0};
+    bool reject_next_send_object{false};
     std::vector<uint8_t> uploaded_file_bytes;
     uint32_t uploaded_object_handle{0};
     uint32_t pending_send_info_transaction{0};
@@ -196,7 +199,13 @@ private:
                         host_to_device_.begin() + kMtpContainerHeaderSize,
                         host_to_device_.begin() + length);
                     ++send_object_count;
-                    respond(transaction);
+                    if (reject_next_send_object) {
+                        reject_next_send_object = false;
+                        uploaded_file_bytes.clear();
+                        respond(transaction, kResponseGeneralError);
+                    } else {
+                        respond(transaction);
+                    }
                 } else {
                     return 71;
                 }
@@ -253,6 +262,12 @@ private:
                 pending_send_info_transaction = transaction;
                 break;
             case 0x100d: // SendObject command; DATA container follows.
+                break;
+            case 0x100b: // DeleteObject: used to clean up a rejected upload.
+                ++delete_object_count;
+                uploaded_object_handle = 0;
+                uploaded_file_bytes.clear();
+                respond(transaction);
                 break;
             default:
                 respond(transaction, kResponseOperationNotSupported);
@@ -348,6 +363,24 @@ int main() {
     assert(device.uploaded_filename == "empty-upload.bin");
     assert(device.uploaded_declared_size == 0);
     assert(device.uploaded_file_bytes.empty());
+
+    // A well-formed device rejection after SendObject must trigger remote cleanup.
+    device.reject_next_send_object = true;
+    std::unique_ptr<AtomicFileWriter> rejected_upload_writer;
+    assert(provider.create_atomic_writer(roots[0].id, rejected_upload_writer).ok());
+    assert(rejected_upload_writer->begin("rejected-upload.bin",
+                                         upload_bytes.size(), false).ok());
+    upload_written = 0;
+    assert(rejected_upload_writer->write(upload_bytes.data(), upload_bytes.size(),
+                                         upload_written).ok());
+    assert(upload_written == upload_bytes.size());
+    const Status rejected_upload_status = rejected_upload_writer->commit();
+    assert(!rejected_upload_status.ok());
+    assert(rejected_upload_status.code == ErrorCode::ProtocolError);
+    assert(device.delete_object_count == 1);
+    assert(device.uploaded_object_handle == 0);
+    assert(!provider.has_pending_upload_cleanup());
+    assert(!session.poisoned);
 
     assert(device.get_storage_ids_count == 1);
     assert(device.get_storage_info_count >= 3);
