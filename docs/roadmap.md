@@ -35,7 +35,7 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - GetStorageInfo data request and bounded StorageInfo parser, including UTF-16LE description and volume strings.
 - GetObjectHandles request (storage ID, format, association) and bounded object-handle list parser.
 - GetObjectInfo request and bounded metadata parser for filenames, dates, sizes, formats, dimensions, and parent handles.
-- Transactional directory listing: GetObjectHandles followed by GetObjectInfo for each entry, mapped to provider-neutral file entries.
+- Transactional directory listing: GetObjectHandles followed by GetObjectInfo for each entry, mapped to provider-neutral file entries; enumeration is capped at 4,096 entries and returns `ResourceLimit` rather than issuing an unbounded sequence of follow-up requests.
 - Fake-transport tests covering partial reads/writes, data phase, malformed operation codes, and a 35,000-byte streamed upload.
 - MTP ObjectInfo upload dataset builder with strict UTF-8 validation and UTF-16LE encoding.
 - High-level upload orchestration validates the SendObjectInfo response tuple before streaming SendObject.
@@ -58,7 +58,7 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - The expanded file-transfer tests now cover cancellation after the final data byte, source read failure, destination begin/write failure, and commit failure; every failure after a successful begin must abort the temporary destination.
 
 Still pending:
-- Safe large-directory limits and robust per-entry error policy; GetObjectHandles returns one dataset and no unsupported pagination is assumed.
+- Robust per-entry error policy remains pending. Directories above the current 4,096-entry cap are rejected; pagination is not assumed because GetObjectHandles returns one dataset.
 - Expand fake-transport coverage for upload bridge edge cases and malformed device responses.
 - Implement the concrete PS5 USB Host adapter against a verified runtime API.
 - The inspected PS5SDK `include/sys/fcntl.h` declares `openat` when BSD or POSIX.1-2008 visibility is enabled, while `O_NOFOLLOW` and `O_DIRECTORY` are guarded by `__BSD_VISIBLE`. Added an opt-in `ps5_sdk_posix_probe` target (`-DMTP_EXPLORER_BUILD_PS5_POSIX_PROBE=ON`) that checks those flags and forces link references to `openat`, `dup`, and `close`; it must be built with the actual PS5 SDK toolchain. Header inspection alone is not a successful compatibility test. Runtime behavior still requires target verification.
