@@ -27,7 +27,8 @@ jobs:
           SDK_ROOT="$(find "$RUNNER_TEMP/ps5-payload-sdk" -type f -path '*/bin/prospero-clang' -print -quit | sed 's#/bin/prospero-clang$##')"
           test -n "$SDK_ROOT"
           echo "PS5_PAYLOAD_SDK=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "LLVM_CONFIG=llvm-config-18" >> "$GITHUB_ENV"
+          echo "LLVM_CONFIG=/usr/lib/llvm-18/bin/llvm-config" >> "$GITHUB_ENV"
+          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
 
       - name: Verify SDK compiler
         run: |
