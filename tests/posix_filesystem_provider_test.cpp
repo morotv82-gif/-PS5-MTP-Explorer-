@@ -110,6 +110,7 @@ int main() {
 
     assert(!provider.open_read("internal", "../outside-secret", reader).ok());
     assert(!provider.open_read("internal", "escape/secret.txt", reader).ok());
+    std::unique_ptr<AtomicFileWriter> writer;
     assert(::symlink(outside_secret.c_str(), (subdir + "/final-link").c_str()) == 0);
     assert(!provider.open_read("internal", "subdir/final-link", reader).ok());
     assert(!provider.open_read("unknown", "subdir/source.txt", reader).ok());
@@ -118,7 +119,6 @@ int main() {
     writer.reset();
     assert(::unlink((subdir + "/final-link").c_str()) == 0);
 
-    std::unique_ptr<AtomicFileWriter> writer;
     assert(provider.create_atomic_writer("internal", writer).ok());
     assert(writer->begin("subdir/new.bin", 4, false).ok());
     assert(::access((subdir + "/new.bin").c_str(), F_OK) != 0);
