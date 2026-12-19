@@ -81,7 +81,8 @@ std::vector<uint8_t> object_info_dataset(const std::string& filename,
     put_u32(out, file_size);
     put_u16(out, 0);      // Thumbnail format
     put_u32(out, 0); put_u32(out, 0); put_u32(out, 0);
-    put_u32(out, 0); put_u32(out, 0); put_u32(out, kRootParent);
+    put_u32(out, 0); put_u32(out, 0); put_u32(out, 0);
+    put_u32(out, kRootParent);
     put_u16(out, 0); put_u32(out, 0); put_u32(out, 0);
     put_mtp_string(out, filename);
     put_mtp_string(out, "");
