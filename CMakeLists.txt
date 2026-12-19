@@ -59,6 +59,15 @@ if(MTP_EXPLORER_BUILD_PS5_LIBUSB20)
         C_EXTENSIONS ON
         POSITION_INDEPENDENT_CODE ON
     )
+
+    add_library(ps5_ugen_mtp_transport STATIC
+        src/ps5/ugen_mtp_transport.cpp
+    )
+    target_include_directories(ps5_ugen_mtp_transport PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+    )
+    target_link_libraries(ps5_ugen_mtp_transport PUBLIC ps5_libusb20)
+    target_compile_features(ps5_ugen_mtp_transport PUBLIC cxx_std_17)
 endif()
 
 if(MTP_EXPLORER_BUILD_PS5_PAYLOAD)
@@ -66,7 +75,11 @@ if(MTP_EXPLORER_BUILD_PS5_PAYLOAD)
         message(FATAL_ERROR "The diagnostic PS5 payload requires MTP_EXPLORER_BUILD_PS5_LIBUSB20=ON")
     endif()
     add_executable(ps5_mtp_explorer_payload src/ps5/payload_main.cpp)
-    target_link_libraries(ps5_mtp_explorer_payload PRIVATE mtp_explorer_core ps5_libusb20)
+    target_link_libraries(ps5_mtp_explorer_payload PRIVATE
+        mtp_explorer_core
+        ps5_libusb20
+        ps5_ugen_mtp_transport
+    )
     target_compile_features(ps5_mtp_explorer_payload PRIVATE cxx_std_17)
     set_target_properties(ps5_mtp_explorer_payload PROPERTIES
         OUTPUT_NAME "ps5_mtp_explorer"
