@@ -3,6 +3,7 @@ project(ps5_mtp_explorer_core VERSION 0.1.0 LANGUAGES CXX)
 
 option(MTP_EXPLORER_BUILD_TESTS "Build platform-independent tests" ON)
 option(MTP_EXPLORER_BUILD_PS5_POSIX_PROBE "Build the PS5 SDK POSIX API compile/link probe (requires the PS5 toolchain)" OFF)
+option(MTP_EXPLORER_BUILD_PS5_PAYLOAD "Build the diagnostic PS5 ELF payload (requires the PS5 toolchain)" OFF)
 
 # Host suite covers provider-neutral file operations, conflict planning, and streaming copy integration.
 
@@ -36,6 +37,12 @@ target_compile_features(mtp_explorer_core PUBLIC cxx_std_17)
 
 if(MTP_EXPLORER_BUILD_PS5_POSIX_PROBE)
     add_executable(ps5_sdk_posix_probe tests/ps5_sdk_posix_probe.cpp)
+endif()
+
+if(MTP_EXPLORER_BUILD_PS5_PAYLOAD)
+    add_executable(ps5_mtp_explorer_payload src/ps5/payload_main.cpp)
+    target_link_libraries(ps5_mtp_explorer_payload PRIVATE mtp_explorer_core)
+    target_compile_features(ps5_mtp_explorer_payload PRIVATE cxx_std_17)
 endif()
 
 if(MTP_EXPLORER_BUILD_TESTS)
