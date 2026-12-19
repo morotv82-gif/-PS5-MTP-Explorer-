@@ -28,6 +28,7 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - Transfer coordinator connects queue progress with average speed and ETA snapshots for the active job; platform I/O remains separate.
 - MTP container-header encode/decode with bounded length validation.
 - Callback-based bulk transport contract.
+- Bounded USB configuration-descriptor parser that identifies Still Image/MTP interfaces and their bulk IN/OUT endpoints, including alternate-setting fallback and optional interrupt-IN endpoint capture; this parses descriptors only and does not enumerate USB devices or perform I/O.
 - MTP OpenSession / CloseSession transaction handling.
 - MTP data-in phase for GetDeviceInfo, including Data-container and Response-container validation.
 - Bounded DeviceInfo dataset parser with UTF-16LE validation and UTF-8 conversion.
@@ -51,6 +52,8 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - Architecture and roadmap explicitly target PS5 homebrew.
 
 ## Verification status (19 Dec 2026)
+
+- GitHub Actions run #931 (run ID `50426578717`, commit `3f9639e96bdf2b3fbb84d86375ddcc0cb45f1839`) passed configure, build, all 22 normal CTest targets, a separate AddressSanitizer + UndefinedBehaviorSanitizer build, and all 22 sanitizer CTest targets. Total: 44 successful test executions. The new USB descriptor parser tests include valid MTP endpoint selection, alternate-setting fallback, missing bulk endpoints, truncated configuration lengths, null input, and malformed descriptor lengths.
 
 - GitHub Actions run #914 (run ID `50425486046`) passed configure, build, and all 21 CTest targets after the 4,096-entry directory-limit regression test was added and its fake transport type was corrected.
 - GitHub Actions run #915 (run ID `50425577633`) passed configure, build, all 21 normal CTest targets, a separate AddressSanitizer + UndefinedBehaviorSanitizer build, and all 21 sanitizer CTest targets. Total: 42 successful test executions across normal and sanitizer configurations.
