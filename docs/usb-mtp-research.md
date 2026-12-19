@@ -91,8 +91,8 @@ The optional CMake target `MTP_EXPLORER_BUILD_PS5_LIBUSB20=ON` builds a separate
 This is a meaningful compile milestone for a **candidate PS5 UGEN MTP transport**, but runtime functionality is still unverified:
 - The archive is now linked into the diagnostic ELF, and `Ps5UgenMtpTransport` is compiled and linked against it.
 - The adapter selects host-mode MTP interfaces, validates bulk IN/OUT endpoints, opens both endpoint transfers, and exposes blocking callbacks with timeouts and disconnect/error mapping. It does not automatically detach a kernel driver.
-- The diagnostic ELF now checks `/dev/usbctl` and `/dev/usb`, enumerates devices and MTP descriptors, attempts to open the bulk endpoints, opens an MTP session, and requests DeviceInfo, StorageIDs, and StorageInfo for the first storage.
-- GitHub Actions PS5 SDK run #51 passed the SDK build and ELF verification after adding the metadata diagnostic. The artifact is linked from the roadmap.
-- No on-console run has yet confirmed that the device nodes, ioctl ABI, endpoint open, or MTP transactions work on the PS5.
+- The diagnostic ELF now checks `/dev/usbctl` and `/dev/usb`, enumerates devices and MTP descriptors, attempts to open the bulk endpoints, opens an MTP session, requests DeviceInfo/StorageIDs/StorageInfo, and requests a bounded root-directory listing through ObjectHandles and ObjectInfo.
+- GitHub Actions PS5 SDK run #58 passed the SDK build and ELF verification after adding the root-listing metadata diagnostic. The artifact is linked from the roadmap.
+- No on-console run has yet confirmed that the device nodes, ioctl ABI, endpoint open, MTP transactions, or directory listing work on the PS5.
 
-The next step is to run the diagnostic ELF on the target PS5 with an Android phone in MTP/File Transfer mode. The diagnostic does not read or write file objects; only after its results are known should we add root-directory listing and file-transfer tests.
+The next step is to run the diagnostic ELF on the target PS5 with an Android phone in MTP/File Transfer mode. The diagnostic does not read or write file contents; only after its results are known should we add disposable-file download and upload tests.
