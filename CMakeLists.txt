@@ -1,9 +1,10 @@
 cmake_minimum_required(VERSION 3.16)
-project(ps5_mtp_explorer_core VERSION 0.1.0 LANGUAGES CXX)
+project(ps5_mtp_explorer_core VERSION 0.1.0 LANGUAGES C CXX)
 
 option(MTP_EXPLORER_BUILD_TESTS "Build platform-independent tests" ON)
 option(MTP_EXPLORER_BUILD_PS5_POSIX_PROBE "Build the PS5 SDK POSIX API compile/link probe (requires the PS5 toolchain)" OFF)
 option(MTP_EXPLORER_BUILD_PS5_PAYLOAD "Build the diagnostic PS5 ELF payload (requires the PS5 toolchain)" OFF)
+option(MTP_EXPLORER_BUILD_PS5_LIBUSB20 "Build the vendored FreeBSD 11.4 libusb20 UGEN backend (requires the PS5 SDK)" OFF)
 
 # Host suite covers provider-neutral file operations, conflict planning, and streaming copy integration.
 
@@ -38,6 +39,26 @@ target_compile_features(mtp_explorer_core PUBLIC cxx_std_17)
 if(MTP_EXPLORER_BUILD_PS5_POSIX_PROBE)
     add_executable(ps5_sdk_posix_probe tests/ps5_sdk_posix_probe.cpp)
     add_executable(ps5_sdk_usb_ioctl_probe tests/ps5_sdk_usb_ioctl_probe.cpp)
+endif()
+
+if(MTP_EXPLORER_BUILD_PS5_LIBUSB20)
+    # FreeBSD 11.4 libusb20 implementation; SDK headers are from the same ABI era.
+    # This only builds the userland backend. Device nodes/ioctl availability on PS5
+    # remain runtime questions and are not implied by successful compilation.
+    add_library(ps5_libusb20 STATIC
+        third_party/freebsd_libusb20/libusb20.c
+        third_party/freebsd_libusb20/libusb20_desc.c
+        third_party/freebsd_libusb20/libusb20_ugen20.c
+    )
+    target_include_directories(ps5_libusb20 PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/freebsd_libusb20
+    )
+    set_target_properties(ps5_libusb20 PROPERTIES
+        C_STANDARD 99
+        C_STANDARD_REQUIRED ON
+        C_EXTENSIONS ON
+        POSITION_INDEPENDENT_CODE ON
+    )
 endif()
 
 if(MTP_EXPLORER_BUILD_PS5_PAYLOAD)
