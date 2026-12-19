@@ -231,6 +231,20 @@ endif()
 if(MTP_EXPLORER_BUILD_TESTS)
     enable_testing()
 
+    # Compile the production PS5 USB FS bulk adapter against a narrow ABI mock.
+    # This exercises ioctl sequencing and cleanup on the host without pretending
+    # to validate PS5 kernel/device-node runtime behavior.
+    add_executable(ps5_usb_fs_bulk_test
+        tests/ps5_usb_fs_bulk_test.cpp
+        platform/ps5/ps5_usb_fs_bulk.cpp
+    )
+    target_include_directories(ps5_usb_fs_bulk_test PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/fakes
+        ${CMAKE_CURRENT_SOURCE_DIR}/platform/ps5
+    )
+    target_compile_definitions(ps5_usb_fs_bulk_test PRIVATE MTP_EXPLORER_USB_FS_TESTING=1)
+    add_test(NAME ps5_usb_fs_bulk_test COMMAND ps5_usb_fs_bulk_test)
+
     add_executable(transfer_job_test tests/transfer_job_test.cpp)
     target_link_libraries(transfer_job_test PRIVATE mtp_explorer_core)
     add_test(NAME transfer_job_test COMMAND transfer_job_test)
