@@ -19,7 +19,7 @@ int main() {
     OpenAtFunction open_at = &::openat;
 
     // Keep references to descriptor APIs used by the rooted filesystem helper.
-    const int (*duplicate_fd)(int) = &::dup;
+    int (*duplicate_fd)(int) = &::dup;
     int (*close_fd)(int) = &::close;
 
     (void)open_at;
