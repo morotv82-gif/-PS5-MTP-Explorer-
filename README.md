@@ -22,10 +22,13 @@ The target is a PS5 homebrew ELF/payload, not a desktop program, Android app, or
 
 ## Latest verified CI (2026-12-19)
 
-The latest host test suite passed **41/41 tests** on commit
-`c3ccdc09686dfd9e973e0fa546d9dff0e66f24d6`. This includes corrupt/torn journal
-records, checksum and invalid-header rejection, FIFO/non-directory path
-rejection, and fail-closed provider behavior. The PS5 SDK POSIX/MTP probe
+The latest host test suite passed **42/42 tests** on commit
+`b3dbbf2171415804dc2fd3bdfe9e1cd201deae48`. This includes deterministic
+fault injection for interrupted/partial writes, EINTR retry, file and directory
+fsync failures, close and rename failures, plus a 256 KiB MTP upload roundtrip
+verified byte-for-byte. Existing coverage includes corrupt/torn journal records,
+checksum and invalid-header rejection, FIFO/non-directory path rejection, and
+fail-closed provider behavior. The PS5 SDK POSIX/MTP probe
 workflow passed on commit `3034478c42607ac2106075ce38cdcdf146f38b4c` and
 uploaded six probe ELF artifacts. The full GUI and diagnostic PS5 Payload SDK
 build passed on commit `7c1bcceeb3d74c3a03ac97f47a4eaa78fd6cd22e`, which
@@ -33,12 +36,13 @@ includes the journal open-flag hardening.
 
 | Workflow | Result | Run |
 |---|---:|---|
-| Host tests | 41/41 passed | [Run 50423009631](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50423009631) |
+| Host tests | 42/42 passed | [Run 50424084073](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50424084073) |
 | PS5 SDK POSIX/MTP probes | Passed; six probe ELF artifacts uploaded | [Run 50422998804](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422998804) |
 | Full PS5 Payload SDK build | Passed; GUI and diagnostic ELF artifacts uploaded | [Run 50422984462](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422984462) |
 
 The stateful MTP simulator exercises the production wire session, browser, and
-filesystem provider. It verifies browse/download/upload, zero-byte upload,
+filesystem provider. It verifies browse/download/upload, zero-byte and 256 KiB
+byte-for-byte upload roundtrips,
 short transport reads and writes, device-side upload rejection and cleanup,
 disconnect/reconnect with stale-handle safety, process-restart recovery, and
 fail-closed behavior when the durable recovery journal is corrupt or truncated.
