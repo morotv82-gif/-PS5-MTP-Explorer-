@@ -343,7 +343,7 @@ int main() {
         "StorageIDs: %s (%zu), StorageInfo: %s\n"
         "Root listing: %s (%zu entries)\n"
         "First storage: %llu MiB total, %llu MiB free\n"
-        "No file contents were read or written. Error: %.220s",
+        "No phone file contents were read or written. Error: %.220s",
         usbctl_exists ? "present" : "missing",
         usbctl_readable ? "readable" : "not readable",
         usb_dir_exists ? "present" : "missing",
