@@ -26,6 +26,10 @@ Status protocol_error(const char* message) {
     return Status::failure(ErrorCode::ProtocolError, message);
 }
 
+// GetObjectHandles is a single unpaged dataset. Bound follow-up GetObjectInfo
+// transactions so a hostile or unusually large listing cannot monopolize the UI.
+constexpr std::size_t kMaxDirectoryEntries = 4096;
+
 } // namespace
 
 MtpSession::MtpSession(MtpTransport transport,
@@ -582,6 +586,10 @@ Status MtpSession::list_directory(std::uint32_t storage_id,
     std::vector<std::uint32_t> handles;
     s = parse_mtp_object_handles(handles_payload.data(), handles_payload.size(), handles);
     if (!s.ok()) return s;
+    if (handles.size() > kMaxDirectoryEntries) {
+        return Status::failure(ErrorCode::ResourceLimit,
+                               "MTP directory exceeds the 4096-entry safety limit");
+    }
 
     std::vector<FileEntry> parsed_entries;
     parsed_entries.reserve(handles.size());
