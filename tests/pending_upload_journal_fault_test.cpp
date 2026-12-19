@@ -146,6 +146,23 @@ int main() {
         assert(::unlinkat(dirfd, ".ps5-mtp-upload-journal", 0) == 0);
     }
 
+    // Failure to sync the directory after first creating the journal is
+    // reported. The visible record can still be loaded in this process, but
+    // the test deliberately makes no claim about persistence after power loss.
+    {
+        PendingUploadJournal journal(dirfd);
+        fsync_calls = 0;
+        fail_fsync_call = 2; // journal file, then containing directory.
+        const Status failed = journal.store_pending(141, 241, "CREATE-DIRSYNC");
+        fail_fsync_call = 0;
+        assert(!failed.ok() && failed.code == ErrorCode::IoError);
+        PendingUploadJournalEntry entry{};
+        bool found = false;
+        assert(journal.load(entry, found).ok() && found);
+        assert(entry.state == PendingUploadJournalState::Pending);
+        assert(::unlinkat(dirfd, ".ps5-mtp-upload-journal", 0) == 0);
+    }
+
     // A failed close is surfaced even though the descriptor was closed. The
     // next load determines the actual visible state rather than assuming loss.
     {
@@ -168,6 +185,29 @@ int main() {
         fail_next_rename = true;
         const Status failed = journal.mark_cleared();
         assert(!failed.ok() && failed.code == ErrorCode::IoError);
+        PendingUploadJournalEntry entry{};
+        bool found = false;
+        assert(journal.load(entry, found).ok() && found);
+        assert(entry.state == PendingUploadJournalState::Cleared);
+        assert(entry.sequence == 2);
+        assert(::unlinkat(dirfd, ".ps5-mtp-upload-journal", 0) == 0);
+    }
+
+    // If syncing the replacement temporary file fails, it must not be
+    // published over the original journal. The append-only clear marker is
+    // already durable, so recovery still sees Cleared in the original history.
+    {
+        PendingUploadJournal journal(dirfd);
+        assert(journal.store_pending(171, 271, "TEMP-FSYNC").ok());
+        fsync_calls = 0;
+        fail_fsync_call = 2; // clear append succeeds; temp snapshot sync fails.
+        const Status failed = journal.mark_cleared();
+        fail_fsync_call = 0;
+        assert(!failed.ok() && failed.code == ErrorCode::IoError);
+        struct stat info{};
+        assert(::fstatat(dirfd, ".ps5-mtp-upload-journal", &info,
+                         AT_SYMLINK_NOFOLLOW) == 0);
+        assert(info.st_size > 32); // Original append-only history was not replaced.
         PendingUploadJournalEntry entry{};
         bool found = false;
         assert(journal.load(entry, found).ok() && found);
