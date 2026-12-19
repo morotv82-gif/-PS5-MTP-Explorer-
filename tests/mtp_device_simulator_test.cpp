@@ -396,6 +396,27 @@ int main() {
     assert(device.uploaded_declared_size == 0);
     assert(device.uploaded_file_bytes.empty());
 
+    // Exercise a non-trivial payload across multiple transport writes. A
+    // deterministic pattern makes byte-for-byte verification independent of
+    // host endianness and catches truncation/reordering in the upload path.
+    std::vector<uint8_t> large_upload_bytes(256u * 1024u);
+    for (size_t i = 0; i < large_upload_bytes.size(); ++i)
+        large_upload_bytes[i] = static_cast<uint8_t>((i * 37u + 11u) & 0xffu);
+    device.max_write_chunk = 4096;
+    std::unique_ptr<AtomicFileWriter> large_upload_writer;
+    assert(provider.create_atomic_writer(roots[0].id, large_upload_writer).ok());
+    assert(large_upload_writer->begin("large-roundtrip-upload.bin",
+        large_upload_bytes.size(), false).ok());
+    size_t large_upload_written = 0;
+    assert(large_upload_writer->write(large_upload_bytes.data(),
+        large_upload_bytes.size(), large_upload_written).ok());
+    assert(large_upload_written == large_upload_bytes.size());
+    assert(large_upload_writer->commit().ok());
+    assert(device.uploaded_filename == "large-roundtrip-upload.bin");
+    assert(device.uploaded_declared_size == large_upload_bytes.size());
+    assert(device.uploaded_file_bytes == large_upload_bytes);
+    device.max_write_chunk = 5;
+
     // A well-formed device rejection after SendObject must trigger remote cleanup.
     device.reject_next_send_object = true;
     std::unique_ptr<AtomicFileWriter> rejected_upload_writer;
