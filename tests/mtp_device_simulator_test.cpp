@@ -106,6 +106,10 @@ public:
     size_t get_object_handles_count{0};
     size_t get_object_info_count{0};
     size_t get_object_count{0};
+    size_t send_object_info_count{0};
+    size_t send_object_count{0};
+    std::vector<uint8_t> uploaded_file_bytes;
+    uint32_t uploaded_object_handle{0};
 
     int read(uint8_t* output, uint32_t capacity, uint32_t* transferred) {
         if (!output || !transferred) return 22;
@@ -143,6 +147,13 @@ private:
         put_container(device_to_host_, kContainerResponse, code,
                       transaction, nullptr, 0);
     }
+    void respond_params(uint32_t transaction, uint16_t code,
+                        const uint32_t* params, size_t count) {
+        std::vector<uint8_t> payload;
+        for (size_t i = 0; i < count; ++i) put_u32(payload, params[i]);
+        put_container(device_to_host_, kContainerResponse, code,
+                      transaction, payload.data(), payload.size());
+    }
     void data_response(uint16_t operation, uint32_t transaction,
                        const std::vector<uint8_t>& dataset) {
         put_container(device_to_host_, kContainerData, operation, transaction,
@@ -158,6 +169,17 @@ private:
             const uint16_t type = get_u16(host_to_device_.data() + 4);
             const uint16_t code = get_u16(host_to_device_.data() + 6);
             const uint32_t transaction = get_u32(host_to_device_.data() + 8);
+            if (type == kContainerData) {
+                if (code != 0x100d || uploaded_object_handle == 0) return 71;
+                uploaded_file_bytes.assign(
+                    host_to_device_.begin() + kMtpContainerHeaderSize,
+                    host_to_device_.begin() + length);
+                ++send_object_count;
+                respond(transaction);
+                host_to_device_.erase(host_to_device_.begin(),
+                                      host_to_device_.begin() + length);
+                continue;
+            }
             if (type != kContainerCommand) return 71;
             ++commands_seen;
             switch (code) {
@@ -198,6 +220,19 @@ private:
             case 0x1009: // GetObject
                 ++get_object_count;
                 data_response(code, transaction, file_bytes);
+                break;
+            case 0x1001: // GetDeviceInfo: unsupported serial lookup is non-fatal to uploads.
+                respond(transaction, kResponseOperationNotSupported);
+                break;
+            case 0x100c: { // SendObjectInfo
+                ++send_object_info_count;
+                uploaded_object_handle = 9;
+                const uint32_t params[] = {kStorageId, kRootParent,
+                                           uploaded_object_handle};
+                respond_params(transaction, kResponseOk, params, 3);
+                break;
+            }
+            case 0x100d: // SendObject command; DATA container follows.
                 break;
             default:
                 respond(transaction, kResponseOperationNotSupported);
@@ -262,6 +297,24 @@ int main() {
     assert(reader->read(output, sizeof(output), bytes_read).ok());
     assert(bytes_read == 0);
     reader.reset();
+
+    // Upload a second file through the production AtomicFileWriter path.
+    const std::vector<uint8_t> upload_bytes{
+        'U','P','L','O','A','D','-','O','K'
+    };
+    std::unique_ptr<AtomicFileWriter> upload_writer;
+    assert(provider.create_atomic_writer(roots[0].id, upload_writer).ok());
+    assert(upload_writer != nullptr);
+    assert(upload_writer->begin("roundtrip-upload.bin",
+                                upload_bytes.size(), false).ok());
+    size_t upload_written = 0;
+    assert(upload_writer->write(upload_bytes.data(), upload_bytes.size(),
+                                upload_written).ok());
+    assert(upload_written == upload_bytes.size());
+    assert(upload_writer->commit().ok());
+    assert(device.send_object_info_count == 1);
+    assert(device.send_object_count == 1);
+    assert(device.uploaded_file_bytes == upload_bytes);
 
     assert(device.get_storage_ids_count == 1);
     assert(device.get_storage_info_count >= 3);
