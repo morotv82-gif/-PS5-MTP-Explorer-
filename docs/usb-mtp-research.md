@@ -9,7 +9,7 @@
 
 ## Host-side USB descriptor parser now implemented
 
-The portable core now includes `mtp_usb_descriptor.hpp/.cpp`, which parses a USB configuration descriptor and selects a Still Image/MTP interface with bulk IN and OUT endpoints. It records the interface number, alternate setting, endpoint addresses, maximum packet sizes, and an optional interrupt-IN endpoint. Tests cover malformed/truncated descriptors and alternate-setting selection. This is a pure descriptor parser: it does not enumerate devices, open a USB interface, claim endpoints, or transfer USB packets.
+The portable core now includes `mtp_usb_descriptor.hpp/.cpp`, which parses a USB configuration descriptor and selects a Still Image/MTP interface with bulk IN and OUT endpoints. It records the interface number, alternate setting, endpoint addresses, maximum packet sizes, and an optional interrupt-IN endpoint. Tests cover malformed/truncated descriptors, alternate-setting selection, declared-versus-actual endpoint counts, and endpoint descriptors appearing before an interface. This is a pure descriptor parser: it does not enumerate devices, open a USB interface, claim endpoints, or transfer USB packets.
 
 ## Important new finding: FreeBSD USB userland headers are present
 
