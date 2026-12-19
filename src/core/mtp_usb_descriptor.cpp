@@ -119,7 +119,7 @@ Status find_mtp_usb_interface(const std::uint8_t* data,
         return Status::success();
     }
     return Status::failure(
-        saw_mtp_interface ? ErrorCode::NotImplemented : ErrorCode::NotImplemented,
+        ErrorCode::NotFound,
         saw_mtp_interface
             ? "MTP interface found, but no alternate setting has a bulk IN/OUT pair"
             : "No supported MTP/PTP USB interface was found");
