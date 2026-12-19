@@ -499,7 +499,7 @@ int main() {
     assert(device.get_storage_info_count >= 3);
     assert(device.get_object_handles_count >= 2);
     assert(device.get_object_info_count >= 2);
-    assert(device.get_object_count == 1);
+    assert(device.get_object_count == 2); // Small and 256 KiB streamed downloads.
     assert(!session.poisoned);
     assert(mtp_wire_session_close(&session).ok());
     assert(device.close_session_count == 1);
