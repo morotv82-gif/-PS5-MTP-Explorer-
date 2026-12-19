@@ -57,6 +57,7 @@ int main() {
     const std::string source_path = subdir + "/source.txt";
     const std::string outside_secret = outside_path + "/secret.txt";
     assert(::mkdir(subdir.c_str(), 0700) == 0);
+    assert(::mkdir((outside_path + "/secret-dir").c_str(), 0700) == 0);
     write_file(source_path, "source-data");
     write_file(outside_secret, "outside-secret");
     assert(::symlink(outside_path.c_str(), (root_path + "/escape").c_str()) == 0);
@@ -67,6 +68,9 @@ int main() {
                               root_path, true).ok());
     assert(!provider.add_root("alias", "Symlink root", StorageKind::Internal,
                               root_path + "/root-link", true).ok());
+    assert(!provider.add_root("nested-alias", "Nested symlink root",
+                              StorageKind::Internal,
+                              root_path + "/escape/secret-dir", true).ok());
     assert(::unlink((root_path + "/root-link").c_str()) == 0);
     assert(provider.add_root("internal", "Internal storage", StorageKind::Internal,
                              root_path, true).ok());
@@ -204,6 +208,7 @@ int main() {
     assert(::rmdir(subdir.c_str()) == 0);
     assert(::rmdir(root_path.c_str()) == 0);
     assert(::unlink(outside_secret.c_str()) == 0);
+    assert(::rmdir((outside_path + "/secret-dir").c_str()) == 0);
     assert(::rmdir(outside_path.c_str()) == 0);
     return 0;
 }
