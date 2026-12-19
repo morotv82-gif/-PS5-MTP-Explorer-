@@ -1,6 +1,9 @@
 #include "mtp_explorer/mtp_session.hpp"
 #include "mtp_explorer/mtp_object_info.hpp"
 #include "mtp_explorer/mtp_object_info_upload.hpp"
+#include "mtp_explorer/mtp_response.hpp"
+#include "mtp_explorer/mtp_command.hpp"
+#include "mtp_explorer/mtp_transport_io.hpp"
 
 #include <array>
 #include <limits>
@@ -15,13 +18,6 @@ void put_u32(std::uint8_t* p, std::uint32_t v) noexcept {
     p[3] = static_cast<std::uint8_t>(v >> 24);
 }
 
-std::uint32_t get_u32(const std::uint8_t* p) noexcept {
-    return static_cast<std::uint32_t>(p[0]) |
-           (static_cast<std::uint32_t>(p[1]) << 8) |
-           (static_cast<std::uint32_t>(p[2]) << 16) |
-           (static_cast<std::uint32_t>(p[3]) << 24);
-}
-
 Status protocol_error(const char* message) {
     return Status::failure(ErrorCode::ProtocolError, message);
 }
@@ -33,39 +29,11 @@ MtpSession::MtpSession(MtpTransport transport,
     : transport_(transport), max_container_size_(max_container_size) {}
 
 Status MtpSession::write_all(const std::uint8_t* data, std::size_t size) {
-    if (!transport_.bulk_write) {
-        return Status::failure(ErrorCode::NotConnected, "MTP bulk OUT callback is missing");
-    }
-    std::size_t offset = 0;
-    while (offset < size) {
-        std::size_t done = 0;
-        Status s = transport_.bulk_write(transport_.context, data + offset,
-                                         size - offset, done);
-        if (!s.ok()) return s;
-        if (done == 0 || done > size - offset) {
-            return Status::failure(ErrorCode::IoError, "MTP bulk OUT made invalid progress");
-        }
-        offset += done;
-    }
-    return Status::success();
+    return MtpTransportIO(transport_).write_all(data, size);
 }
 
 Status MtpSession::read_all(std::uint8_t* data, std::size_t size) {
-    if (!transport_.bulk_read) {
-        return Status::failure(ErrorCode::NotConnected, "MTP bulk IN callback is missing");
-    }
-    std::size_t offset = 0;
-    while (offset < size) {
-        std::size_t done = 0;
-        Status s = transport_.bulk_read(transport_.context, data + offset,
-                                        size - offset, done);
-        if (!s.ok()) return s;
-        if (done == 0 || done > size - offset) {
-            return Status::failure(ErrorCode::IoError, "MTP bulk IN made invalid progress");
-        }
-        offset += done;
-    }
-    return Status::success();
+    return MtpTransportIO(transport_).read_all(data, size);
 }
 
 Status MtpSession::transact(std::uint16_t operation,
@@ -85,21 +53,15 @@ Status MtpSession::transact(std::uint16_t operation,
     }
 
     const std::uint32_t transaction = next_transaction_id_++;
-    const std::uint32_t command_length =
-        static_cast<std::uint32_t>(kMtpContainerHeaderSize + parameter_count * 4);
-    std::array<std::uint8_t, kMtpContainerHeaderSize + 20> command{};
-    MtpContainerHeader command_header{
-        command_length, MtpContainerType::Command, operation, transaction
-    };
-    if (!encode_mtp_container_header(command_header, command.data(), command.size(),
-                                     max_container_size_)) {
-        return Status::failure(ErrorCode::InvalidArgument, "Invalid MTP command header");
-    }
-    for (std::size_t i = 0; i < parameter_count; ++i) {
-        put_u32(command.data() + kMtpContainerHeaderSize + i * 4, parameters[i]);
+    std::array<std::uint8_t, kMtpMaxCommandSize> command{};
+    std::size_t command_size = 0;
+    if (!encode_mtp_command(operation, transaction, parameters, parameter_count,
+                            max_container_size_, command.data(), command.size(),
+                            command_size)) {
+        return Status::failure(ErrorCode::InvalidArgument, "Invalid MTP command");
     }
 
-    Status s = write_all(command.data(), command_length);
+    Status s = write_all(command.data(), command_size);
     if (!s.ok()) {
         poisoned_ = true;
         return s;
@@ -171,11 +133,16 @@ Status MtpSession::transact(std::uint16_t operation,
         }
     }
 
-    response_parameters.clear();
-    for (std::size_t i = 0; i < count; ++i) {
-        response_parameters.push_back(get_u32(raw_parameters.data() + i * 4));
+    MtpResponse decoded_response{};
+    if (!decode_mtp_response(raw_header.data(), raw_header.size(),
+                             raw_parameters.data(), count * 4,
+                             transaction, max_container_size_, decoded_response)) {
+        poisoned_ = true;
+        return protocol_error("Cannot decode MTP response parameters");
     }
-    response_code = response.code;
+    response_parameters.assign(decoded_response.parameters,
+                                decoded_response.parameters + decoded_response.parameter_count);
+    response_code = decoded_response.code;
     return Status::success();
 }
 
@@ -193,17 +160,14 @@ Status MtpSession::get_object_stream(std::uint32_t object_handle,
     }
 
     const std::uint32_t transaction = next_transaction_id_++;
-    std::array<std::uint8_t, kMtpContainerHeaderSize + 4> command{};
-    const MtpContainerHeader command_header{
-        static_cast<std::uint32_t>(command.size()), MtpContainerType::Command,
-        kMtpOpGetObject, transaction
-    };
-    if (!encode_mtp_container_header(command_header, command.data(), command.size(),
-                                     max_container_size_)) {
-        return Status::failure(ErrorCode::InvalidArgument, "Invalid MTP command header");
+    std::array<std::uint8_t, kMtpMaxCommandSize> command{};
+    std::size_t command_size = 0;
+    if (!encode_mtp_command(kMtpOpGetObject, transaction, &object_handle, 1,
+                            max_container_size_, command.data(), command.size(),
+                            command_size)) {
+        return Status::failure(ErrorCode::InvalidArgument, "Invalid GetObject command");
     }
-    put_u32(command.data() + kMtpContainerHeaderSize, object_handle);
-    Status s = write_all(command.data(), command.size());
+    Status s = write_all(command.data(), command_size);
     if (!s.ok()) { poisoned_ = true; return s; }
 
     std::array<std::uint8_t, kMtpContainerHeaderSize> raw{};
@@ -228,7 +192,14 @@ Status MtpSession::get_object_stream(std::uint32_t object_handle,
             s = read_all(error_parameters.data(), parameter_bytes);
             if (!s.ok()) { poisoned_ = true; return s; }
         }
-        return data.code == kMtpResponseOk
+        MtpResponse error_response{};
+        if (!decode_mtp_response(raw.data(), raw.size(), error_parameters.data(),
+                                 parameter_bytes, transaction, max_container_size_,
+                                 error_response)) {
+            poisoned_ = true;
+            return protocol_error("Malformed direct GetObject response parameters");
+        }
+        return error_response.code == kMtpResponseOk
             ? protocol_error("GetObject returned success without data")
             : protocol_error("Android device rejected GetObject");
     }
@@ -272,7 +243,13 @@ Status MtpSession::get_object_stream(std::uint32_t object_handle,
         s = read_all(params.data(), parameter_bytes);
         if (!s.ok()) { poisoned_ = true; return s; }
     }
-    if (response.code != kMtpResponseOk) {
+    MtpResponse decoded_response{};
+    if (!decode_mtp_response(raw.data(), raw.size(), params.data(), parameter_bytes,
+                             transaction, max_container_size_, decoded_response)) {
+        poisoned_ = true;
+        return protocol_error("Cannot decode GetObject response parameters");
+    }
+    if (decoded_response.code != kMtpResponseOk) {
         return protocol_error("Android device rejected GetObject after data phase");
     }
     return Status::success();
@@ -283,43 +260,35 @@ namespace {
 Status read_mtp_response(MtpTransport& transport, std::uint32_t max_size,
                          std::uint32_t transaction, std::uint16_t& response_code,
                          std::vector<std::uint32_t>& parameters) {
-    if (!transport.bulk_read)
-        return Status::failure(ErrorCode::NotConnected, "MTP bulk IN callback is missing");
+    MtpTransportIO io(transport);
     std::array<std::uint8_t, 12> raw{};
-    std::size_t offset = 0;
-    while (offset < raw.size()) {
-        std::size_t done = 0;
-        Status s = transport.bulk_read(transport.context, raw.data() + offset,
-                                       raw.size() - offset, done);
-        if (!s.ok()) return s;
-        if (done == 0 || done > raw.size() - offset)
-            return Status::failure(ErrorCode::IoError, "Invalid MTP response read progress");
-        offset += done;
-    }
+    Status s = io.read_all(raw.data(), raw.size());
+    if (!s.ok()) return s;
+
     MtpContainerHeader h{};
     if (!decode_mtp_container_header(raw.data(), raw.size(), h, max_size) ||
         h.type != MtpContainerType::Response || h.transaction_id != transaction ||
         h.length < 12 || h.length > 32 || ((h.length - 12) % 4) != 0)
         return Status::failure(ErrorCode::ProtocolError, "Malformed MTP data-out response");
+
     const std::size_t count = (h.length - 12) / 4;
     std::array<std::uint8_t, 20> p{};
-    offset = 0;
-    while (offset < count * 4) {
-        std::size_t done = 0;
-        Status s = transport.bulk_read(transport.context, p.data() + offset,
-                                       count * 4 - offset, done);
+    const std::size_t parameter_bytes = count * 4;
+    if (parameter_bytes != 0) {
+        s = io.read_all(p.data(), parameter_bytes);
         if (!s.ok()) return s;
-        if (done == 0 || done > count * 4 - offset)
-            return Status::failure(ErrorCode::IoError, "Invalid MTP response parameter read");
-        offset += done;
     }
-    parameters.clear();
-    for (std::size_t i = 0; i < count; ++i)
-        parameters.push_back(get_u32(p.data() + i * 4));
-    response_code = h.code;
+
+    MtpResponse decoded_response{};
+    if (!decode_mtp_response(raw.data(), raw.size(), p.data(), parameter_bytes,
+                             transaction, max_size, decoded_response))
+        return Status::failure(ErrorCode::ProtocolError, "Cannot decode MTP data-out response");
+    parameters.assign(decoded_response.parameters,
+                      decoded_response.parameters + decoded_response.parameter_count);
+    response_code = decoded_response.code;
     return Status::success();
 }
-}
+} // namespace
 
 Status MtpSession::send_object_info_data(std::uint32_t storage_id,
                                          std::uint32_t parent_object,
@@ -334,14 +303,15 @@ Status MtpSession::send_object_info_data(std::uint32_t storage_id,
     if (poisoned_ || next_transaction_id_ == std::numeric_limits<std::uint32_t>::max())
         return protocol_error("MTP session unavailable for SendObjectInfo");
     const std::uint32_t tx = next_transaction_id_++;
-    std::array<std::uint8_t, 20> command{};
-    MtpContainerHeader ch{20, MtpContainerType::Command, kMtpOpSendObjectInfo, tx};
-    if (!encode_mtp_container_header(ch, command.data(), command.size(), max_container_size_)) {
+    const std::uint32_t command_parameters[2] = {storage_id, parent_object};
+    std::array<std::uint8_t, kMtpMaxCommandSize> command{};
+    std::size_t command_size = 0;
+    if (!encode_mtp_command(kMtpOpSendObjectInfo, tx, command_parameters, 2,
+                            max_container_size_, command.data(), command.size(),
+                            command_size)) {
         poisoned_ = true; return protocol_error("Cannot encode SendObjectInfo command");
     }
-    put_u32(command.data()+12, storage_id);
-    put_u32(command.data()+16, parent_object);
-    Status s = write_all(command.data(), command.size());
+    Status s = write_all(command.data(), command_size);
     if (!s.ok()) { poisoned_ = true; return s; }
 
     std::vector<std::uint8_t> data_header(12);
@@ -409,12 +379,14 @@ Status MtpSession::send_object_stream(std::uint64_t object_size,
     if (poisoned_ || next_transaction_id_ == std::numeric_limits<std::uint32_t>::max())
         return protocol_error("MTP session unavailable for SendObject");
     const std::uint32_t tx = next_transaction_id_++;
-    std::array<std::uint8_t, 12> command{};
-    MtpContainerHeader ch{12, MtpContainerType::Command, kMtpOpSendObject, tx};
-    if (!encode_mtp_container_header(ch, command.data(), command.size(), max_container_size_)) {
+    std::array<std::uint8_t, kMtpMaxCommandSize> command{};
+    std::size_t command_size = 0;
+    if (!encode_mtp_command(kMtpOpSendObject, tx, nullptr, 0,
+                            max_container_size_, command.data(), command.size(),
+                            command_size)) {
         poisoned_ = true; return protocol_error("Cannot encode SendObject command");
     }
-    Status s = write_all(command.data(), command.size());
+    Status s = write_all(command.data(), command_size);
     if (!s.ok()) { poisoned_ = true; return s; }
 
     MtpContainerHeader dh{static_cast<std::uint32_t>(12 + object_size),
@@ -423,7 +395,7 @@ Status MtpSession::send_object_stream(std::uint64_t object_size,
                                      std::numeric_limits<std::uint32_t>::max())) {
         poisoned_ = true; return protocol_error("Cannot encode SendObject data header");
     }
-    s = write_all(command.data(), command.size());
+    s = write_all(command.data(), kMtpContainerHeaderSize);
     if (!s.ok()) { poisoned_ = true; return s; }
 
     std::array<std::uint8_t, 16 * 1024> chunk{};
@@ -456,8 +428,8 @@ Status MtpSession::send_object_stream(std::uint64_t object_size,
 }
 
 Status MtpSession::open() {
-    if (open_) return Status::success();
     if (poisoned_) return protocol_error("MTP session cannot be reused after protocol failure");
+    if (open_) return Status::success();
 
     std::uint16_t response = 0;
     std::vector<std::uint32_t> parameters;

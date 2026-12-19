@@ -43,10 +43,9 @@ bool append_mtp_string(const std::string& input, std::vector<std::uint8_t>& out)
             units.push_back(static_cast<std::uint16_t>(0xd800 + (cp >> 10)));
             units.push_back(static_cast<std::uint16_t>(0xdc00 + (cp & 0x3ff)));
         }
-        if (units.size() > 254) return false; // count byte includes terminating NUL
+        if (units.size() > 254) return false;
         i += count;
     }
-    // Empty optional MTP strings (DateCreated, DateModified, Keywords) use a zero count.
     if (units.empty()) {
         out.push_back(0);
         return true;
@@ -65,26 +64,32 @@ Status build_mtp_object_info_dataset(const MtpObjectInfoUpload& upload,
         return Status::failure(ErrorCode::InvalidArgument, "Upload filename is empty");
     if (upload.size_bytes > std::numeric_limits<std::uint32_t>::max())
         return Status::failure(ErrorCode::InvalidArgument, "Object size exceeds standard MTP ObjectInfo limit");
-    if (upload.object_format == kMtpFormatAssociation)
-        return Status::failure(ErrorCode::InvalidArgument, "Directory association cannot be uploaded as a file");
+    const bool directory = upload.object_format == kMtpFormatAssociation;
+    if (directory && (upload.size_bytes != 0 ||
+                      upload.association_type != kMtpAssociationGenericFolder))
+        return Status::failure(ErrorCode::InvalidArgument,
+                               "MTP directory metadata requires zero size and generic-folder association");
+    if (!directory && upload.association_type != 0)
+        return Status::failure(ErrorCode::InvalidArgument,
+                               "File metadata cannot declare a folder association");
 
     std::vector<std::uint8_t> out;
     out.reserve(80 + upload.filename.size() * 2);
     put_u32(out, upload.storage_id);
     put_u16(out, upload.object_format);
-    put_u16(out, 0); // ProtectionStatus
+    put_u16(out, 0);
     put_u32(out, static_cast<std::uint32_t>(upload.size_bytes));
-    put_u16(out, 0); // ThumbFormat
-    put_u32(out, 0); // ThumbCompressedSize
-    put_u32(out, 0); // ThumbPixWidth
-    put_u32(out, 0); // ThumbPixHeight
-    put_u32(out, 0); // ImagePixWidth
-    put_u32(out, 0); // ImagePixHeight
-    put_u32(out, 0); // ImageBitDepth
+    put_u16(out, 0);
+    put_u32(out, 0);
+    put_u32(out, 0);
+    put_u32(out, 0);
+    put_u32(out, 0);
+    put_u32(out, 0);
+    put_u32(out, 0);
     put_u32(out, upload.parent_object);
-    put_u16(out, 0); // AssociationType
-    put_u32(out, 0); // AssociationDesc
-    put_u32(out, 0); // SequenceNumber
+    put_u16(out, upload.association_type);
+    put_u32(out, 0);
+    put_u32(out, 0);
     if (!append_mtp_string(upload.filename, out) ||
         !append_mtp_string("", out) || !append_mtp_string("", out) ||
         !append_mtp_string("", out))

@@ -40,6 +40,16 @@ public:
     virtual Status create_atomic_writer(
         const std::string& root_id,
         std::unique_ptr<AtomicFileWriter>& writer) = 0;
+
+    // Creates a directory beneath the selected opaque root. Existing
+    // directories are accepted; files and symlinks are conflicts.
+    virtual Status create_directory(const std::string& root_id,
+                                    const std::string& relative_path) {
+        (void)root_id;
+        (void)relative_path;
+        return Status::failure(ErrorCode::NotImplemented,
+                               "Directory creation is not supported by this provider");
+    }
 };
 
 } // namespace mtp_explorer

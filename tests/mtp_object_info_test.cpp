@@ -30,13 +30,15 @@ int main() {
     put32(bytes,0); put32(bytes,0); put32(bytes,1920); put32(bytes,1080);
     put32(bytes,24); put32(bytes,0); put16(bytes,0); put32(bytes,0); put32(bytes,7);
     str(bytes,"photo.jpg"); str(bytes,"20261218T120000"); str(bytes,""); str(bytes,"");
+    // First filename character is U+00E9, encoded as UTF-16LE.
+    bytes[53] = 0xe9; bytes[54] = 0;
     MtpObjectInfo info;
     assert(parse_mtp_object_info(bytes.data(),bytes.size(),info).ok());
     assert(info.storage_id==0x10001 && info.object_format==0x3000);
     assert(info.compressed_size==123456 && info.image_width==1920 && info.image_height==1080);
-    assert(info.filename=="photo.jpg" && info.date_created=="20261218T120000");
+    assert(info.filename=="\xc3\xa9hoto.jpg" && info.date_created=="20261218T120000");
     const FileEntry file_entry = make_mtp_file_entry(info, 77);
-    assert(file_entry.name == "photo.jpg" && file_entry.object_id == "77");
+    assert(file_entry.name == "\xc3\xa9hoto.jpg" && file_entry.object_id == "77");
     assert(file_entry.kind == EntryKind::File && file_entry.size_known);
     assert(file_entry.size_bytes == 123456 && file_entry.readable && !file_entry.writable);
     auto truncated=bytes; truncated.pop_back();

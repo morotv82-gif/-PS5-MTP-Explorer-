@@ -1,0 +1,117 @@
+name: PS5 SDK POSIX and MTP probes
+
+on:
+  push:
+    branches:
+      - ci/ps5-sdk-posix-link-probe
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ps5-sdk-posix-probe:
+    runs-on: ubuntu-latest
+    env:
+      PS5SDK: ${{ github.workspace }}/external/PS5SDK
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned PS5Dev SDK
+        uses: actions/checkout@v4
+        with:
+          repository: PS5Dev/PS5SDK
+          ref: a2e03a2a0231a3a3397fa6cd087a01ca6d04f273
+          path: external/PS5SDK
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang lld ninja-build cmake
+
+      - name: Configure PS5Dev SDK
+        run: |
+          cmake -S "$PS5SDK" -B "$PS5SDK/build" -G Ninja \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_ASM_COMPILER=clang \
+            -DCMAKE_TOOLCHAIN_FILE="$PS5SDK/cmake/toolchain-ps5.cmake"
+
+      - name: Build PS5 SDK CRT
+        run: cmake --build "$PS5SDK/build" --target ps5sdk_crt --verbose
+
+      - name: Prepare SDK linker script
+        run: cp "$PS5SDK/linker.x" ./linker.x
+
+      - name: Configure project POSIX and MTP probes
+        run: |
+          cmake -S . -B build-ps5 -G Ninja \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_TOOLCHAIN_FILE="$PS5SDK/cmake/toolchain-ps5.cmake" \
+            -DMTP_EXPLORER_BUILD_TESTS=OFF \
+            -DMTP_EXPLORER_BUILD_PS5_POSIX_PROBE=ON
+
+      - name: Compile and link POSIX and MTP codec probes
+        run: |
+          cmake --build build-ps5 \
+            --target ps5_sdk_posix_probe ps5_sdk_usb_ioctl_probe ps5_sdk_mtp_container_probe ps5_sdk_mtp_dataset_reader_probe \
+            ps5_sdk_mtp_response_probe ps5_sdk_mtp_command_probe \
+            --verbose
+
+      - name: Verify output formats
+        run: |
+          file build-ps5/ps5_sdk_posix_probe
+          file build-ps5/ps5_sdk_usb_ioctl_probe
+          file build-ps5/ps5_sdk_mtp_container_probe
+          readelf --file-header build-ps5/ps5_sdk_posix_probe
+          readelf --file-header build-ps5/ps5_sdk_usb_ioctl_probe
+          readelf --file-header build-ps5/ps5_sdk_mtp_container_probe
+          file build-ps5/ps5_sdk_mtp_dataset_reader_probe
+          readelf --file-header build-ps5/ps5_sdk_mtp_dataset_reader_probe
+          file build-ps5/ps5_sdk_mtp_response_probe
+          file build-ps5/ps5_sdk_mtp_command_probe
+          readelf --file-header build-ps5/ps5_sdk_mtp_response_probe
+          readelf --file-header build-ps5/ps5_sdk_mtp_command_probe
+
+      - name: Upload POSIX probe ELF
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps5-sdk-posix-probe-elf
+          path: build-ps5/ps5_sdk_posix_probe
+          if-no-files-found: error
+
+      - name: Upload USB ioctl probe ELF
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps5-sdk-usb-ioctl-probe-elf
+          path: build-ps5/ps5_sdk_usb_ioctl_probe
+          if-no-files-found: error
+
+      - name: Upload MTP container probe ELF
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps5-sdk-mtp-container-probe-elf
+          path: build-ps5/ps5_sdk_mtp_container_probe
+          if-no-files-found: error
+
+      - name: Upload MTP command probe ELF
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps5-sdk-mtp-command-probe-elf
+          path: build-ps5/ps5_sdk_mtp_command_probe
+          if-no-files-found: error
+
+      - name: Upload MTP response probe ELF
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps5-sdk-mtp-response-probe-elf
+          path: build-ps5/ps5_sdk_mtp_response_probe
+          if-no-files-found: error
+
+      - name: Upload MTP dataset reader probe ELF
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps5-sdk-mtp-dataset-reader-probe-elf
+          path: build-ps5/ps5_sdk_mtp_dataset_reader_probe
+          if-no-files-found: error

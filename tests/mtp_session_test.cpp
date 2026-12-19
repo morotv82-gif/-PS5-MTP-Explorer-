@@ -301,5 +301,41 @@ int main() {
     assert(bad_upload_session.is_poisoned());
     assert(unused_source.offset == 0);
 
+
+    // A transport loss during a data phase poisons the current session.
+    // Subsequent commands must not be written onto the desynchronized stream.
+    FakeUsb disconnected_fake;
+    append_response(disconnected_fake, 0);
+    MtpTransport disconnected_transport{
+        &disconnected_fake, fake_write, fake_read
+    };
+    MtpSession disconnected_session(disconnected_transport);
+    assert(disconnected_session.open().ok());
+    std::vector<std::uint8_t> incomplete_payload;
+    Status disconnected_result =
+        disconnected_session.get_device_info_data(incomplete_payload);
+    assert(!disconnected_result.ok());
+    assert(disconnected_session.is_poisoned());
+    assert(disconnected_session.is_open());
+    const std::size_t writes_before_reuse = disconnected_fake.outgoing.size();
+    assert(!disconnected_session.get_storage_ids_data(incomplete_payload).ok());
+    assert(disconnected_fake.outgoing.size() == writes_before_reuse);
+    assert(!disconnected_session.open().ok());
+    assert(disconnected_fake.outgoing.size() == writes_before_reuse);
+
+    // An adapter can explicitly report physical detach. The session becomes
+    // closed and permanently unusable; close() must not issue a stale command.
+    FakeUsb detached_fake;
+    append_response(detached_fake, 0);
+    MtpTransport detached_transport{&detached_fake, fake_write, fake_read};
+    MtpSession detached_session(detached_transport);
+    assert(detached_session.open().ok());
+    const std::size_t writes_before_detach = detached_fake.outgoing.size();
+    detached_session.notify_transport_lost();
+    assert(!detached_session.is_open());
+    assert(detached_session.is_poisoned());
+    assert(!detached_session.open().ok());
+    assert(detached_session.close().ok());
+    assert(detached_fake.outgoing.size() == writes_before_detach);
     return 0;
 }

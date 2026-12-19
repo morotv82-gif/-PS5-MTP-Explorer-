@@ -43,13 +43,16 @@ public:
     Status commit() override {
         if (fail_commit) return Status::failure(ErrorCode::IoError, "injected commit failure");
         if (temporary.size() != expected) return Status::failure(ErrorCode::IoError, "size mismatch");
-        committed = true; return Status::success();
+        committed = true;
+        if (warn_commit)
+            return Status::completed_with_warning("published; durability warning");
+        return Status::success();
     }
     void abort() noexcept override { temporary.clear(); aborted = true; }
     std::string target;
     std::uint64_t expected{0};
     bool replace_existing{false}, begun{false}, committed{false}, aborted{false};
-    bool fail_begin{false}, fail_write{false}, fail_commit{false};
+    bool fail_begin{false}, fail_write{false}, fail_commit{false}, warn_commit{false};
     std::size_t max_chunk{5};
     std::vector<std::uint8_t> temporary;
 };
@@ -109,9 +112,22 @@ int main() {
     {
         MemoryReader reader(std::string(35000, 'x'));
         MemoryWriter writer;
-        assert(copy_stream(reader, writer, "backup/data.bin", 35000, false).ok());
+        const Status result = copy_stream(reader, writer, "backup/data.bin", 35000, false);
+        assert(result.ok());
         assert(writer.committed && !writer.aborted);
+        assert(result.side_effect_committed);
         assert(writer.temporary.size() == 35000);
+    }
+    {
+        MemoryReader reader("payload");
+        MemoryWriter writer;
+        writer.warn_commit = true;
+        const Status result = copy_stream(reader, writer, "backup/data.bin", 7, false);
+        assert(result.ok());
+        assert(result.code == ErrorCode::CompletedWithWarning);
+        assert(result.message == "published; durability warning");
+        assert(result.side_effect_committed);
+        assert(writer.committed && !writer.aborted);
     }
     {
         MemoryReader reader("payload");
@@ -144,6 +160,16 @@ int main() {
         const auto result = copy_stream(reader, writer, "backup/data.bin", 3, false);
         assert(!result.ok());
         assert(writer.aborted && !writer.committed);
+    }
+    {
+        // Empty files are valid transfers: the writer must still publish an
+        // empty destination after the source confirms EOF.
+        MemoryReader reader("");
+        MemoryWriter writer;
+        const Status result = copy_stream(reader, writer, "backup/empty.bin", 0, false);
+        assert(result.ok() && result.side_effect_committed);
+        assert(writer.begun && writer.committed && !writer.aborted);
+        assert(writer.temporary.empty());
     }
     {
         MemoryReader reader("ok");

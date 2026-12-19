@@ -25,6 +25,7 @@ public:
     const std::vector<StorageRoot>& roots() const noexcept { return roots_; }
     const std::vector<FileEntry>& entries() const noexcept { return entries_; }
     const std::string& current_path() const noexcept { return current_path_; }
+    const std::string& current_root_id() const noexcept { return root_id_; }
     std::size_t selected_index() const noexcept { return selected_index_; }
     bool has_open_root() const noexcept { return !root_id_.empty(); }
 

@@ -1,4 +1,5 @@
 #include "mtp_explorer/file_copy_service.hpp"
+#include "mtp_explorer/transfer_manager.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -83,6 +84,13 @@ public:
     WriterState writer_state;
 };
 
+struct Clock {
+    std::uint64_t now{100};
+};
+static std::uint64_t tick(void* opaque) {
+    return ++static_cast<Clock*>(opaque)->now;
+}
+
 int main() {
     const std::vector<std::uint8_t> bytes(35000, 0x5a);
     FakeProvider source(bytes), destination;
@@ -99,6 +107,29 @@ int main() {
     assert(destination.writer_state.committed);
     assert(destination.writer_state.bytes == bytes);
     assert(!destination.writer_state.replace);
+
+    FileCopyTaskContext task{};
+    task.source_provider = &source;
+    task.source_root_id = "root";
+    task.source_relative_path = "source.bin";
+    task.source_entry = entry;
+    task.destination_provider = &destination;
+    task.destination_root_id = "root";
+    task.destination_root_writable = true;
+    task.destination_directory = "queued";
+    task.conflict_policy = CopyConflictPolicy::Rename;
+    Clock clock{};
+    TransferManager manager(tick, &clock);
+    TransferId copy_id = 0;
+    assert(manager.enqueue("root:/source.bin", "root:/queued/copy.bin",
+                           bytes.size(), execute_file_copy_task, &task,
+                           copy_id).ok());
+    TransferId executed = 0;
+    assert(manager.run_next(executed).ok());
+    assert(executed == copy_id);
+    assert(task.result.destination_relative_path == "queued/copy.bin");
+    assert(manager.queue().find(copy_id)->job.state() == TransferState::Completed);
+    assert(manager.queue().find(copy_id)->job.transferred_bytes() == bytes.size());
 
     assert(copy_file_between_roots(source, "root", "source.bin", entry,
         destination, "root", true, "backup", existing,
@@ -120,5 +151,50 @@ int main() {
     assert(!copy_file_between_roots(source, "root", "source.bin", entry,
         destination, "root", false, "", {}, CopyConflictPolicy::Skip,
         result).ok());
+
+    // Source metadata is not trusted as proof of the actual byte count.
+    // A short source must abort the staged destination instead of publishing it.
+    FakeProvider short_source(bytes), short_destination;
+    FileEntry short_entry = entry;
+    short_entry.size_bytes = bytes.size() + 1;
+    const Status short_result = copy_file_between_roots(
+        short_source, "root", "source.bin", short_entry,
+        short_destination, "root", true, "", {}, CopyConflictPolicy::Rename,
+        result);
+    assert(!short_result.ok());
+    assert(short_result.code == ErrorCode::IoError);
+    assert(short_destination.writer_state.aborted);
+    assert(!short_destination.writer_state.committed);
+
+    // A source larger than its advertised metadata must also be rejected;
+    // the extra-byte probe happens before AtomicFileWriter::commit().
+    FakeProvider oversized_source(bytes), oversized_destination;
+    FileEntry oversized_entry = entry;
+    oversized_entry.size_bytes = bytes.size() - 1;
+    const Status oversized_result = copy_file_between_roots(
+        oversized_source, "root", "source.bin", oversized_entry,
+        oversized_destination, "root", true, "", {}, CopyConflictPolicy::Rename,
+        result);
+    assert(!oversized_result.ok());
+    assert(oversized_result.code == ErrorCode::IoError);
+    assert(oversized_destination.writer_state.aborted);
+    assert(!oversized_destination.writer_state.committed);
+
+    // Provider-neutral copy must reject directories before opening a reader.
+    FileEntry directory_entry = entry;
+    directory_entry.kind = EntryKind::Directory;
+    assert(!copy_file_between_roots(source, "root", "source.bin", directory_entry,
+        destination, "root", true, "", {}, CopyConflictPolicy::Rename,
+        result).ok());
+
+    // Do not rely solely on provider-specific open_read failures for access control.
+    FileEntry unreadable_entry = entry;
+    unreadable_entry.readable = false;
+    const Status unreadable_status = copy_file_between_roots(
+        source, "root", "source.bin", unreadable_entry,
+        destination, "root", true, "", {}, CopyConflictPolicy::Rename,
+        result);
+    assert(!unreadable_status.ok());
+    assert(unreadable_status.code == ErrorCode::PermissionDenied);
     return 0;
 }

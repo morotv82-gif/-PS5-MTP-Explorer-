@@ -1,8 +1,9 @@
 #include "mtp_explorer/mtp_object_info.hpp"
+#include "mtp_explorer/mtp_dataset_reader.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <utility>
-#include <string>
 
 namespace mtp_explorer {
 namespace {
@@ -16,51 +17,18 @@ std::uint32_t u32(const std::uint8_t* p) noexcept {
         (static_cast<std::uint32_t>(p[2]) << 16) |
         (static_cast<std::uint32_t>(p[3]) << 24);
 }
-bool utf8(std::uint32_t cp, std::string& out) {
-    if (cp <= 0x7f) out.push_back(static_cast<char>(cp));
-    else if (cp <= 0x7ff) {
-        out.push_back(static_cast<char>(0xc0 | (cp >> 6)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3f)));
-    } else if (cp <= 0xffff) {
-        out.push_back(static_cast<char>(0xe0 | (cp >> 12)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3f)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3f)));
-    } else if (cp <= 0x10ffff) {
-        out.push_back(static_cast<char>(0xf0 | (cp >> 18)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3f)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3f)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3f)));
-    } else return false;
-    return true;
-}
+
 bool mtp_string(const std::uint8_t* data, std::size_t size,
                 std::size_t& offset, std::string& result) {
-    if (offset >= size) return false;
-    const std::size_t count = data[offset++];
-    if (count == 0) { result.clear(); return true; }
-    if (count > (size - offset) / 2) return false;
-    const std::size_t end = offset + count * 2;
-    std::string decoded;
-    for (std::size_t i = 0; i + 1 < count; ++i) {
-        const std::uint16_t first = u16(data + offset);
-        offset += 2;
-        std::uint32_t cp = first;
-        if (first >= 0xd800 && first <= 0xdbff) {
-            if (i + 2 >= count) return false;
-            const std::uint16_t second = u16(data + offset);
-            if (second < 0xdc00 || second > 0xdfff) return false;
-            offset += 2;
-            ++i;
-            cp = 0x10000u + ((static_cast<std::uint32_t>(first)-0xd800u)<<10) +
-                 (static_cast<std::uint32_t>(second)-0xdc00u);
-        } else if (first >= 0xdc00 && first <= 0xdfff) return false;
-        if (cp == 0 || !utf8(cp, decoded)) return false;
-    }
-    if (u16(data + offset) != 0) return false;
-    offset = end;
-    result = std::move(decoded);
+    char decoded[1021];
+    std::size_t decoded_size = 0;
+    const MtpDatasetReadResult status = mtp_dataset_read_string_utf8(
+        data, size, &offset, decoded, sizeof(decoded), &decoded_size);
+    if (status != MtpDatasetReadResult::Ok) return false;
+    result.assign(decoded, decoded_size);
     return true;
 }
+
 Status bad(const char* message) {
     return Status::failure(ErrorCode::ProtocolError, message);
 }
@@ -118,6 +86,7 @@ Status parse_mtp_object_info(const std::uint8_t* data, std::size_t size,
     object_info = std::move(parsed);
     return Status::success();
 }
+
 FileEntry make_mtp_file_entry(const MtpObjectInfo& info,
                               std::uint32_t object_handle) {
     FileEntry entry;

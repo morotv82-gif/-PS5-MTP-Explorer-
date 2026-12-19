@@ -36,6 +36,11 @@ public:
     Status open();
     Status close();
 
+    // Call when the underlying transport is physically disconnected or replaced.
+    // The current session is permanently invalidated; create a new MtpSession
+    // after reconnecting instead of attempting to resume this one.
+    void notify_transport_lost() noexcept { open_ = false; poisoned_ = true; }
+
     // Executes GetDeviceInfo and returns its complete MTP data-container
     // payload (the 12-byte container header is not included).
     // Streams GetObject in bounded chunks. Sink failure/cancellation abandons the stream and poisons the session.
@@ -49,6 +54,8 @@ public:
     // Sends a known-size object body from a bounded-memory source callback.
     // Uploads metadata then the object body. On body failure, the device may retain
     // the placeholder created by SendObjectInfo; no automatic deletion is attempted.
+    // object_handle remains nonzero when SendObjectInfo created that placeholder,
+    // even if the subsequent SendObject body transfer fails, so callers can journal it.
     Status upload_object(const MtpObjectInfoUpload& upload, MtpDataSource source,
                          void* source_context, std::uint32_t& object_handle,
                          MtpCancelCheck is_cancelled = nullptr, void* cancel_context = nullptr);

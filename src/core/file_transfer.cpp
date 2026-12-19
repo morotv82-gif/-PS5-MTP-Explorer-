@@ -15,8 +15,11 @@ Status copy_stream(FileReader& source, AtomicFileWriter& destination,
     const auto path_status = validate_relative_path(relative_path);
     if (!path_status.ok()) return path_status;
 
+    destination.set_transfer_callbacks(cancel_check, cancel_context, progress, progress_context);
+    const bool commit_progress = destination.reports_commit_progress();
     auto status = destination.begin(relative_path, expected_size, replace_existing);
     if (!status.ok()) return status;
+    if (commit_progress && progress) progress(progress_context, 0, expected_size);
 
     const auto abort_with = [&destination](Status failure) {
         destination.abort();
@@ -53,7 +56,7 @@ Status copy_stream(FileReader& source, AtomicFileWriter& destination,
             }
             offset += written;
             transferred += written;
-            if (progress) progress(progress_context, transferred, expected_size);
+            if (progress && !commit_progress) progress(progress_context, transferred, expected_size);
         }
     }
 
@@ -79,7 +82,10 @@ Status copy_stream(FileReader& source, AtomicFileWriter& destination,
 
     status = destination.commit();
     if (!status.ok()) return abort_with(status);
-    return Status::success();
+    // From this point onward the destination has been published. Preserve
+    // that fact so a concurrent late cancellation cannot mark it uncommitted.
+    status.side_effect_committed = true;
+    return status;
 }
 
 } // namespace mtp_explorer

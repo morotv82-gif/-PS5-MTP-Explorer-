@@ -98,7 +98,8 @@ Status download_mtp_object(MtpSession& session, std::uint32_t object_handle,
         destination.abort();
         return s;
     }
-    return Status::success();
+    s.side_effect_committed = true;
+    return s;
 }
 
 Status upload_file_to_mtp(MtpSession& session, FileReader& source,
@@ -117,15 +118,66 @@ Status upload_file_to_mtp(MtpSession& session, FileReader& source,
                                      created_object_handle,
                                      cancel_check, cancel_context);
     if (!s.ok()) {
-        created_object_handle = 0;
+        // SendObjectInfo may already have created a remote placeholder and
+        // assigned its handle before SendObject failed. Preserve that handle
+        // so recovery code can identify the partial object; do not imply the
+        // remote side effect was rolled back.
+        if (created_object_handle != 0) s.side_effect_committed = true;
         return s;
     }
+    // SendObject has completed and the device returned an object handle. Keep
+    // the publication fact even if local accounting detects a mismatch.
+    s.side_effect_committed = true;
     if (context.transferred != upload.size_bytes) {
-        created_object_handle = 0;
-        return Status::failure(ErrorCode::IoError,
-                               "Uploaded byte count differs from declared object size");
+        return Status::completed_with_warning(
+            "Remote object was created, but uploaded byte accounting differs from declared size");
     }
-    return Status::success();
+
+    // SendObject transmits exactly the declared byte count. Probe the local
+    // reader once more so a source larger than its metadata cannot silently
+    // produce a truncated remote object. The remote object is already
+    // published, so report a committed warning rather than a retryable error.
+    std::uint8_t extra = 0;
+    std::size_t extra_count = 0;
+    const Status eof_status = source.read(&extra, 1, extra_count);
+    if (!eof_status.ok()) {
+        return Status::completed_with_warning(
+            "Remote object was created, but the local source could not be verified at EOF");
+    }
+    if (extra_count != 0) {
+        return Status::completed_with_warning(
+            "Remote object was created using the declared size, but the local source contains additional data");
+    }
+    return s;
+}
+
+
+Status execute_mtp_upload_task(void* opaque, TransferProgress progress,
+                               void* progress_context, CancelCheck is_cancelled,
+                               void* cancel_context) {
+    if (!opaque)
+        return Status::failure(ErrorCode::InvalidArgument, "MTP upload task context is missing");
+    auto& task = *static_cast<MtpUploadTaskContext*>(opaque);
+    task.created_object_handle = 0;
+    if (!task.session || !task.source)
+        return Status::failure(ErrorCode::InvalidArgument, "MTP upload task dependencies are missing");
+    return upload_file_to_mtp(*task.session, *task.source, task.upload,
+                              task.created_object_handle, is_cancelled,
+                              cancel_context, progress, progress_context);
+}
+
+Status execute_mtp_download_task(void* opaque, TransferProgress progress,
+                                 void* progress_context, CancelCheck is_cancelled,
+                                 void* cancel_context) {
+    if (!opaque)
+        return Status::failure(ErrorCode::InvalidArgument, "MTP download task context is missing");
+    auto& task = *static_cast<MtpDownloadTaskContext*>(opaque);
+    if (!task.session || !task.destination)
+        return Status::failure(ErrorCode::InvalidArgument, "MTP download task dependencies are missing");
+    return download_mtp_object(*task.session, task.object_handle, *task.destination,
+                               task.relative_path, task.expected_size,
+                               task.replace_existing, is_cancelled, cancel_context,
+                               progress, progress_context);
 }
 
 } // namespace mtp_explorer

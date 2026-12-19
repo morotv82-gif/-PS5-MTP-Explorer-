@@ -6,13 +6,13 @@
 using namespace mtp_explorer;
 
 int main() {
-    // Fixed fields followed by "Phone" and "Internal" as MTP UTF-16LE strings.
+    // Fixed fields followed by "éhone" and "Internal" as MTP UTF-16LE strings.
     const std::uint8_t valid[] = {
         3,0, 2,0, 0,0,
         0x00,0x10,0,0,0,0,0,0,
         0x00,0x08,0,0,0,0,0,0,
         0xff,0xff,0xff,0xff,
-        6, 'P',0, 'h',0, 'o',0, 'n',0, 'e',0, 0,0,
+        6, 0xe9,0, 'h',0, 'o',0, 'n',0, 'e',0, 0,0,
         9, 'I',0, 'n',0, 't',0, 'e',0, 'r',0, 'n',0, 'a',0, 'l',0, 0,0
     };
     MtpStorageInfo info;
@@ -22,7 +22,7 @@ int main() {
     assert(info.max_capacity == 4096);
     assert(info.free_space_in_bytes == 2048);
     assert(info.free_space_in_objects == 0xffffffffu);
-    assert(info.storage_description == "Phone");
+    assert(info.storage_description == "\xc3\xa9hone");
     assert(info.volume_identifier == "Internal");
 
     const std::uint8_t truncated[] = {1,0, 2,0, 0,0};

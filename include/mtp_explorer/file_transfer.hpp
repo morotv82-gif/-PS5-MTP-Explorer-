@@ -33,6 +33,13 @@ public:
                          std::size_t& bytes_written) = 0;
     virtual Status commit() = 0;
     virtual void abort() noexcept = 0;
+
+    // Some destinations stage data locally and perform the actual transfer
+    // during commit(). Such writers can defer progress and cancellation to
+    // that phase so UI progress reflects bytes sent to the remote endpoint.
+    virtual bool reports_commit_progress() const noexcept { return false; }
+    virtual void set_transfer_callbacks(CancelCheck, void*, TransferProgress,
+                                         void*) noexcept {}
 };
 
 // Copies exactly expected_size bytes using bounded memory and partial-I/O

@@ -1,8 +1,8 @@
 #include "mtp_explorer/mtp_storage_info.hpp"
+#include "mtp_explorer/mtp_dataset_reader.hpp"
 
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <utility>
 
 namespace mtp_explorer {
@@ -29,65 +29,16 @@ Status malformed(const char* message) {
     return Status::failure(ErrorCode::ProtocolError, message);
 }
 
-bool append_utf8(std::uint32_t cp, std::string& out) {
-    if (cp <= 0x7f) {
-        out.push_back(static_cast<char>(cp));
-    } else if (cp <= 0x7ff) {
-        out.push_back(static_cast<char>(0xc0 | (cp >> 6)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3f)));
-    } else if (cp <= 0xffff) {
-        out.push_back(static_cast<char>(0xe0 | (cp >> 12)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3f)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3f)));
-    } else if (cp <= 0x10ffff) {
-        out.push_back(static_cast<char>(0xf0 | (cp >> 18)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3f)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3f)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3f)));
-    } else {
-        return false;
-    }
-    return true;
-}
-
-// MTP strings use an 8-bit character count including the terminating NUL.
+// An MTP string has at most 254 UTF-16 code units before its terminator.
+// 1021 bytes safely covers the maximum UTF-8 representation plus NUL.
 bool read_mtp_string(const std::uint8_t* data, std::size_t size,
                      std::size_t& offset, std::string& output) {
-    if (offset >= size) return false;
-    const std::uint8_t count = data[offset++];
-    if (count == 0) {
-        output.clear();
-        return true;
-    }
-    if (static_cast<std::size_t>(count) > (size - offset) / 2) {
-        return false;
-    }
-
-    const std::size_t units = count;
-    const std::size_t end = offset + units * 2;
-    std::string decoded;
-    decoded.reserve(units * 3);
-    for (std::size_t i = 0; i + 1 < units; ++i) {
-        const std::uint16_t first = read_u16(data + offset);
-        offset += 2;
-        std::uint32_t cp = first;
-        if (first >= 0xd800 && first <= 0xdbff) {
-            if (i + 2 >= units) return false;
-            const std::uint16_t second = read_u16(data + offset);
-            if (second < 0xdc00 || second > 0xdfff) return false;
-            offset += 2;
-            ++i;
-            cp = 0x10000u +
-                 ((static_cast<std::uint32_t>(first) - 0xd800u) << 10) +
-                 (static_cast<std::uint32_t>(second) - 0xdc00u);
-        } else if (first >= 0xdc00 && first <= 0xdfff) {
-            return false;
-        }
-        if (cp == 0 || !append_utf8(cp, decoded)) return false;
-    }
-    if (read_u16(data + offset) != 0) return false;
-    offset = end;
-    output = std::move(decoded);
+    char decoded[1021];
+    std::size_t decoded_size = 0;
+    const MtpDatasetReadResult result = mtp_dataset_read_string_utf8(
+        data, size, &offset, decoded, sizeof(decoded), &decoded_size);
+    if (result != MtpDatasetReadResult::Ok) return false;
+    output.assign(decoded, decoded_size);
     return true;
 }
 

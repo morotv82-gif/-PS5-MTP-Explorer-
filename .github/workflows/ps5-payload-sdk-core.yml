@@ -1,0 +1,90 @@
+name: PS5 Payload SDK Full C++ Core Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - ci/ps5-sdk-posix-link-probe
+    paths:
+      - "CMakeLists.txt"
+      - "include/**"
+      - "src/core/**"
+      - "platform/ps5/**"
+      - "tests/ps5_payload_core_link_probe.cpp"
+      - ".github/workflows/ps5-payload-sdk-core.yml"
+
+jobs:
+  build-full-core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Install host LLVM and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang-18 lld-18 llvm-18-dev cmake ninja-build curl unzip
+
+      - name: Download pinned PS5 Payload SDK v0.50
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/ps5-payload-dev/sdk/releases/download/v0.50/ps5-payload-sdk.zip \
+            --output "$RUNNER_TEMP/ps5-payload-sdk.zip"
+          unzip -q "$RUNNER_TEMP/ps5-payload-sdk.zip" -d "$RUNNER_TEMP"
+          test -f "$RUNNER_TEMP/ps5-payload-sdk/toolchain/prospero.cmake"
+          test -f "$RUNNER_TEMP/ps5-payload-sdk/target/include/c++/v1/vector"
+          echo "PS5_PAYLOAD_SDK=$RUNNER_TEMP/ps5-payload-sdk" >> "$GITHUB_ENV"
+          echo "LLVM_CONFIG=/usr/bin/llvm-config-18" >> "$GITHUB_ENV"
+
+      - name: Checkout pinned PS5 SDL fork
+        run: |
+          mkdir -p "$RUNNER_TEMP/ps5-sdl"
+          git -C "$RUNNER_TEMP/ps5-sdl" init
+          git -C "$RUNNER_TEMP/ps5-sdl" remote add origin https://github.com/ps5-payload-dev/SDL.git
+          git -C "$RUNNER_TEMP/ps5-sdl" fetch --depth 1 origin ee4c47dc0d617b3bc8f35108f9956baf228a1322
+          git -C "$RUNNER_TEMP/ps5-sdl" checkout FETCH_HEAD
+          echo "PS5_SDL_SOURCE=$RUNNER_TEMP/ps5-sdl" >> "$GITHUB_ENV"
+
+      - name: Configure full PS5 C++ core
+        run: |
+          cmake -S . -B build-ps5-payload -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$PS5_PAYLOAD_SDK/toolchain/prospero.cmake" \
+            -DMTP_EXPLORER_BUILD_TESTS=OFF \
+            -DMTP_EXPLORER_BUILD_PS5_PAYLOAD_CORE=ON \
+            -DMTP_EXPLORER_BUILD_PS5_GUI=ON \
+            -DPS5_SDL_SOURCE="$PS5_SDL_SOURCE" \
+            -DCMAKE_BUILD_TYPE=Release
+
+      - name: Compile and link every core translation unit
+        run: |
+          cmake --build build-ps5-payload --target \
+            ps5_payload_core_link_probe ps5_mtp_diagnostic_payload \
+            ps5_mtp_explorer_gui --parallel 2
+
+      - name: Verify payload ELF
+        run: |
+          file build-ps5-payload/ps5_payload_core_link_probe
+          file build-ps5-payload/ps5_mtp_diagnostic_payload.elf
+          file build-ps5-payload/ps5_mtp_explorer_gui.elf
+          readelf -h build-ps5-payload/ps5_mtp_diagnostic_payload.elf | tee "$RUNNER_TEMP/ps5-diagnostic-elf-header.txt"
+          readelf -h build-ps5-payload/ps5_mtp_explorer_gui.elf | tee "$RUNNER_TEMP/ps5-gui-elf-header.txt"
+          grep -q "Class:.*ELF64" "$RUNNER_TEMP/ps5-diagnostic-elf-header.txt"
+          grep -q "Machine:.*X86-64" "$RUNNER_TEMP/ps5-diagnostic-elf-header.txt"
+          grep -q "Class:.*ELF64" "$RUNNER_TEMP/ps5-gui-elf-header.txt"
+          grep -q "Machine:.*X86-64" "$RUNNER_TEMP/ps5-gui-elf-header.txt"
+
+      - name: Upload diagnostic payload ELF
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps5-mtp-diagnostic-payload
+          path: build-ps5-payload/ps5_mtp_diagnostic_payload.elf
+          if-no-files-found: error
+
+      - name: Upload interactive MTP explorer ELF
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps5-mtp-explorer-gui
+          path: build-ps5-payload/ps5_mtp_explorer_gui.elf
+          if-no-files-found: error
