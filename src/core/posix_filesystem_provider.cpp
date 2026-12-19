@@ -205,6 +205,17 @@ public:
         if (::fstat(file_fd_, &temporary) != 0) {
             return errno_status("Unable to inspect temporary destination file");
         }
+        struct stat temporary_path {};
+        if (temporary_name_.empty() ||
+            ::fstatat(parent_fd_, temporary_name_.c_str(), &temporary_path,
+                      AT_SYMLINK_NOFOLLOW) != 0 ||
+            !S_ISREG(temporary_path.st_mode) ||
+            temporary_path.st_dev != temporary.st_dev ||
+            temporary_path.st_ino != temporary.st_ino) {
+            return Status::failure(
+                ErrorCode::InvalidArgument,
+                "Temporary destination path changed before publication");
+        }
         if (!S_ISREG(temporary.st_mode) ||
             temporary.st_size < 0 ||
             static_cast<std::uint64_t>(temporary.st_size) != expected_size_) {
@@ -439,7 +450,10 @@ Status PosixFileSystemProvider::list_directory(
         entry.object_id = entry.path;
         entry.kind = is_directory ? EntryKind::Directory : EntryKind::File;
         entry.readable = readable;
-        entry.writable = parent_writable;
+        entry.writable = is_directory
+            ? (root->writable &&
+               ::faccessat(parent_fd, name.c_str(), W_OK | X_OK, 0) == 0)
+            : parent_writable;
         if (!is_directory) {
             entry.size_bytes = info.st_size < 0
                 ? 0 : static_cast<std::uint64_t>(info.st_size);
@@ -472,10 +486,13 @@ Status PosixFileSystemProvider::open_read(
     if (!open_status.ok()) return open_status;
 
     struct stat info {};
-    if (::fstat(fd, &info) != 0 || !S_ISREG(info.st_mode)) {
-        const int saved_errno = errno;
+    if (::fstat(fd, &info) != 0) {
+        const Status status = errno_status("Unable to inspect source file");
         ::close(fd);
-        errno = saved_errno;
+        return status;
+    }
+    if (!S_ISREG(info.st_mode)) {
+        ::close(fd);
         return Status::failure(ErrorCode::InvalidArgument,
                                "Source path is not a regular file");
     }
