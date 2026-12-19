@@ -57,9 +57,10 @@ jobs:
             -DMTP_EXPLORER_BUILD_TESTS=OFF \
             -DMTP_EXPLORER_BUILD_PS5_POSIX_PROBE=ON \
             -DMTP_EXPLORER_BUILD_PS5_PAYLOAD=ON \
+            -DMTP_EXPLORER_BUILD_PS5_LIBUSB20=ON \
             -DCMAKE_BUILD_TYPE=Release
 
-      - name: Compile core and link POSIX probe
+      - name: Compile core, POSIX probes, diagnostic ELF, and libusb20 UGEN backend
         run: cmake --build build-ps5 --verbose
 
       - name: Verify diagnostic ELF format
