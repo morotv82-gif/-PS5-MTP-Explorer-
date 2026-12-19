@@ -302,7 +302,7 @@ int main() {
     assert(unused_source.offset == 0);
 
     // Large unpaged listings are rejected before issuing thousands of ObjectInfo requests.
-    Fake large_directory_fake;
+    FakeUsb large_directory_fake;
     append_response(large_directory_fake, 0);
     constexpr std::uint32_t too_many_entries = 4097;
     std::vector<std::uint8_t> handles_payload(4 + too_many_entries * 4, 0);
