@@ -28,7 +28,7 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - Transfer coordinator connects queue progress with average speed and ETA snapshots for the active job; platform I/O remains separate.
 - MTP container-header encode/decode with bounded length validation.
 - Callback-based bulk transport contract.
-- Bounded USB configuration-descriptor parser that identifies Still Image/MTP interfaces and their bulk IN/OUT endpoints, including alternate-setting fallback and optional interrupt-IN endpoint capture; this parses descriptors only and does not enumerate USB devices or perform I/O.
+- Bounded USB configuration-descriptor parser that identifies Still Image/MTP interfaces and their bulk IN/OUT endpoints, including alternate-setting fallback, endpoint-count consistency checks, descriptor-order validation, and optional interrupt-IN endpoint capture; this parses descriptors only and does not enumerate USB devices or perform I/O.
 - MTP OpenSession / CloseSession transaction handling.
 - MTP data-in phase for GetDeviceInfo, including Data-container and Response-container validation.
 - Bounded DeviceInfo dataset parser with UTF-16LE validation and UTF-8 conversion.
@@ -57,6 +57,7 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 
 - GitHub Actions run #914 (run ID `50425486046`) passed configure, build, and all 21 CTest targets after the 4,096-entry directory-limit regression test was added and its fake transport type was corrected.
 - GitHub Actions run #915 (run ID `50425577633`) passed configure, build, all 21 normal CTest targets, a separate AddressSanitizer + UndefinedBehaviorSanitizer build, and all 21 sanitizer CTest targets. Total: 42 successful test executions across normal and sanitizer configurations.
+- GitHub Actions run #936 (run ID `50426735589`, commit `99983988871c51821a45a23adf9cf6cebce95572`) passed the updated 22-target suite in both normal and ASan/UBSan builds after adding endpoint-count consistency and descriptor-order checks.
 - These are Linux host tests only. They do not verify PS5 SDK compilation, USB enumeration, USB bulk transfers, PS5 filesystem access, controller input, or execution on a console.
 
 Still pending:
