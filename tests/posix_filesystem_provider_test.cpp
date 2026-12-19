@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cerrno>
 #include <cstring>
+#include <dirent.h>
 #include <fcntl.h>
 #include <string>
 #include <sys/stat.h>
@@ -127,6 +128,32 @@ int main() {
     writer->abort();
     writer.reset();
     assert(read_file(subdir + "/race.bin") == "external");
+
+    // The private temporary pathname must still identify the open file at
+    // commit. Replacing that name with a symlink must never publish the link.
+    assert(provider.create_atomic_writer("internal", writer).ok());
+    assert(writer->begin("subdir/tamper.bin", 3, false).ok());
+    assert(writer->write(payload, sizeof(payload), bytes_written).ok());
+    std::string temporary_name;
+    DIR* scan = ::opendir(subdir.c_str());
+    assert(scan != nullptr);
+    while (dirent* item = ::readdir(scan)) {
+        const std::string name(item->d_name);
+        if (name.rfind(".mtp-explorer-tmp-", 0) == 0) {
+            temporary_name = name;
+            break;
+        }
+    }
+    assert(::closedir(scan) == 0);
+    assert(!temporary_name.empty());
+    assert(::unlink((subdir + "/" + temporary_name).c_str()) == 0);
+    assert(::symlink(outside_secret.c_str(),
+                     (subdir + "/" + temporary_name).c_str()) == 0);
+    assert(!writer->commit().ok());
+    writer->abort();
+    writer.reset();
+    assert(read_file(outside_secret) == "outside-secret");
+    assert(::access((subdir + "/" + temporary_name).c_str(), F_OK) != 0);
 
     // Replacement is allowed only when the destination is the same regular
     // file that was approved at begin().
