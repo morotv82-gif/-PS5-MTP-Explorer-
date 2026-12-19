@@ -90,9 +90,8 @@ These results establish compiler, header, and link compatibility for the tested 
 1. Run the diagnostic ELF on the actual PS5 with an Android phone connected in MTP/File Transfer mode; record the notification results for device nodes, enumeration, endpoint opening, MTP session, storage metadata, and root listing.
 2. If the root listing succeeds, verify the returned names and handles against the phone's visible storage.
 3. Test one small download, then one disposable test-file upload, with cancellation and disconnect handling.
-4. Implement the concrete PS5 `FileSystemProvider`: trusted storage-root acquisition, permissions, safe temporary-file creation, commit-time collision checks, and atomic publication where supported.
-5. Add the real MTP payload lifecycle, controller UI, transfer queue screen, and controller input.
-6. Register only console-verified internal/external root paths with `PosixFileSystemProvider`, then verify visibility and write permissions on-console.
+4. Register only console-verified internal/external mount paths with `PosixFileSystemProvider`; verify directory access, read/write permissions, and whether the target filesystems support the provider's exclusive `linkat` publication and atomic replacement behavior.
+5. Connect the MTP session and local filesystem provider to the application lifecycle, then add the controller UI, transfer queue screen, and controller input.
 
 See [the PS5 runtime diagnostic procedure](ps5-runtime-test.md) before running the ELF. The generic POSIX filesystem provider is implemented and passed host sanitizer tests plus PS5 SDK compile/link checks, but no PS5 storage root is registered until its path and permissions are verified on-console. The project is **not yet ready for user file transfers or final console validation**. The latest artifact is a diagnostic payload, not the finished file manager. Runtime USB/MTP and storage access remain unverified until the diagnostic is run on the console.
 
