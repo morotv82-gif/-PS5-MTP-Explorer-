@@ -7,6 +7,10 @@
 - The SDK Makefiles target `x86_64-sie-ps5`; this is the relevant payload target shown by the inspected build files.
 - The inspected `include/ps5/kernel.h` declares kernel helper functions and an address symbol named `KERNEL_ADDRESS_BUS_DATA_DEVICES`.
 
+## Host-side USB descriptor parser now implemented
+
+The portable core now includes `mtp_usb_descriptor.hpp/.cpp`, which parses a USB configuration descriptor and selects a Still Image/MTP interface with bulk IN and OUT endpoints. It records the interface number, alternate setting, endpoint addresses, maximum packet sizes, and an optional interrupt-IN endpoint. Tests cover malformed/truncated descriptors and alternate-setting selection. This is a pure descriptor parser: it does not enumerate devices, open a USB interface, claim endpoints, or transfer USB packets.
+
 ## Important new finding: FreeBSD USB userland headers are present
 
 A recursive inspection of the current `ps5-payload-dev/sdk` source tree found a substantial set of FreeBSD USB headers, including:
