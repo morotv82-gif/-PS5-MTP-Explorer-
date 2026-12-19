@@ -50,7 +50,6 @@ Status find_mtp_usb_interface(const std::uint8_t* data,
     }
 
     Candidate current;
-    bool saw_mtp_interface = false;
     std::size_t offset = data[0];
 
     while (offset < total_length) {
@@ -80,7 +79,6 @@ Status find_mtp_usb_interface(const std::uint8_t* data,
             current.mtp = data[offset + 5] == 0x06 &&
                           data[offset + 6] == 0x01 &&
                           data[offset + 7] == 0x01;
-            saw_mtp_interface = saw_mtp_interface || current.mtp;
         } else if (type == kDescriptorEndpoint && current.mtp) {
             if (length < 7) {
                 return Status::failure(ErrorCode::ProtocolError,
