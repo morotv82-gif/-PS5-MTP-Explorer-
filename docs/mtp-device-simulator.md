@@ -46,6 +46,10 @@ a phone or PS5.
   mismatch. It verifies that a new pending record cannot be appended over
   corrupt data and that failed recovery/append attempts preserve the file
   byte-for-byte. The existing torn-tail case remains covered.
+- Journal storage-path hardening tests:
+  - Reject a FIFO at the journal path without blocking on a reader/writer.
+  - Reject a non-directory descriptor as the trusted journal root.
+  - Preserve the existing symlink-target protection test.
 
 ## Important limits
 
