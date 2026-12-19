@@ -370,6 +370,11 @@ if(MTP_EXPLORER_BUILD_TESTS)
     target_link_libraries(mtp_wire_file_system_provider_test PRIVATE mtp_explorer_core)
     add_test(NAME mtp_wire_file_system_provider_test COMMAND mtp_wire_file_system_provider_test)
 
+    # Stateful protocol peer for end-to-end MTP session, storage, browsing, and download tests.
+    add_executable(mtp_device_simulator_test tests/mtp_device_simulator_test.cpp)
+    target_link_libraries(mtp_device_simulator_test PRIVATE mtp_explorer_core)
+    add_test(NAME mtp_device_simulator_test COMMAND mtp_device_simulator_test)
+
     add_executable(pending_upload_journal_test tests/pending_upload_journal_test.cpp)
     target_link_libraries(pending_upload_journal_test PRIVATE mtp_explorer_core)
     add_test(NAME pending_upload_journal_test COMMAND pending_upload_journal_test)
