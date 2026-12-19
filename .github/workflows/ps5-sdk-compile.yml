@@ -35,10 +35,25 @@ jobs:
           test -x "$PS5_PAYLOAD_SDK/bin/prospero-clang"
           "$PS5_PAYLOAD_SDK/bin/prospero-clang" --version
 
+      - name: Locate SDK toolchain
+        run: |
+          echo "SDK root: $PS5_PAYLOAD_SDK"
+          find "$PS5_PAYLOAD_SDK" -maxdepth 5 -type f \\( -name 'prospero.cmake' -o -name 'prospero-clang' \\) -print
+          TOOLCHAIN_FILE="$(find "$PS5_PAYLOAD_SDK" -type f -name prospero.cmake -print -quit)"
+          if [ -z "$TOOLCHAIN_FILE" ]; then
+            echo "::error::PS5 SDK archive does not contain prospero.cmake"
+            find "$PS5_PAYLOAD_SDK" -maxdepth 3 -type d -print
+            exit 1
+          fi
+          echo "PS5_TOOLCHAIN_FILE=$TOOLCHAIN_FILE" >> "$GITHUB_ENV"
+          echo "NINJA_PATH=$(command -v ninja)" >> "$GITHUB_ENV"
+
       - name: Configure PS5 cross-build
         run: |
+          test -n "$NINJA_PATH"
           cmake -S . -B build-ps5 -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE="$PS5_PAYLOAD_SDK/host/toolchain/prospero.cmake" \
+            -DCMAKE_MAKE_PROGRAM="$NINJA_PATH" \
+            -DCMAKE_TOOLCHAIN_FILE="$PS5_TOOLCHAIN_FILE" \
             -DMTP_EXPLORER_BUILD_TESTS=OFF \
             -DMTP_EXPLORER_BUILD_PS5_POSIX_PROBE=ON \
             -DCMAKE_BUILD_TYPE=Release
