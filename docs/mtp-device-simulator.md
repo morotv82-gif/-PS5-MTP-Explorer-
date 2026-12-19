@@ -20,6 +20,7 @@ a phone or PS5.
   - Verify the uploaded ObjectInfo filename, storage ID, parent, declared size,
     and exact payload bytes.
 - Upload a zero-byte file and verify its empty data phase.
+- Upload a deterministic 256 KiB file over multiple short transport writes and verify the declared size and every payload byte after the simulated device receives it.
 - Force short transport writes and reads so container framing is exercised
   across multiple callback invocations.
 - Inject a USB disconnect partway through the `SendObject` data phase:
