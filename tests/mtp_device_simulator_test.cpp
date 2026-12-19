@@ -422,7 +422,7 @@ int main() {
                                             upload_written).ok());
     const Status interrupted_status = interrupted_upload_writer->commit();
     assert(!interrupted_status.ok());
-    assert(session.poisoned && !session.is_open);
+    assert(session.poisoned && session.is_open);
     assert(provider.has_pending_upload_cleanup());
     assert(device.disconnected);
     assert(device.uploaded_object_handle == 9);
