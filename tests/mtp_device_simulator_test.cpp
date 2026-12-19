@@ -150,11 +150,6 @@ public:
         return process_complete_containers();
     }
 
-private:
-    std::vector<uint8_t> host_to_device_;
-    std::vector<uint8_t> device_to_host_;
-    size_t response_offset_{0};
-
     void reconnect_transport() {
         // A new USB transport generation starts with empty bulk pipes. Keep
         // device-side objects intact so tests can model stale MTP handles.
@@ -164,6 +159,12 @@ private:
         disconnected = false;
         fail_after_host_bytes = static_cast<size_t>(-1);
     }
+
+private:
+    std::vector<uint8_t> host_to_device_;
+    std::vector<uint8_t> device_to_host_;
+    size_t response_offset_{0};
+
     void compact_response_queue() {
         if (response_offset_ == device_to_host_.size()) {
             device_to_host_.clear();
