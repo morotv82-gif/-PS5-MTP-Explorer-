@@ -95,7 +95,7 @@ extern "C" int sceKernelSendNotificationRequest(
 
 int main() {
     // Force the transport adapter into the ELF link without opening a device.
-    Ps5UgenMtpTransport transport_adapter;
+    mtp_explorer::Ps5UgenMtpTransport transport_adapter;
     (void)transport_adapter.transport();
 
     bool usb_dir_is_directory = false;
