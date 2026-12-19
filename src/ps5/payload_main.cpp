@@ -1,8 +1,9 @@
 #include "mtp_explorer/ps5_ugen_mtp_transport.hpp"
+#include "mtp_explorer/mtp_session.hpp"
+#include "mtp_explorer/mtp_storage_info.hpp"
 
 #include <libusb20.h>
 #include <libusb20_desc.h>
-#include <dev/usb/usb.h>
 
 #include <sys/stat.h>
 #include <unistd.h>
@@ -11,6 +12,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <string>
+#include <vector>
 
 namespace {
 
@@ -23,11 +26,8 @@ bool has_mtp_bulk_altsetting(const libusb20_interface& iface) {
     const auto& desc = iface.desc;
     if (desc.bInterfaceClass != 0x06 ||
         desc.bInterfaceSubClass != 0x01 ||
-        desc.bInterfaceProtocol != 0x01) {
-        return false;
-    }
-
-    if (desc.bNumEndpoints != iface.num_endpoints ||
+        desc.bInterfaceProtocol != 0x01 ||
+        desc.bNumEndpoints != iface.num_endpoints ||
         (iface.num_endpoints != 0 && iface.endpoints == nullptr)) {
         return false;
     }
@@ -94,10 +94,6 @@ extern "C" int sceKernelSendNotificationRequest(
     int);
 
 int main() {
-    // Force the transport adapter into the ELF link without opening a device.
-    mtp_explorer::Ps5UgenMtpTransport transport_adapter;
-    (void)transport_adapter.transport();
-
     bool usb_dir_is_directory = false;
     const bool usbctl_exists = path_exists("/dev/usbctl");
     const bool usb_dir_exists = path_exists("/dev/usb", &usb_dir_is_directory);
@@ -109,57 +105,151 @@ int main() {
     std::size_t config_readable_count = 0;
     std::size_t mtp_candidate_count = 0;
 
-    libusb20_backend* backend = nullptr;
     if (usbctl_exists && usb_dir_exists && usb_dir_is_directory &&
         usbctl_readable && usb_dir_readable) {
-        backend = libusb20_be_alloc_ugen20();
-    }
-    if (backend != nullptr) {
-        for (libusb20_device* device =
-                 libusb20_be_device_foreach(backend, nullptr);
-             device != nullptr;
-             device = libusb20_be_device_foreach(backend, device)) {
-            ++device_count;
-
-            // Enumeration already records the USB mode in libusb20_device.
-            // libusb20_dev_get_info() requires an opened device and is not valid
-            // on the closed device handles returned by backend enumeration.
-            if (libusb20_dev_get_mode(device) != LIBUSB20_MODE_HOST) {
-                continue;
-            }
-            ++host_device_count;
-
-            libusb20_config* config = libusb20_dev_alloc_config(device, 0);
-            if (config != nullptr) {
-                ++config_readable_count;
-                if (has_mtp_bulk_interface(*config)) {
-                    ++mtp_candidate_count;
+        libusb20_backend* backend = libusb20_be_alloc_ugen20();
+        if (backend != nullptr) {
+            for (libusb20_device* device =
+                     libusb20_be_device_foreach(backend, nullptr);
+                 device != nullptr;
+                 device = libusb20_be_device_foreach(backend, device)) {
+                ++device_count;
+                if (libusb20_dev_get_mode(device) != LIBUSB20_MODE_HOST) {
+                    continue;
                 }
-                std::free(config);
+                ++host_device_count;
+
+                libusb20_config* config = libusb20_dev_alloc_config(device, 0);
+                if (config != nullptr) {
+                    ++config_readable_count;
+                    if (has_mtp_bulk_interface(*config)) {
+                        ++mtp_candidate_count;
+                    }
+                    std::free(config);
+                }
             }
+            libusb20_be_free(backend);
         }
-        libusb20_be_free(backend);
     }
+
+    bool endpoint_transport_open = false;
+    bool mtp_session_open = false;
+    bool device_info_ok = false;
+    bool storage_ids_ok = false;
+    bool storage_info_ok = false;
+    std::size_t device_info_bytes = 0;
+    std::size_t storage_count = 0;
+    unsigned long long storage_capacity_mib = 0;
+    unsigned long long storage_free_mib = 0;
+    std::string usb_open_error;
+    std::string mtp_error;
+
+    mtp_explorer::Ps5UgenMtpTransport transport_adapter;
+    mtp_explorer::Status usb_open = transport_adapter.open_first_mtp_device();
+    if (usb_open.ok()) {
+        endpoint_transport_open = true;
+        mtp_explorer::MtpSession session(transport_adapter.transport());
+        const mtp_explorer::Status session_status = session.open();
+        if (session_status.ok()) {
+            mtp_session_open = true;
+
+            std::vector<std::uint8_t> device_info;
+            const mtp_explorer::Status device_info_status =
+                session.get_device_info_data(device_info);
+            device_info_ok = device_info_status.ok();
+            device_info_bytes = device_info.size();
+
+            if (device_info_ok) {
+                std::vector<std::uint8_t> storage_ids_data;
+                const mtp_explorer::Status storage_ids_status =
+                    session.get_storage_ids_data(storage_ids_data);
+                if (storage_ids_status.ok()) {
+                    std::vector<std::uint32_t> storage_ids;
+                    const mtp_explorer::Status parse_status =
+                        mtp_explorer::parse_mtp_storage_ids(
+                            storage_ids_data.data(), storage_ids_data.size(), storage_ids);
+                    if (parse_status.ok()) {
+                        storage_ids_ok = true;
+                        storage_count = storage_ids.size();
+
+                        if (!storage_ids.empty()) {
+                            std::vector<std::uint8_t> storage_info_data;
+                            const mtp_explorer::Status storage_status =
+                                session.get_storage_info_data(
+                                    storage_ids.front(), storage_info_data);
+                            if (storage_status.ok()) {
+                                mtp_explorer::MtpStorageInfo storage_info;
+                                const mtp_explorer::Status storage_parse_status =
+                                    mtp_explorer::parse_mtp_storage_info(
+                                        storage_info_data.data(),
+                                        storage_info_data.size(), storage_info);
+                                if (storage_parse_status.ok()) {
+                                    storage_info_ok = true;
+                                    storage_capacity_mib =
+                                        static_cast<unsigned long long>(
+                                            storage_info.max_capacity / (1024ULL * 1024ULL));
+                                    storage_free_mib =
+                                        static_cast<unsigned long long>(
+                                            storage_info.free_space_in_bytes / (1024ULL * 1024ULL));
+                                } else {
+                                    mtp_error = storage_parse_status.message;
+                                }
+                            } else {
+                                mtp_error = storage_status.message;
+                            }
+                        }
+                    } else {
+                        mtp_error = parse_status.message;
+                    }
+                } else {
+                    mtp_error = storage_ids_status.message;
+                }
+            } else {
+                mtp_error = device_info_status.message;
+            }
+
+            (void)session.close();
+        } else {
+            mtp_error = session_status.message;
+        }
+    } else {
+        usb_open_error = usb_open.message;
+    }
+    transport_adapter.close();
 
     NotificationRequest request {};
     std::snprintf(
         request.message,
         sizeof(request.message),
-        "PS5 MTP Explorer USB read-only probe\n"
-        "/dev/usbctl: %s, readable: %s\n"
-        "/dev/usb: %s, directory: %s, readable: %s\n"
-        "UGEN devices: %zu, host-mode: %zu\n"
-        "Readable configs: %zu, MTP bulk candidates: %zu\n"
-        "No interface detach or bulk transfer was attempted.",
+        "PS5 MTP Explorer diagnostic\n"
+        "/dev/usbctl: %s (%s)\n"
+        "/dev/usb: %s, dir: %s, access: %s\n"
+        "UGEN: %zu devices, %zu host, %zu configs\n"
+        "MTP descriptor candidates: %zu\n"
+        "Bulk endpoints opened: %s\n"
+        "MTP session: %s, DeviceInfo: %s (%zu bytes)\n"
+        "StorageIDs: %s (%zu), StorageInfo: %s\n"
+        "First storage: %llu MiB total, %llu MiB free\n"
+        "No file objects were read or written. Error: %.220s",
         usbctl_exists ? "present" : "missing",
-        usbctl_readable ? "yes" : "no",
+        usbctl_readable ? "readable" : "not readable",
         usb_dir_exists ? "present" : "missing",
         usb_dir_is_directory ? "yes" : "no",
         usb_dir_readable ? "yes" : "no",
         device_count,
         host_device_count,
         config_readable_count,
-        mtp_candidate_count);
+        mtp_candidate_count,
+        endpoint_transport_open ? "yes" : "no",
+        mtp_session_open ? "yes" : "no",
+        device_info_ok ? "OK" : "failed",
+        device_info_bytes,
+        storage_ids_ok ? "OK" : "failed",
+        storage_count,
+        storage_info_ok ? "OK" : "failed",
+        storage_capacity_mib,
+        storage_free_mib,
+        mtp_error.empty() ? usb_open_error.c_str() : mtp_error.c_str());
 
     return sceKernelSendNotificationRequest(0, &request, sizeof(request), 0);
 }
