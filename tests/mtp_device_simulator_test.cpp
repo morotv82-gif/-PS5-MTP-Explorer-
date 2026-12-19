@@ -5,9 +5,12 @@
 #include <cassert>
 #include <cstdint>
 #include <cstring>
+#include <cstdlib>
+#include <fcntl.h>
 #include <memory>
 #include <string>
 #include <vector>
+#include <unistd.h>
 
 using namespace mtp_explorer;
 
@@ -455,5 +458,112 @@ int main() {
     assert(mtp_wire_session_close(&session).ok());
     assert(device.close_session_count == 1);
     assert(!session.is_open && !session.poisoned);
+
+    // Full process-restart recovery: persist an interrupted upload, destroy
+    // the provider/journal objects without cleanup, then recreate them against
+    // the same durable directory and a newly opened MTP session.
+    char journal_directory_template[] = "/tmp/mtp-simulator-restart-XXXXXX";
+    char* journal_directory = ::mkdtemp(journal_directory_template);
+    assert(journal_directory != nullptr);
+    const int journal_directory_fd =
+        ::open(journal_directory, O_RDONLY | O_DIRECTORY);
+    assert(journal_directory_fd >= 0);
+    MtpDeviceSimulator restart_device;
+    uint32_t restart_object_handle = 0;
+    {
+        PendingUploadJournal journal(journal_directory_fd);
+        MtpWireSession restart_session{};
+        mtp_wire_session_init(&restart_session,
+            {&restart_device, simulator_write, simulator_read});
+        assert(mtp_wire_session_open(&restart_session).ok());
+
+        uint32_t restart_storage_ids[4]{};
+        uint32_t restart_object_handles[16]{};
+        uint8_t restart_dataset_memory[4096]{};
+        MtpWireBrowser restart_browser{};
+        assert(mtp_wire_browser_init(&restart_browser, &restart_session,
+            restart_storage_ids, 4, restart_object_handles, 16,
+            restart_dataset_memory, sizeof(restart_dataset_memory)).ok());
+        MtpWireFileSystemProvider restart_provider(
+            restart_browser, &journal, true);
+        std::vector<StorageRoot> restart_roots;
+        assert(restart_provider.enumerate_roots(restart_roots).ok());
+        assert(restart_roots.size() == 1);
+
+        restart_device.disconnect_during_next_send_object = true;
+        std::unique_ptr<AtomicFileWriter> restart_writer;
+        assert(restart_provider.create_atomic_writer(
+            restart_roots[0].id, restart_writer).ok());
+        assert(restart_writer->begin("process-restart-interrupted.bin",
+            upload_bytes.size(), false).ok());
+        upload_written = 0;
+        assert(restart_writer->write(upload_bytes.data(), upload_bytes.size(),
+            upload_written).ok());
+        const Status restart_interrupted_status = restart_writer->commit();
+        assert(!restart_interrupted_status.ok());
+        assert(restart_session.poisoned);
+        assert(restart_provider.has_pending_upload_cleanup());
+        assert(restart_device.disconnected);
+        restart_object_handle = restart_device.uploaded_object_handle;
+        assert(restart_object_handle != 0);
+
+        PendingUploadJournalEntry persisted_entry{};
+        bool persisted_found = false;
+        assert(journal.load(persisted_entry, persisted_found).ok());
+        assert(persisted_found);
+        assert(persisted_entry.state == PendingUploadJournalState::Pending);
+        assert(persisted_entry.storage_id == kStorageId);
+        assert(persisted_entry.object_handle == restart_object_handle);
+    } // Simulate process termination: no provider cleanup or journal clear.
+
+    assert(restart_device.delete_object_count == 0);
+    restart_device.reconnect_transport();
+    {
+        PendingUploadJournal recovered_journal(journal_directory_fd);
+        MtpWireSession recovered_session{};
+        mtp_wire_session_init(&recovered_session,
+            {&restart_device, simulator_write, simulator_read});
+        assert(mtp_wire_session_open(&recovered_session).ok());
+
+        uint32_t recovered_storage_ids[4]{};
+        uint32_t recovered_object_handles[16]{};
+        uint8_t recovered_dataset_memory[4096]{};
+        MtpWireBrowser recovered_browser{};
+        assert(mtp_wire_browser_init(&recovered_browser, &recovered_session,
+            recovered_storage_ids, 4, recovered_object_handles, 16,
+            recovered_dataset_memory, sizeof(recovered_dataset_memory)).ok());
+        MtpWireFileSystemProvider recovered_provider(
+            recovered_browser, &recovered_journal, true);
+        std::vector<StorageRoot> recovered_roots;
+        assert(recovered_provider.enumerate_roots(recovered_roots).ok());
+        assert(recovered_roots.size() == 1);
+        assert(recovered_provider.has_pending_upload_cleanup());
+        assert(recovered_provider.pending_cleanup_confirmation_required());
+        assert(recovered_provider.pending_upload_device_serial().empty());
+
+        // A restored handle is never sent to DeleteObject automatically.
+        const size_t deletes_before_restart_review =
+            restart_device.delete_object_count;
+        recovered_provider.authorize_pending_upload_cleanup();
+        assert(recovered_provider.retry_pending_upload_cleanup().ok());
+        assert(!recovered_provider.has_pending_upload_cleanup());
+        assert(restart_device.delete_object_count == deletes_before_restart_review);
+
+        PendingUploadJournalEntry cleared_entry{};
+        bool cleared_found = false;
+        assert(recovered_journal.load(cleared_entry, cleared_found).ok());
+        assert(cleared_found);
+        assert(cleared_entry.state == PendingUploadJournalState::Cleared);
+        assert(cleared_entry.sequence == 2);
+        assert(cleared_entry.storage_id == 0);
+        assert(cleared_entry.object_handle == 0);
+        assert(mtp_wire_session_close(&recovered_session).ok());
+    }
+    assert(restart_device.uploaded_object_handle == restart_object_handle);
+    assert(restart_device.delete_object_count == 0);
+    assert(::unlinkat(journal_directory_fd,
+        ".ps5-mtp-upload-journal", 0) == 0);
+    assert(::close(journal_directory_fd) == 0);
+    assert(::rmdir(journal_directory) == 0);
     return 0;
 }
