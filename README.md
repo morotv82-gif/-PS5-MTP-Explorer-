@@ -29,7 +29,7 @@ fsync failures, close and rename failures, plus a 256 KiB MTP upload roundtrip
 verified byte-for-byte. Existing coverage includes corrupt/torn journal records,
 checksum and invalid-header rejection, FIFO/non-directory path rejection, and
 fail-closed provider behavior. The PS5 SDK POSIX/MTP probe
-workflow passed on commit `3034478c42607ac2106075ce38cdcdf146f38b4c` and
+workflow passed on commit `a54b81a085ed65cb4916f93c46c6020bba6de66c` and
 uploaded six probe ELF artifacts. The full GUI and diagnostic PS5 Payload SDK
 build passed on commit `7c1bcceeb3d74c3a03ac97f47a4eaa78fd6cd22e`, which
 includes the journal open-flag hardening.
@@ -37,7 +37,7 @@ includes the journal open-flag hardening.
 | Workflow | Result | Run |
 |---|---:|---|
 | Host tests | 42/42 passed | [Run 50424261812](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50424261812) |
-| PS5 SDK POSIX/MTP probes | Passed; six probe ELF artifacts uploaded | [Run 50422998804](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422998804) |
+| PS5 SDK POSIX/MTP probes | Passed; six probe ELF artifacts uploaded | [Run 50424261901](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50424261901) |
 | Full PS5 Payload SDK build | Passed; GUI and diagnostic ELF artifacts uploaded | [Run 50422984462](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50422984462) |
 
 The stateful MTP simulator exercises the production wire session, browser, and
