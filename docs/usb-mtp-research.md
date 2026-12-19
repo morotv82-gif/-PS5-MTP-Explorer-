@@ -21,13 +21,13 @@ A recursive inspection of the current `ps5-payload-dev/sdk` source tree found a 
 - `include/freebsd/dev/usb/usbdi.h`
 - `include/freebsd/dev/usb/usb_transfer.h`
 
-The inspected declarations are significant:
+The inspected declarations provide a candidate userland API surface:
 - `libusb.h` defines USB device, interface, endpoint, transfer-type, bulk-transfer and control-transfer abstractions.
 - `libusb20.h` declares the FreeBSD libusb20 interface and explicitly defines `LIBUSB20_MODE_HOST` and `LIBUSB20_MODE_DEVICE`.
 - `usb_ioctl.h` contains userland USB device information structures and endpoint transfer ioctl structures.
 - `usb_ioctl.h` also lists `USB_TEMP_MTP`, but this is a USB template enumeration and does not establish that a PS5 process can use the phone's MTP responder as a client.
 
-This changes the research status: there is a plausible FreeBSD/libusb-style API surface worth investigating, rather than only a missing Sony-specific API. A further inspection of the SDK build files found that its top-level build includes `crt`, `sce_stubs`, `libc`, `libufs`, `include`, and `host`; it does not show a libusb/libusb20 implementation target. The SDK's `sce_stubs/Makefile` generates SCE link stubs from firmware SPRX symbol data; those stubs are not implementations of USB functionality. The inspected tree also did not reveal a `libusb` source implementation. Therefore **the headers are declarations, not proof of a usable runtime**. The current inspection has not established that a matching libusb/libusb20 implementation is linked into the payload, that its device backend can open PS5 USB devices, that the required device nodes/ioctls exist and are accessible to a homebrew process, or that the USB host controller is exposed through this path.
+The SDK's top-level build does not build libusb/libusb20 itself; the `sce_stubs/Makefile` generates SCE link stubs, not USB implementations. The project now vendors the FreeBSD 11.4 libusb20 userland implementation and builds it against the SDK headers. This removes the missing-userland-library blocker at compile/link time, but **does not prove a usable PS5 runtime**. The required device nodes/ioctls, permissions, controller exposure, and UGEN ABI still need on-console verification.
 
 ## etaHEN source-tree observation
 
@@ -36,24 +36,21 @@ The inspected etaHEN source tree contains files named `libSceUsbd.so`, `libSceUs
 ## Not established
 
 - A working PS5 USB host-controller path callable by a homebrew payload.
-- A linked and functional libusb/libusb20 implementation for this target.
-- Accessible USB device nodes and required permissions.
-- Device enumeration and descriptor reads from a PS5 process.
-- MTP session setup, object enumeration, or file transfers.
+- Runtime functionality of the vendored libusb20 UGEN backend on PS5.
+- Accessible USB device nodes and required permissions on the target console.
+- Successful device enumeration and descriptor reads from a PS5 process.
+- Successful MTP session setup, object enumeration, or file transfers on-console.
 - Which PS5 storage paths are safe and supported for this application.
 
 The inspected `include/ps5/kernel.h` does not itself declare a public USB host-controller or MTP API. A code search for `sceUsbd` in the inspected SDK and etaHEN repositories did not return matching source declarations. This is not proof that no lower-level route exists.
 
 ## Required proof-of-concept milestones
 
-1. Confirm the SDK's FreeBSD/libusb headers are compatible with the selected compiler and target ABI.
-2. Locate the matching libusb/libusb20 implementation and determine whether it is available to a payload.
-3. Verify the USB device-node and ioctl path on the target environment without modifying kernel security flags.
-4. Enumerate a connected USB device and read its descriptors.
-5. Identify the Android MTP interface and bulk endpoints.
-6. Establish an MTP session and request device/storage information.
-7. List one directory and read one small test object.
-8. Test disconnects and timeouts without crashing or corrupting storage.
+1. Run the compiled read-only UGEN/descriptor diagnostic on the target console and verify the device-node/ioctl path without modifying kernel security flags.
+2. Confirm that the MTP bulk endpoints can be opened without detaching a kernel driver.
+3. Establish an MTP session and request DeviceInfo, StorageIDs, and StorageInfo.
+4. List one directory and read one small test object.
+5. Test disconnects and timeouts without crashing or corrupting storage.
 
 ## Android MTP protocol boundary
 
@@ -92,9 +89,10 @@ The project now vendors the FreeBSD `releng/11.4` libusb20 userland implementati
 The optional CMake target `MTP_EXPLORER_BUILD_PS5_LIBUSB20=ON` builds a separate static archive, `libps5_libusb20.a`. GitHub Actions PS5 SDK run #24 (19 Dec 2026) successfully compiled all three C sources and created that archive, while also producing the separate diagnostic ELF and passing the POSIX and USB ioctl header probes.
 
 This is a meaningful compile milestone, **not yet a concrete MTP transport**:
-- The archive is not yet linked into the diagnostic payload or connected to `MtpTransport`.
-- The FreeBSD UGEN backend expects `/dev/usbctl`, `/dev/usb`, and `/dev/ugen<bus>.<address>` device nodes and FreeBSD USB ioctl behavior.
-- No evidence yet shows that those nodes exist on the PS5, are accessible to a payload, or expose a compatible host-mode controller.
-- No USB device enumeration, interface claim, bulk transfer, or MTP session has been tested on console.
+- The archive is now linked into the diagnostic ELF, and `Ps5UgenMtpTransport` is compiled and linked against it.
+- The adapter selects host-mode MTP interfaces, validates bulk IN/OUT endpoints, opens both endpoint transfers, and exposes blocking callbacks with timeouts and disconnect/error mapping. It does not automatically detach a kernel driver.
+- The diagnostic ELF now checks `/dev/usbctl` and `/dev/usb`, enumerates devices and MTP descriptors, attempts to open the bulk endpoints, opens an MTP session, and requests DeviceInfo, StorageIDs, and StorageInfo for the first storage.
+- GitHub Actions PS5 SDK run #51 passed the SDK build and ELF verification after adding the metadata diagnostic. The artifact is linked from the roadmap.
+- No on-console run has yet confirmed that the device nodes, ioctl ABI, endpoint open, or MTP transactions work on the PS5.
 
-The next engineering step is to write a narrowly scoped, read-only PS5 runtime probe that checks the candidate device nodes and attempts backend enumeration without issuing configuration changes, interface claims, resets, or writes. Only if the runtime proves the UGEN path exists should we connect the library to the MTP transport and proceed to interface/endpoint tests.
+The next step is to run the diagnostic ELF on the target PS5 with an Android phone in MTP/File Transfer mode. The diagnostic does not read or write file objects; only after its results are known should we add root-directory listing and file-transfer tests.
