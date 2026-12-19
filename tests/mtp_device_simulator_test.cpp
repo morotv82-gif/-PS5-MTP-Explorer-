@@ -338,6 +338,17 @@ int main() {
     assert(device.uploaded_declared_size == upload_bytes.size());
     assert(device.uploaded_file_bytes == upload_bytes);
 
+    // Zero-length files still require a valid SendObject data container and response.
+    std::unique_ptr<AtomicFileWriter> empty_upload_writer;
+    assert(provider.create_atomic_writer(roots[0].id, empty_upload_writer).ok());
+    assert(empty_upload_writer->begin("empty-upload.bin", 0, false).ok());
+    assert(empty_upload_writer->commit().ok());
+    assert(device.send_object_info_count == 2);
+    assert(device.send_object_count == 2);
+    assert(device.uploaded_filename == "empty-upload.bin");
+    assert(device.uploaded_declared_size == 0);
+    assert(device.uploaded_file_bytes.empty());
+
     assert(device.get_storage_ids_count == 1);
     assert(device.get_storage_info_count >= 3);
     assert(device.get_object_handles_count >= 2);
