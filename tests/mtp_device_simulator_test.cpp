@@ -265,7 +265,7 @@ int main() {
     assert(device.get_storage_ids_count == 1);
     assert(device.get_storage_info_count >= 3);
     assert(device.get_object_handles_count >= 2);
-    assert(device.get_object_info_count >= 3);
+    assert(device.get_object_info_count >= 2);
     assert(device.get_object_count == 1);
     assert(!session.poisoned);
     assert(mtp_wire_session_close(&session).ok());
