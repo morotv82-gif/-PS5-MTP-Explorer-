@@ -22,22 +22,37 @@ The target is a PS5 homebrew ELF/payload, not a desktop program, Android app, or
 
 ## Latest verified CI (2026-12-19)
 
-Host tests and PS5 SDK probes passed on commit `61793648f19950b18ab60ede5e10c89c707dae04`. The full Payload SDK build passed on `725e2476f3537eb4bc593cd51ef7bb742bbf2d82`, which contains the same production USB adapter code; later commits only expanded tests and documentation:
+The latest host test suite and PS5 SDK probes passed on commit
+`7d47ee76877cea7a0331cea5c51837d1aa30ce83`. The full GUI and diagnostic
+Payload SDK build passed on commit
+`ecea558a9df65f3c580b8c169be360a0cacede92`; a Git comparison confirms that
+the only source change between that build and the latest commit was the host
+test file `tests/mtp_device_simulator_test.cpp`. No production payload source
+changed after the full build.
 
 | Workflow | Result | Run |
 |---|---:|---|
-| Host tests | 40/40 passed, including the USB FS mock suite | [Run 50418364288](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50418364288) |
-| PS5 SDK POSIX/MTP probes | Passed; six probe ELF artifacts uploaded | [Run 50418364256](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50418364256) |
-| Full PS5 Payload SDK build | Passed; GUI and diagnostic ELF artifacts uploaded | [Run 50418187150](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50418187150) |
+| Host tests | 41/41 passed, including MTP browse/download/upload and zero-byte upload simulation | [Run 50420706727](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50420706727) |
+| PS5 SDK POSIX/MTP probes | Passed; six probe ELF artifacts uploaded | [Run 50420706746](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50420706746) |
+| Full PS5 Payload SDK build | Passed; GUI and diagnostic ELF artifacts uploaded; production sources unchanged since this build | [Run 50419484069](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50419484069) |
 
-The host USB FS mock compiles the production bulk adapter against the pinned SDK ABI subset and covers negotiated endpoint limits, short reads, writes, partial-open cleanup, and timeout poisoning. It does not emulate the PS5 USB kernel or prove physical-device behavior; see [host validation scope](docs/ps5-usb-fs-host-validation.md).
+The stateful MTP simulator exercises the production wire session, browser, and
+filesystem provider. It verifies the `SendObjectInfo` command/data/response
+sequence, the `SendObject` command/data/response sequence, uploaded metadata
+and payload bytes, and a zero-byte upload. It also forces short transport reads
+and writes. See [MTP simulator coverage](docs/mtp-device-simulator.md).
 
-The full build checks both payload files as ELF64, little-endian, x86-64, position-independent executable files, then uploads them:
+The USB FS host mock compiles the production bulk adapter against the pinned
+SDK ABI subset and covers negotiated endpoint limits, short reads, writes,
+partial-open cleanup, and timeout poisoning. It does not emulate the PS5 USB
+kernel or prove physical-device behavior; see [USB host validation scope](docs/ps5-usb-fs-host-validation.md).
 
-- **Interactive GUI:** [ps5-mtp-explorer-gui artifact](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50418187150/artifacts/17280152515) — ZIP size 940,984 bytes. SHA-256: `17d0de953a5cb267d37dda16ff76938744628b6617839333ff6d4c11be53c718`.
-- **Read-only diagnostic:** [ps5-mtp-diagnostic-payload artifact](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50418187150/artifacts/17280476453) — ZIP size 341,813 bytes. SHA-256: `2373c31a7298e40387fc45e1240e995cdbcf24235f45a35fffea541fc11b55aa`.
+Full Payload build artifacts (run 50419484069):
 
-GitHub Actions artifacts are temporary and currently expire on **2027-03-19**. These are CI artifacts, not a permanent GitHub Release.
+- **Interactive GUI:** [ps5-mtp-explorer-gui artifact](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50419484069/artifacts/17280652233).
+- **Read-only diagnostic:** [ps5-mtp-diagnostic-payload artifact](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50419484069/artifacts/17280672098).
+
+The six PS5 SDK probe ELF artifacts are available from [run 50420706746](https://github.com/morotv82-gif/-PS5-MTP-Explorer-/actions/runs/50420706746). GitHub Actions artifacts are temporary and currently expire on **2027-03-19**. These are CI artifacts, not a permanent GitHub Release.
 
 ## What is not yet verified
 
