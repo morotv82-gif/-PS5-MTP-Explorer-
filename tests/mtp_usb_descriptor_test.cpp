@@ -55,6 +55,28 @@ int main() {
     assert(found.bulk_in_max_packet_size == 512);
     assert(found.bulk_out_max_packet_size == 512);
 
+    // Alternate setting zero without bulk endpoints must not hide a usable
+    // alternate setting one for the same MTP interface.
+    std::vector<std::uint8_t> alternate{9, 2, 0, 0, 1, 1, 0, 0x80, 50};
+    interface(alternate, 2, 0, 0x06, 0x01, 0x01);
+    interface(alternate, 2, 1, 0x06, 0x01, 0x01);
+    endpoint(alternate, 0x05, 2, 64);
+    endpoint(alternate, 0x86, 2, 64);
+    const auto alternate_size = static_cast<std::uint16_t>(alternate.size());
+    alternate[2] = static_cast<std::uint8_t>(alternate_size);
+    alternate[3] = static_cast<std::uint8_t>(alternate_size >> 8);
+    assert(find_mtp_usb_interface(alternate.data(), alternate.size(), found).ok());
+    assert(found.interface_number == 2);
+    assert(found.alternate_setting == 1);
+
+    auto no_bulk = std::vector<std::uint8_t>{9, 2, 0, 0, 1, 1, 0, 0x80, 50};
+    interface(no_bulk, 3, 0, 0x06, 0x01, 0x01);
+    const auto no_bulk_size = static_cast<std::uint16_t>(no_bulk.size());
+    no_bulk[2] = static_cast<std::uint8_t>(no_bulk_size);
+    no_bulk[3] = static_cast<std::uint8_t>(no_bulk_size >> 8);
+    assert(find_mtp_usb_interface(no_bulk.data(), no_bulk.size(), found).code ==
+           ErrorCode::NotFound);
+
     auto truncated = bytes;
     truncated[2] = 0xff;
     truncated[3] = 0x7f;
@@ -63,6 +85,8 @@ int main() {
     const std::uint8_t empty[] = {9, 2, 9, 0, 0, 0, 0, 0x80, 0};
     assert(!find_mtp_usb_interface(empty, sizeof(empty), found).ok());
     assert(!find_mtp_usb_interface(nullptr, 0, found).ok());
+    assert(found.bulk_in_endpoint == 0);
+    assert(found.bulk_out_endpoint == 0);
 
     auto malformed = configuration();
     malformed[9] = 1; // zero-length first descriptor after configuration
