@@ -63,16 +63,18 @@ For development, the Android phone-to-PS5 USB Host connection is treated as avai
 - GitHub Actions PS5 SDK compile probe run #7 (run ID `50427423734`, commit `fd1e5cb2168dfe8813d1b6ce7b4d5bff7567750f`) repeated the successful PS5 core compile and POSIX probe link after the research update.
 - GitHub Actions host run #946 (run ID `50427423748`, commit `fd1e5cb2168dfe8813d1b6ce7b4d5bff7567750f`) passed the host test workflow.
 - These are compile/link and Linux host results. They do not verify USB enumeration, USB bulk transfers, PS5 filesystem access, controller input, or execution on a console.
+- GitHub Actions PS5 SDK build run #14 (run ID `50427529025`, commit `4a82d56978eba6a87a81fc0407a0efd09d87cce3`) succeeded with PS5 Payload SDK v0.50. It compiled all 22 core translation units for `x86_64-sie-ps5`, linked the POSIX probe (`openat`, `dup`, `close`), linked the opt-in diagnostic entry point against `libmtp_explorer_core.a`, and uploaded `ps5_mtp_explorer.elf` as artifact `ps5-mtp-explorer-diagnostic-elf` (artifact ID `17284810309`). This is a real SDK-built ELF with a minimal startup notification; it is **not** an MTP-capable file manager and has not been run on a console.
 
 Still pending:
 - Implement and verify a concrete PS5 USB Host adapter. `docs/usb-mtp-research.md` records candidate FreeBSD/libusb-style headers but no proven linked runtime implementation or usable device-node path.
-- The inspected PS5SDK `include/sys/fcntl.h` declares `openat` when BSD or POSIX.1-2008 visibility is enabled, while `O_NOFOLLOW` and `O_DIRECTORY` are guarded by `__BSD_VISIBLE`. Added an opt-in `ps5_sdk_posix_probe` target (`-DMTP_EXPLORER_BUILD_PS5_POSIX_PROBE=ON`) that checks those flags and forces link references to `openat`, `dup`, and `close`; it must be built with the actual PS5 SDK toolchain. Header inspection alone is not a successful compatibility test. Runtime behavior still requires target verification.
-- Run the optional POSIX probe with the actual PS5 SDK toolchain; resolve feature-visibility or missing-symbol failures before enabling the rooted helper in a console build.
+- The inspected PS5SDK `include/sys/fcntl.h` declares `openat` when BSD or POSIX.1-2008 visibility is enabled, while `O_NOFOLLOW` and `O_DIRECTORY` are guarded by `__BSD_VISIBLE`. The opt-in `ps5_sdk_posix_probe` target (`-DMTP_EXPLORER_BUILD_PS5_POSIX_PROBE=ON`) now passes compile/link with the actual PS5 SDK toolchain. Runtime behavior still requires target verification.
+- An opt-in `ps5_sdk_usb_ioctl_probe` now compiles declarations and ioctl constants from the SDK's FreeBSD USB headers. Its target build result is pending; even a successful compile will not prove that matching device nodes/ioctls exist or are accessible in the PS5 runtime.
+- The optional POSIX probe has passed with the PS5 SDK toolchain: the SDK exposes `O_NOFOLLOW`, `O_DIRECTORY`, and linkable `openat`, `dup`, and `close` symbols. This establishes compile/link compatibility only; it does not prove runtime path behavior or permissions on PS5.
 - Implement the concrete PS5 `FileSystemProvider` with trusted root acquisition, storage-specific permission checks, safe temporary-file creation, commit-time collision checks, and atomic publication where supported. The POSIX rooted helper is only a host reference implementation and does not provide the complete provider.
 - Verify internal/external storage visibility and write permissions on the actual console.
-- Add a PS5 application/payload entry point and lifecycle.
+- A minimal diagnostic payload entry point now exists and links successfully; it only sends a startup notification. The real MTP application lifecycle, initialization/shutdown, and error reporting are still pending.
 - Implement the controller UI, transfer queue screen, and controller input mapping.
-- Add a reproducible PS5 SDK build/package pipeline and produce the actual ELF/payload artifact.
+- A reproducible PS5 SDK build pipeline now emits a diagnostic ELF artifact. The production MTP payload, USB/filesystem integration, UI, and runtime packaging are still pending.
 - Compile with the actual PS5 toolchain, then verify USB enumeration, MTP session, directory listing, bidirectional transfer, cancellation/disconnect recovery, and internal/external storage permissions on-console.
 
 The project is **not yet ready for final console validation**: USB and filesystem platform adapters, UI/entry point, PS5 build integration, and the ELF artifact are still absent. Do not mark these complete based on host CI.
