@@ -28,8 +28,8 @@ For implementation planning, the Android phone is treated as already connected t
    - `DeviceProvider`, `MtpProvider`, and `StorageProvider`: application-facing interfaces.
 
 4. **PS5 platform layer**
-   - USB Host adapter that fills `MtpTransport` callbacks.
-   - PS5 filesystem access and destination-path policy.
+   - Candidate FreeBSD UGEN 2.0 USB Host adapter that fills `MtpTransport` callbacks; compile/link verified, runtime behavior still needs PS5 validation.
+   - `PosixFileSystemProvider` for explicitly registered trusted storage roots; host tests and PS5 compile/link checks pass, but actual PS5 root paths and permissions are not yet registered or verified.
    - PS5 logging, timing, and runtime integration.
 
 ## MTP protocol flow
@@ -40,7 +40,7 @@ For implementation planning, the Android phone is treated as already connected t
 4. Higher-level operations query device information, storage IDs/info, object handles, and object metadata.
 5. Object data moves in bounded chunks between the phone and PS5 storage.
 
-MTP framing, session transactions, device/storage/object metadata queries, directory listing, GetObject streaming, and SendObjectInfo/SendObject upload are implemented independently from the USB adapter. File-transfer bridge functions now connect those MTP streams to generic readers and atomic writers. The concrete PS5 USB and filesystem adapters remain pending.
+MTP framing, session transactions, device/storage/object metadata queries, directory listing, GetObject streaming, and SendObjectInfo/SendObject upload are implemented independently from the USB adapter. File-transfer bridge functions connect those MTP streams to generic readers and atomic writers. The UGEN USB adapter is implemented and compiled, but it has not yet been exercised on a PS5. The POSIX filesystem provider is implemented and tested on the host; PS5 storage-root discovery and permission checks remain pending.
 
 ## PS5 build and runtime strategy
 
@@ -54,7 +54,7 @@ A host CMake build is only for fast unit tests. It is not the deliverable and do
 - Use only verified PS5 paths exposed to the homebrew process; do not assume internal or external storage is writable.
 - Validate root-relative UTF-8 paths before opening files, then enforce containment again after filesystem resolution in the platform adapter.
 - Prevent traversal through symlinks or equivalent filesystem features.
-- Write to a private temporary file and publish only after exact-size validation; use atomic rename where the platform supports it.
+- Write to a private temporary file and publish only after exact-size validation; new files use exclusive publication, and approved replacements use revalidated atomic rename.
 - Never overwrite an existing destination silently; replacement is an explicit policy.
 - Stream large objects and check every partial read/write.
 - Treat disconnects and interrupted transfers as recoverable job failures, not successful copies.
