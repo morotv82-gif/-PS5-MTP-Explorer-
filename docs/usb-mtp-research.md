@@ -65,3 +65,22 @@ The Android phone is expected to act as the MTP responder. The PS5 application m
 - Do not write to undocumented internal PS5 paths.
 - Keep initial storage tests non-destructive and use disposable test files.
 - Mark hardware support as unverified until tested on the target console.
+
+## FreeBSD UGEN backend source inspection (19 Dec 2026)
+
+The upstream FreeBSD userland implementation was inspected to identify what the SDK headers would actually require. The FreeBSD `lib/libusb/Makefile` builds the libusb20 core from `libusb20.c`, `libusb20_desc.c`, and `libusb20_ugen20.c`; the SDK's installed headers alone do not supply these object files or a prebuilt target library.
+
+The UGEN backend source opens `/dev/usbctl` and `/dev/usb`, then opens per-device nodes under that directory (with a fallback to `/dev/ugen<bus>.<address>`). It performs USB operations through FreeBSD USB ioctls such as device descriptor, device-info, and transfer ioctls. This gives us a concrete candidate path to verify, but **does not prove these device nodes, ioctl numbers/structures, permissions, or UGEN backend behavior exist in the PS5 runtime**.
+
+Primary upstream references:
+- [FreeBSD libusb Makefile](https://github.com/freebsd/freebsd-src/blob/main/lib/libusb/Makefile)
+- [FreeBSD libusb20 UGEN backend](https://github.com/freebsd/freebsd-src/blob/main/lib/libusb/libusb20_ugen20.c)
+- [FreeBSD libusb20 core](https://github.com/freebsd/freebsd-src/blob/main/lib/libusb/libusb20.c)
+
+Compatibility warning: these references are current FreeBSD source, while the PS5 Payload SDK toolchain declares a FreeBSD 9 target and the PS5 kernel is modified. We must compare the exact ioctl ABI and structure layouts shipped in the PS5 SDK against the backend source before compiling or using it. A FreeBSD userland library must not be copied or linked blindly.
+
+Next USB proof steps:
+1. Verify whether the PS5 runtime exposes `/dev/usbctl`, `/dev/usb`, or `/dev/ugen*` to the payload without privilege escalation.
+2. Compare the SDK's USB ioctl definitions and structures with the selected FreeBSD backend revision.
+3. Build the smallest read-only enumeration probe; do not claim interfaces or issue bulk writes yet.
+4. Only after enumeration succeeds, test interface claim/alternate-setting and bulk IN/OUT with a disposable device and explicit timeout handling.
