@@ -62,6 +62,13 @@ jobs:
       - name: Compile core and link POSIX probe
         run: cmake --build build-ps5 --verbose
 
+      - name: Verify diagnostic ELF format
+        run: |
+          test -s build-ps5/ps5_mtp_explorer.elf
+          file build-ps5/ps5_mtp_explorer.elf
+          readelf -h build-ps5/ps5_mtp_explorer.elf | tee /tmp/ps5-elf-header.txt
+          grep -Eq 'Machine:.*Advanced Micro Devices X86-64' /tmp/ps5-elf-header.txt
+
       - name: Upload diagnostic ELF artifact
         uses: actions/upload-artifact@v4
         with:
